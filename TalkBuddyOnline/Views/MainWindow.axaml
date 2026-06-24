@@ -1,0 +1,175 @@
+<Window x:Class="TalkBuddyOnline.Views.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="TalkBuddy Online" Height="640" Width="760"
+        MinHeight="480" MinWidth="600"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══ Header ══ -->
+        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
+            <Grid Margin="20,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🌐" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="20"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="TalkBuddy Online"
+                               Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                </StackPanel>
+
+                <TextBlock Grid.Column="2"
+                           Text="online features hub"
+                           Foreground="{DynamicResource TextFaint}" FontSize="11"
+                           FontFamily="Segoe UI" VerticalAlignment="Center"
+                           FontStyle="Italic"/>
+            </Grid>
+        </Border>
+
+        <!-- ══ Feature cards ══ -->
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16,20,16">
+            <StackPanel Spacing="12">
+
+                <!-- Section label -->
+                <TextBlock Text="ONLINE FEATURES"
+                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                           FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
+
+                <!-- ── Model Downloader ── -->
+                <Border Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="16,14">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Grid.Column="0" Text="📦" FontSize="28"
+                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Model Downloader"
+                                       Foreground="{DynamicResource TextPrimary}"
+                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Search and download GGUF models from HuggingFace directly into your models folder."
+                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                            <TextBlock x:Name="ModelsFolderLabel" Text=""
+                                       Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
+                                       TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Vertical" Spacing="6"
+                                    VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button Content="🔍 Browse Models"
+                                    Theme="{StaticResource DarkBtn}"
+                                    FontFamily="Segoe UI Emoji,Segoe UI"
+                                    HorizontalAlignment="Stretch"
+                                    ToolTip.Tip="Browse HuggingFace and Civitai in a built-in browser"
+                                    Click="BrowseModelsBtn_Click"/>
+                            <Button Content="⬇ Download URL"
+                                    Theme="{StaticResource AccentBtn}"
+                                    HorizontalAlignment="Stretch"
+                                    ToolTip.Tip="Paste a direct download link"
+                                    Click="ModelDownloaderBtn_Click"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ── Ollama Setup ── -->
+                <Border Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="16,14">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Grid.Column="0" Text="🦙" FontSize="28"
+                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Ollama Setup"
+                                       Foreground="{DynamicResource TextPrimary}"
+                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Install Ollama and pull a starter chat model so TalkBuddy can use it without any GGUF files."
+                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Setup Ollama…"
+                                Theme="{StaticResource AccentBtn}"
+                                VerticalAlignment="Center" Margin="12,0,0,0"
+                                Click="OllamaSetupBtn_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- ── llama.cpp Server Setup ── -->
+                <Border Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="16,14">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Grid.Column="0" Text="🔧" FontSize="28"
+                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="llama.cpp Server Setup"
+                                       Foreground="{DynamicResource TextPrimary}"
+                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Run a local llama.cpp server with any GGUF in your models folder. Required for agent tool use when not using Ollama."
+                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Server Setup…"
+                                Theme="{StaticResource AccentBtn}"
+                                VerticalAlignment="Center" Margin="12,0,0,0"
+                                Click="LlamaCppSetupBtn_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- ── Update Checker ── -->
+                <Border Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="16,14">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <TextBlock Grid.Column="0" Text="🔄" FontSize="28"
+                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
+                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                            <TextBlock Text="Update Checker"
+                                       Foreground="{DynamicResource TextPrimary}"
+                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
+                            <TextBlock Text="Check GitHub for the latest TalkBuddy release and download updates — coming soon."
+                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        </StackPanel>
+                        <Button Grid.Column="2" Content="Check for Updates"
+                                Theme="{StaticResource DarkBtn}"
+                                IsEnabled="False"
+                                VerticalAlignment="Center" Margin="12,0,0,0"
+                                ToolTip.Tip="Coming soon"/>
+                    </Grid>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ══ Status bar ══ -->
+        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
+                Padding="16,0">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="StatusLabel" Grid.Column="0"
+                           Text="Ready" Foreground="{DynamicResource TextFaint}"
+                           FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SettingsPathLabel" Grid.Column="1"
+                           Text="" Foreground="{DynamicResource TextFaint}"
+                           FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis" MaxWidth="320"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

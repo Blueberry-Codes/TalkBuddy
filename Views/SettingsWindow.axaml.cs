@@ -1,0 +1,355 @@
+using System;
+using System.IO;
+using Avalonia.Controls;
+using Avalonia.Interactivity;
+using Avalonia.Platform.Storage;
+using TalkBuddy.Models;
+using TalkBuddy.Services;
+
+namespace TalkBuddy.Views;
+
+public partial class SettingsWindow : Window
+{
+    private readonly AppSettings _settings;
+    private bool _loading = true;   // suppress change events during initial load
+
+    public SettingsWindow(AppSettings settings)
+    {
+        InitializeComponent();
+        _settings = settings;
+        LoadValues();
+        _loading = false;
+    }
+
+    // ── Load settings into controls ───────────────────────────────────────
+
+    private void LoadValues()
+    {
+        // Local models
+        ModelsFolderBox.Text     = _settings.ModelsFolder;
+        GpuLayersSlider.Value    = _settings.GpuLayers;
+        GpuLayersLabel.Text      = $"{_settings.GpuLayers} layers";
+        ContextSlider.Value      = _settings.ContextSize;
+        ContextLabel.Text        = $"{_settings.ContextSize}";
+        RepeatSlider.Value       = Math.Round(_settings.RepeatPenalty / 0.05) * 0.05;
+        RepeatLabel.Text         = $"{_settings.RepeatPenalty:F2}";
+
+        AutoGpuChk.IsChecked  = _settings.GpuModeAuto;
+        AutoGpuStatus.Text    = BuildAutoGpuStatus();
+        AutoGpuStatus.IsVisible = _settings.GpuModeAuto;
+
+        RadioCpu.IsChecked    = _settings.GpuMode == "CPU";
+        RadioHybrid.IsChecked = _settings.GpuMode == "Hybrid";
+        RadioGpu.IsChecked    = _settings.GpuMode == "GPU" || (!RadioCpu.IsChecked.GetValueOrDefault() && !RadioHybrid.IsChecked.GetValueOrDefault());
+
+        // External server
+        var extType = _settings.BackendType;
+        RadioExtNone.IsChecked    = extType == BackendType.LLamaSharp;  // LLamaSharp = no external server
+        RadioExtOllama.IsChecked  = extType == BackendType.Ollama;
+        RadioExtLlamaCpp.IsChecked = extType == BackendType.LlamaCpp;
+
+        ExtUrlBox.Text   = extType == BackendType.Ollama ? _settings.OllamaUrl : _settings.LlamaCppUrl;
+        ExtModelBox.Text = _settings.OllamaModel;
+
+        // Image gen
+        ImageModelsFolderBox.Text    = _settings.ImageModelsFolder;
+        LoraFolderBox.Text           = _settings.LoraModelsFolder;
+        VaeFolderBox.Text            = _settings.VaeModelsFolder;
+        TextEncodersFolderBox.Text   = _settings.TextEncodersFolder;
+        ControlNetFolderBox.Text     = _settings.ControlNetModelsFolder;
+        GenerationsFolderBox.Text    = _settings.GenerationsFolder;
+
+        ThemeCombo.SelectedIndex = Array.IndexOf(_themeNames, _settings.ThemeName);
+        if (ThemeCombo.SelectedIndex < 0) ThemeCombo.SelectedIndex = 0;
+
+        RadioFontSmall.IsChecked  = _settings.ChatFontSize <= 12;
+        RadioFontMedium.IsChecked = _settings.ChatFontSize == 14;
+        RadioFontLarge.IsChecked  = _settings.ChatFontSize >= 18;
+        if (!RadioFontSmall.IsChecked.GetValueOrDefault() && !RadioFontLarge.IsChecked.GetValueOrDefault())
+            RadioFontMedium.IsChecked = true;
+
+        ShowWelcomeChk.IsChecked  = _settings.ShowWelcomeOnLaunch;
+        OfflineModeChk.IsChecked  = _settings.OfflineMode;
+
+        // Agent tools
+        ToolsEnabledChk.IsChecked  = _settings.ToolsEnabled;
+        WorkspaceFolderBox.Text    = _settings.WorkspaceFolder;
+        ConfirmWriteChk.IsChecked  = _settings.RequireConfirmationOnWrite;
+
+        UpdatePanels();
+    }
+
+    // ── Panel visibility ──────────────────────────────────────────────────
+
+    private void UpdatePanels()
+    {
+        if (HybridPanel is null) return;
+        bool autoOn = AutoGpuChk.IsChecked == true;
+        ManualGpuPanel.IsEnabled = !autoOn;
+        ManualGpuPanel.Opacity   = autoOn ? 0.4 : 1.0;
+        HybridPanel.IsVisible    = RadioHybrid.IsChecked == true;
+        ExtPanel.IsVisible       = RadioExtOllama.IsChecked == true || RadioExtLlamaCpp.IsChecked == true;
+        ExtModelPanel.IsVisible  = RadioExtOllama.IsChecked == true;
+    }
+
+    private void RadioGpu_Checked(object? sender, RoutedEventArgs e)  { if (!_loading) UpdatePanels(); }
+    private void RadioExt_Checked(object? sender, RoutedEventArgs e)  { if (!_loading) UpdatePanels(); }
+
+    private void AutoGpuChk_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        bool autoOn = AutoGpuChk.IsChecked == true;
+        AutoGpuStatus.IsVisible = autoOn;
+        if (autoOn) AutoGpuStatus.Text = BuildAutoGpuStatus();
+        UpdatePanels();
+    }
+
+    private static string BuildAutoGpuStatus()
+    {
+        var gpus = GpuInfo.DiscreteGpus;
+        if (gpus.Count == 0) return "No discrete GPU detected — will use CPU";
+        if (gpus.Count == 1) return $"{gpus[0].Name}  ·  {gpus[0].VramBytes / 1_073_741_824.0:F1} GB VRAM — strategy chosen at model load time";
+        long total = 0;
+        foreach (var g in gpus) total += g.VramBytes;
+        return $"{gpus.Count} GPUs detected  ·  {total / 1_073_741_824.0:F1} GB total — can split large models across GPUs";
+    }
+
+    private static readonly string[] _themeNames = ["Dark", "Banana", "Boujee", "Cyberpunk", "Opulent", "HighContrast", "Obsidian"];
+
+    private void ThemeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        App.ApplyTheme(SelectedTheme());
+    }
+
+    private string SelectedTheme() =>
+        ThemeCombo.SelectedIndex >= 0 ? _themeNames[ThemeCombo.SelectedIndex] : "Dark";
+
+    private void RadioFont_Checked(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        App.ApplyFontSize(SelectedFontSize());
+    }
+
+    private int SelectedFontSize() =>
+        RadioFontSmall.IsChecked  == true ? 12 :
+        RadioFontLarge.IsChecked  == true ? 18 : 14;
+
+    // ── Slider labels ─────────────────────────────────────────────────────
+
+    private void GpuLayersSlider_ValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (GpuLayersLabel is null) return;
+        var v = (int)GpuLayersSlider.Value;
+        GpuLayersLabel.Text = $"{v} layer{(v == 1 ? "" : "s")}";
+    }
+
+    private void ContextSlider_ValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (ContextLabel is null) return;
+        ContextLabel.Text = $"{(int)ContextSlider.Value}";
+    }
+
+    private void RepeatSlider_ValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (RepeatLabel is null) return;
+        RepeatLabel.Text = $"{RepeatSlider.Value:F2}";
+    }
+
+    // ── Folder browser ────────────────────────────────────────────────────
+
+    private async void BrowseFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select your models folder",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                ModelsFolderBox.Text = path;
+        }
+    }
+
+    // ── Save / Cancel ─────────────────────────────────────────────────────
+
+    private void SaveBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        // Local model settings
+        _settings.ModelsFolder  = ModelsFolderBox.Text?.Trim() ?? "";
+        _settings.GpuModeAuto   = AutoGpuChk.IsChecked == true;
+        _settings.GpuMode       = RadioCpu.IsChecked == true    ? "CPU"
+                                : RadioHybrid.IsChecked == true ? "Hybrid"
+                                : "GPU";
+        _settings.GpuLayers    = (int)GpuLayersSlider.Value;
+        _settings.ContextSize  = (uint)ContextSlider.Value;
+        _settings.RepeatPenalty = (float)RepeatSlider.Value;
+
+        // External server
+        if (RadioExtOllama.IsChecked == true)
+        {
+            _settings.BackendType = BackendType.Ollama;
+            _settings.OllamaUrl   = ExtUrlBox.Text?.Trim() ?? "";
+            _settings.OllamaModel = ExtModelBox.Text?.Trim() ?? "";
+        }
+        else if (RadioExtLlamaCpp.IsChecked == true)
+        {
+            _settings.BackendType = BackendType.LlamaCpp;
+            _settings.LlamaCppUrl = ExtUrlBox.Text?.Trim() ?? "";
+        }
+        else
+        {
+            _settings.BackendType = BackendType.LLamaSharp;
+        }
+
+        // Image gen
+        _settings.ImageModelsFolder      = ImageModelsFolderBox.Text?.Trim() ?? "";
+        _settings.LoraModelsFolder       = LoraFolderBox.Text?.Trim() ?? "";
+        _settings.VaeModelsFolder        = VaeFolderBox.Text?.Trim() ?? "";
+        _settings.TextEncodersFolder     = TextEncodersFolderBox.Text?.Trim() ?? "";
+        _settings.ControlNetModelsFolder = ControlNetFolderBox.Text?.Trim() ?? "";
+        _settings.GenerationsFolder      = GenerationsFolderBox.Text?.Trim() ?? "";
+
+        _settings.ChatFontSize        = SelectedFontSize();
+        _settings.ThemeName           = SelectedTheme();
+        _settings.ShowWelcomeOnLaunch = ShowWelcomeChk.IsChecked  == true;
+        _settings.OfflineMode         = OfflineModeChk.IsChecked  == true;
+
+        // Agent tools
+        _settings.ToolsEnabled               = ToolsEnabledChk.IsChecked  == true;
+        _settings.WorkspaceFolder            = WorkspaceFolderBox.Text?.Trim() ?? "";
+        _settings.RequireConfirmationOnWrite = ConfirmWriteChk.IsChecked   == true;
+
+        App.ApplyFontSize(_settings.ChatFontSize);
+        App.ApplyTheme(_settings.ThemeName);
+        _settings.Save();
+        Close(true);
+    }
+
+    private void CancelBtn_Click(object? sender, RoutedEventArgs e) => Close(false);
+
+    // ── Image models folder browser ───────────────────────────────────────
+
+    private async void BrowseImageFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select your image models folder",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                ImageModelsFolderBox.Text = path;
+        }
+    }
+
+    private async void BrowseLoraFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select your LoRA models folder",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                LoraFolderBox.Text = path;
+        }
+    }
+
+    private async void BrowseVaeFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select your VAE models folder",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                VaeFolderBox.Text = path;
+        }
+    }
+
+    private async void BrowseTextEncodersFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select your text encoders folder (CLIP-L, CLIP-G, T5-XXL)",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                TextEncodersFolderBox.Text = path;
+        }
+    }
+
+    private async void BrowseControlNetFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select your ControlNet models folder",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                ControlNetFolderBox.Text = path;
+        }
+    }
+
+    private async void BrowseGenerationsFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select folder to auto-save generated images",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                GenerationsFolderBox.Text = path;
+        }
+    }
+
+    private async void BrowseWorkspaceFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var folder = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Select workspace folder for agent file tools",
+            AllowMultiple = false
+        });
+
+        if (folder.Count >= 1)
+        {
+            var path = folder[0].TryGetLocalPath();
+            if (!string.IsNullOrEmpty(path))
+                WorkspaceFolderBox.Text = path;
+        }
+    }
+
+    // ── Diagnostics ───────────────────────────────────────────────────────
+
+    private void DiagnosticsBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var win = new SetupWindow(_settings);
+        win.Show(this);
+    }
+}

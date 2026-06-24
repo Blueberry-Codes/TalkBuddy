@@ -1,0 +1,227 @@
+<Window x:Class="TalkBuddyOnline.Views.ModelBrowserWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddyOnline.Controls"
+        Title="Model Browser" Height="760" Width="1100"
+        MinHeight="500" MinWidth="720"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="44"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══ Header ══ -->
+        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
+            <Grid Margin="20,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="🌐" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="20"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="Model Browser"
+                               Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock x:Name="SiteLabel" Grid.Column="2"
+                           Text="HuggingFace · Civitai"
+                           Foreground="{DynamicResource TextFaint}" FontSize="11"
+                           FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic"/>
+            </Grid>
+        </Border>
+
+        <!-- ══ Toolbar ══ -->
+        <Panel Grid.Row="1">
+        <Border Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1"
+                Padding="12,0">
+            <Grid ColumnDefinitions="Auto,8,Auto,8,Auto,8,*,8,Auto,8,Auto">
+
+                <!-- Back / Forward -->
+                <Button x:Name="BackBtn" Grid.Column="0"
+                        Content="←" Theme="{StaticResource DarkBtn}"
+                        IsEnabled="False" Width="36" Height="30"
+                        FontSize="16" FontWeight="SemiBold"
+                        FontFamily="Segoe UI,Segoe UI Symbol"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="Go back"
+                        Click="BackBtn_Click"/>
+                <Button x:Name="FwdBtn" Grid.Column="2"
+                        Content="→" Theme="{StaticResource DarkBtn}"
+                        IsEnabled="False" Width="36" Height="30"
+                        FontSize="16" FontWeight="SemiBold"
+                        FontFamily="Segoe UI,Segoe UI Symbol"
+                        VerticalAlignment="Center"
+                        ToolTip.Tip="Go forward"
+                        Click="FwdBtn_Click"/>
+
+                <!-- Quick-nav home buttons -->
+                <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                    <Button Content="🤗 HuggingFace" Theme="{StaticResource DarkBtn}"
+                            Height="30" FontSize="12"
+                            FontFamily="Segoe UI Emoji,Segoe UI"
+                            ToolTip.Tip="Browse GGUF models on HuggingFace"
+                            Click="HfBtn_Click"/>
+                    <Button Content="🎨 Civitai" Theme="{StaticResource DarkBtn}"
+                            Height="30" FontSize="12"
+                            FontFamily="Segoe UI Emoji,Segoe UI"
+                            ToolTip.Tip="Browse image models on Civitai"
+                            Click="CivitaiBtn_Click"/>
+                </StackPanel>
+
+                <!-- URL display -->
+                <Border Grid.Column="6"
+                        Background="{DynamicResource InputBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="6" Padding="10,0" VerticalAlignment="Center" Height="30">
+                    <TextBlock x:Name="UrlBar"
+                               Text="—"
+                               Foreground="{DynamicResource TextMuted}"
+                               FontFamily="Consolas,Courier New,monospace" FontSize="11"
+                               VerticalAlignment="Center"
+                               TextTrimming="CharacterEllipsis"/>
+                </Border>
+
+                <!-- Save to watchlist -->
+                <Button x:Name="SaveBtn" Grid.Column="8"
+                        Content="⭐ Save" Theme="{StaticResource DarkBtn}"
+                        Height="30" FontSize="12"
+                        FontFamily="Segoe UI Emoji,Segoe UI"
+                        IsEnabled="False"
+                        ToolTip.Tip="Add this page to your watchlist"
+                        Click="SaveBtn_Click"/>
+
+                <!-- Watchlist toggle -->
+                <Button x:Name="WatchlistToggleBtn" Grid.Column="10"
+                        Content="📋 Watchlist" Theme="{StaticResource DarkBtn}"
+                        Height="30" FontSize="12"
+                        FontFamily="Segoe UI Emoji,Segoe UI"
+                        ToolTip.Tip="Show/hide your saved model pages"
+                        Click="WatchlistToggleBtn_Click"/>
+            </Grid>
+        </Border>
+        <ProgressBar x:Name="NavProgress" IsIndeterminate="True" IsVisible="False"
+                     Height="3" VerticalAlignment="Bottom"/>
+        </Panel>
+
+        <!-- ══ Main area ══ -->
+        <Grid Grid.Row="2">
+
+            <!-- ── Browser (shown when WebView2 is available) ── -->
+            <Grid x:Name="BrowserGrid" ColumnDefinitions="*,0" IsVisible="False">
+
+                <!-- WebView2 -->
+                <controls:WebView2Host x:Name="Browser" Grid.Column="0"/>
+
+                <!-- Watchlist panel (right, collapsible) -->
+                <Border x:Name="WatchlistPanel" Grid.Column="1" IsVisible="False"
+                        Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1,0,0,0">
+                    <Grid RowDefinitions="Auto,*,Auto">
+
+                        <!-- Panel header -->
+                        <Border Grid.Row="0" Padding="12,10"
+                                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock Grid.Column="0" Text="WATCHLIST"
+                                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                                           FontSize="11" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="WatchlistCount" Grid.Column="1"
+                                           Text="0 saved" Foreground="{DynamicResource TextFaint}"
+                                           FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Watchlist items -->
+                        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto">
+                            <StackPanel x:Name="WatchlistStack" Spacing="1" Margin="0,4,0,4"/>
+                        </ScrollViewer>
+
+                        <!-- Empty state -->
+                        <Border x:Name="WatchlistEmpty" Grid.Row="1"
+                                Padding="16" IsVisible="True">
+                            <TextBlock Text="Save model pages you want to keep an eye on. Hit ⭐ Save on any page."
+                                       Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI"
+                                       FontSize="12" TextWrapping="Wrap" TextAlignment="Center"/>
+                        </Border>
+
+                        <!-- Clear all -->
+                        <Button x:Name="ClearAllBtn" Grid.Row="2"
+                                Content="Clear All" Theme="{StaticResource DarkBtn}"
+                                Margin="12,8" HorizontalAlignment="Stretch"
+                                IsVisible="False"
+                                Click="ClearAllBtn_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+
+            <!-- ── WebView2 not installed panel ── -->
+            <Border x:Name="NotInstalledPanel" IsVisible="True"
+                    VerticalAlignment="Center" HorizontalAlignment="Center"
+                    Padding="48,36" MaxWidth="520">
+                <StackPanel Spacing="16" HorizontalAlignment="Center">
+                    <TextBlock Text="📦" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="52"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="WebView2 Not Installed"
+                               Foreground="{DynamicResource TextPrimary}"
+                               FontFamily="Segoe UI" FontSize="20" FontWeight="Bold"
+                               HorizontalAlignment="Center"/>
+                    <TextBlock Text="To browse HuggingFace and Civitai inside TalkBuddy, Microsoft Edge or the WebView2 Runtime needs to be installed on this PC."
+                               Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                               FontSize="13" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <TextBlock Text="The WebView2 Runtime is a free ~2 MB download from Microsoft. Once installed, this browser will work automatically — and Windows keeps it updated alongside Edge."
+                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI"
+                               FontSize="12" TextWrapping="Wrap" TextAlignment="Center"/>
+                    <StackPanel Orientation="Horizontal" Spacing="12" HorizontalAlignment="Center" Margin="0,8,0,0">
+                        <Button Content="Download WebView2 Runtime"
+                                Theme="{StaticResource AccentBtn}"
+                                Click="GetWebView2Btn_Click"/>
+                        <Button Content="Use URL Downloader Instead"
+                                Theme="{StaticResource DarkBtn}"
+                                Click="FallbackBtn_Click"/>
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- Navigation blocked banner — overlays browser on blocked nav attempt -->
+            <Border x:Name="BlockedBanner" IsVisible="False"
+                    VerticalAlignment="Top"
+                    Background="#DD3A0000"
+                    BorderBrush="#F44336" BorderThickness="0,0,0,2"
+                    Padding="16,10">
+                <Grid ColumnDefinitions="Auto,*,Auto">
+                    <TextBlock Grid.Column="0" Text="🚫"
+                               FontFamily="Segoe UI Emoji,Segoe UI" FontSize="14"
+                               VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <TextBlock Grid.Column="1"
+                               Text="Navigation blocked — that link goes outside HuggingFace and Civitai."
+                               Foreground="White" FontFamily="Segoe UI" FontSize="13"
+                               TextWrapping="Wrap" VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Content="✕"
+                            Foreground="White" Background="Transparent"
+                            BorderThickness="0" FontSize="14" Margin="12,0,0,0"
+                            Click="DismissBlockedBanner_Click"/>
+                </Grid>
+            </Border>
+
+        </Grid>
+
+        <!-- ══ Status bar ══ -->
+        <Border Grid.Row="3" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
+                Padding="16,0">
+            <TextBlock x:Name="StatusLabel"
+                       Text="Loading…"
+                       Foreground="{DynamicResource TextFaint}"
+                       FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
+        </Border>
+    </Grid>
+</Window>

@@ -1,0 +1,31 @@
+<Window x:Class="TalkBuddy.Views.RenameDialog"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Rename Conversation"
+        Width="360" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterOwner"
+        Background="{DynamicResource ChromeBg}"
+        ShowInTaskbar="False">
+    <StackPanel Margin="20">
+        <TextBlock Text="Rename conversation" Foreground="{DynamicResource TextMuted}"
+                   FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,8"/>
+        <TextBox x:Name="TitleBox"
+                 Background="{DynamicResource InputBg}"
+                 BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                 Foreground="{DynamicResource TextPrimary}"
+                 CaretBrush="{DynamicResource TextAccent}" CornerRadius="6"
+                 FontFamily="Segoe UI" FontSize="13" Padding="8,6"
+                 KeyDown="TitleBox_KeyDown"/>
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <Button Content="Cancel" Width="70" Margin="0,0,8,0"
+                    Theme="{StaticResource DarkBtn}"
+                    Padding="0,6"
+                    Click="CancelBtn_Click"/>
+            <Button Content="Rename" Width="70"
+                    Theme="{StaticResource AccentBtn}"
+                    Padding="0,6"
+                    Click="OkBtn_Click"/>
+        </StackPanel>
+    </StackPanel>
+</Window>

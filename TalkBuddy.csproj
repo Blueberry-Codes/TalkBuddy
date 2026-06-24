@@ -1,0 +1,67 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RootNamespace>TalkBuddy</RootNamespace>
+    <AssemblyName>TalkBuddy</AssemblyName>
+    <Version>0.89.0</Version>
+    <!-- Avalonia's source generator needs this -->
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <!-- Prevent duplicate assembly attributes -->
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
+    <!-- StableDiffusion.NET.Backend.Cpu ships avx/avx2/avx512 variants of stable-diffusion.dll;
+         the SDK picks the best one at runtime — suppress the publish conflict error. -->
+    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.2.*" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.2.*" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.2.*" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.2.*" />
+    <PackageReference Include="Avalonia.Diagnostics" Version="11.2.*" Condition="'$(Configuration)'=='Debug'" />
+    <PackageReference Include="HPPH.SkiaSharp" Version="1.0.0" />
+    <PackageReference Include="LLamaSharp" Version="0.27.0" />
+    <PackageReference Include="LLamaSharp.Backend.Cuda12" Version="0.27.0" />
+    <PackageReference Include="OpenAI" Version="2.2.0" />
+    <PackageReference Include="Microsoft.Win32.Registry" Version="5.0.0" />
+    <PackageReference Include="StableDiffusion.NET" Version="7.0.0" />
+    <PackageReference Include="StableDiffusion.NET.Backend.Cpu" Version="7.0.0" />
+    <PackageReference Include="StableDiffusion.NET.Backend.Cuda12.Windows" Version="7.0.0" />
+  </ItemGroup>
+
+  <!-- Soul files -->
+  <ItemGroup>
+    <None Update="Souls\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Update="**\*.axaml.cs">
+      <DependentUpon>%(Filename)</DependentUpon>
+    </Compile>
+    <!-- Avalonia SDK auto-adds **\*.axaml to AvaloniaXaml — no explicit AvaloniaResource include needed -->
+
+    <!-- Exclude ALL .xaml files — old WPF backups in _archive/; not processed by Avalonia pipeline -->
+    <AvaloniaResource Remove="**\*.xaml" />
+    <Page Remove="**\*.xaml" />
+
+    <!-- Exclude _archive/ — dead/legacy files kept for reference only -->
+    <Compile Remove="_archive\**\*.cs" />
+    <AvaloniaResource Remove="_archive\**\*.axaml" />
+    <AvaloniaXaml Remove="_archive\**\*.axaml" />
+
+    <!-- Exclude free-time/exploration projects living in subdirectories -->
+    <Compile Remove="ClaudeTheExplorer\**\*.cs" />
+    <!-- Exclude SoulForge — it's a separate standalone console csproj at the repo root -->
+    <Compile Remove="SoulForge\**\*.cs" />
+    <!-- Exclude companion app — it's a separate csproj -->
+    <Compile Remove="TalkBuddyOnline\**\*.cs" />
+    <AvaloniaResource Remove="TalkBuddyOnline\**\*.axaml" />
+    <AvaloniaXaml Remove="TalkBuddyOnline\**\*.axaml" />
+  </ItemGroup>
+</Project>

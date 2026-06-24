@@ -1,0 +1,282 @@
+using System.ClientModel;
+using System.Text;
+using System.Text.Json;
+using OpenAI;
+using OpenAI.Chat;
+using TalkBuddy.Models;
+
+namespace TalkBuddy.Services;
+
+/// <summary>
+/// Runs the agentic tool-calling loop for Ollama and llama.cpp backends.
+/// Fires the same OnToken/OnComplete events as ILLMBackend, plus OnToolActivity for UI pills.
+/// </summary>
+public class AgentRunner
+{
+    private readonly AppSettings _settings;
+    private readonly ToolExecutor _executor;
+
+    public event Action<string>? OnToken;
+    public event Action<string>? OnError;
+    public event Action<string>? OnComplete;
+#pragma warning disable CS0067
+    public event Action<string>? OnThinkingComplete;  // never fires; exists for interface symmetry
+#pragma warning restore CS0067
+    public event Action<string>? OnToolActivity;       // summary string shown as a chat pill
+
+    /// <summary>
+    /// Called before destructive file ops when RequireConfirmationOnWrite is enabled.
+    /// (toolName, path, contentPreview) → true = proceed, false = cancel.
+    /// Must marshal to UI thread internally.
+    /// </summary>
+    public Func<string, string, string, Task<bool>>? ConfirmWrite;
+
+    public AgentRunner(AppSettings settings, ToolExecutor executor)
+    {
+        _settings = settings;
+        _executor = executor;
+    }
+
+    /// <summary>
+    /// True when tool use is appropriate: tools enabled, workspace configured,
+    /// and the active backend supports tool calling via OpenAI SDK.
+    /// </summary>
+    public bool IsActive =>
+        _settings.ToolsEnabled &&
+        !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder) &&
+        (_settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp);
+
+    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    {
+        try
+        {
+            var chatClient = CreateChatClient();
+            var messages   = BuildMessages(history);
+            var options    = BuildOptions();
+
+            await AgenticLoop(chatClient, messages, options, ct);
+        }
+        catch (OperationCanceledException)
+        {
+            OnComplete?.Invoke("");
+        }
+        catch (Exception ex)
+        {
+            OnError?.Invoke($"Agent error: {ex.Message}");
+        }
+    }
+
+    // ── Core loop ─────────────────────────────────────────────────────────────
+
+    private async Task AgenticLoop(
+        ChatClient              chatClient,
+        List<ChatMessage>       messages,
+        ChatCompletionOptions   options,
+        CancellationToken       ct)
+    {
+        const int maxRounds = 10;  // safety cap — prevents infinite tool loops
+
+        for (int round = 0; round < maxRounds; round++)
+        {
+            var textSb       = new StringBuilder();
+            var toolBuilders = new Dictionary<int, ToolCallBuilder>();
+            var finishReason = ChatFinishReason.Stop;
+
+            await foreach (var update in chatClient.CompleteChatStreamingAsync(messages, options, ct))
+            {
+                // Accumulate text tokens
+                foreach (var part in update.ContentUpdate)
+                    if (part.Text is { Length: > 0 } t)
+                    {
+                        OnToken?.Invoke(t);
+                        textSb.Append(t);
+                    }
+
+                // Accumulate tool call deltas
+                foreach (var tc in update.ToolCallUpdates)
+                {
+                    if (!toolBuilders.TryGetValue(tc.Index, out var builder))
+                    {
+                        builder = new ToolCallBuilder { Index = tc.Index };
+                        toolBuilders[tc.Index] = builder;
+                    }
+                    if (tc.ToolCallId is { Length: > 0 } id)        builder.Id   = id;
+                    if (tc.FunctionName is { Length: > 0 } name)     builder.Name = name;
+                    var argsChunk = tc.FunctionArgumentsUpdate?.ToString();
+                    if (!string.IsNullOrEmpty(argsChunk))
+                        builder.Args.Append(argsChunk);
+                }
+
+                if (update.FinishReason.HasValue)
+                    finishReason = update.FinishReason.Value;
+            }
+
+            // ── Text response — we're done ──
+            if (finishReason != ChatFinishReason.ToolCalls || toolBuilders.Count == 0)
+            {
+                OnComplete?.Invoke(textSb.ToString());
+                return;
+            }
+
+            // ── Tool calls — execute and loop ──
+            var completedCalls = toolBuilders.Values
+                .OrderBy(b => b.Index)
+                .ToList();
+
+            // Add the assistant's tool-call message to conversation history
+            var chatToolCalls = completedCalls
+                .Select(b => ChatToolCall.CreateFunctionToolCall(
+                    b.Id, b.Name, BinaryData.FromString(b.Args.ToString())))
+                .ToList();
+            messages.Add(new AssistantChatMessage(chatToolCalls));
+
+            // Execute each tool call
+            foreach (var call in completedCalls)
+            {
+                ct.ThrowIfCancellationRequested();
+
+                var argsJson = call.Args.ToString();
+                var isWrite  = call.Name is "write_file" or "append_file" or "create_directory";
+                var isOpen   = call.Name is "open_file";
+
+                if (isWrite && _settings.RequireConfirmationOnWrite && ConfirmWrite is not null)
+                {
+                    var path    = ExtractStringArg(argsJson, "path");
+                    var preview = ExtractStringArg(argsJson, "content");
+                    var allowed = await ConfirmWrite(call.Name, path, preview);
+                    if (!allowed)
+                    {
+                        OnToolActivity?.Invoke($"🚫 {call.Name}: cancelled by user");
+                        messages.Add(new ToolChatMessage(call.Id, "User cancelled this operation."));
+                        continue;
+                    }
+                }
+
+                if (isOpen && ConfirmWrite is not null)
+                {
+                    var path    = ExtractStringArg(argsJson, "path");
+                    var allowed = await ConfirmWrite("open_file", path, "");
+                    if (!allowed)
+                    {
+                        OnToolActivity?.Invoke($"🚫 open_file: cancelled by user");
+                        messages.Add(new ToolChatMessage(call.Id, "User cancelled this operation."));
+                        continue;
+                    }
+                }
+
+                OnToolActivity?.Invoke($"🔧 {call.Name}…");
+                var result = _executor.Execute(call.Name, argsJson);
+
+                var summary = BuildSummary(call.Name, argsJson, result);
+                OnToolActivity?.Invoke($"✅ {summary}");
+                messages.Add(new ToolChatMessage(call.Id, result));
+            }
+            // Loop — send tool results back to the model
+        }
+
+        // Hit round cap — ask for a final answer with no tools
+        var finalOptions = new ChatCompletionOptions();  // no tools
+        var finalSb      = new StringBuilder();
+
+        await foreach (var update in chatClient.CompleteChatStreamingAsync(messages, finalOptions, ct))
+            foreach (var part in update.ContentUpdate)
+                if (part.Text is { Length: > 0 } t)
+                {
+                    OnToken?.Invoke(t);
+                    finalSb.Append(t);
+                }
+
+        OnComplete?.Invoke(finalSb.ToString());
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private ChatClient CreateChatClient()
+    {
+        return _settings.BackendType switch
+        {
+            BackendType.Ollama => new OpenAIClient(
+                new ApiKeyCredential("ollama"),
+                new OpenAIClientOptions
+                {
+                    Endpoint = new Uri(_settings.OllamaUrl.TrimEnd('/') + "/v1")
+                }).GetChatClient(_settings.OllamaModel),
+
+            BackendType.LlamaCpp => new OpenAIClient(
+                new ApiKeyCredential("none"),
+                new OpenAIClientOptions
+                {
+                    Endpoint = new Uri(_settings.LlamaCppUrl.TrimEnd('/') + "/v1")
+                }).GetChatClient("local"),
+
+            _ => throw new InvalidOperationException("AgentRunner only supports Ollama and llama.cpp backends.")
+        };
+    }
+
+    private static List<ChatMessage> BuildMessages(IReadOnlyList<ConversationMessage> history)
+    {
+        return history.Select<ConversationMessage, ChatMessage>(m => m.Role switch
+        {
+            MessageRole.System    => new SystemChatMessage(m.Content),
+            MessageRole.User      => new UserChatMessage(m.Content),
+            MessageRole.Assistant => new AssistantChatMessage(m.Content),
+            _                     => new UserChatMessage(m.Content)
+        }).ToList();
+    }
+
+    private static ChatCompletionOptions BuildOptions()
+    {
+        var options = new ChatCompletionOptions();
+        foreach (var tool in ToolExecutor.AllTools)
+        {
+            options.Tools.Add(ChatTool.CreateFunctionTool(
+                functionName:        tool.Name,
+                functionDescription: tool.Description,
+                functionParameters:  BinaryData.FromObjectAsJson(tool.ParametersSchema)));
+        }
+        return options;
+    }
+
+    private static string BuildSummary(string toolName, string argsJson, string result)
+    {
+        var path = ExtractStringArg(argsJson, "path");
+        return toolName switch
+        {
+            "read_file"        => $"read_file: {path}  ({result.Length:N0} chars)",
+            "write_file"       => $"write_file: {path}",
+            "append_file"      => $"append_file: {path}",
+            "list_directory"   => $"list_directory: {path}",
+            "create_directory" => $"create_directory: {path}",
+            "open_file"        => $"open_file: {path}",
+            "rename_file"      => $"rename_file: {ExtractStringArg(argsJson, "path")} → {ExtractStringArg(argsJson, "new_name")}",
+            "copy_file"        => $"copy_file: {ExtractStringArg(argsJson, "src")} → {ExtractStringArg(argsJson, "dst")}",
+            "get_file_info"    => $"get_file_info: {path}",
+            "search"           => $"search: \"{ExtractStringArg(argsJson, "query")}\"  ({result.Split('\n').Length - 2} results)",
+            "get_datetime"     => $"get_datetime: {result}",
+            _                  => toolName
+        };
+    }
+
+    private static string ExtractStringArg(string json, string key)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            if (doc.RootElement.TryGetProperty(key, out var val) &&
+                val.ValueKind == JsonValueKind.String)
+                return val.GetString() ?? "";
+        }
+        catch { }
+        return "";
+    }
+
+    // ── Inner type ────────────────────────────────────────────────────────────
+
+    private sealed class ToolCallBuilder
+    {
+        public int           Index { get; set; }
+        public string        Id    { get; set; } = "";
+        public string        Name  { get; set; } = "";
+        public StringBuilder Args  { get; }      = new();
+    }
+}

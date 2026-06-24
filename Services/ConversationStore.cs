@@ -1,0 +1,56 @@
+using System.IO;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using TalkBuddy.Models;
+
+namespace TalkBuddy.Services;
+
+public class ConversationStore
+{
+    private static readonly JsonSerializerOptions _json = new()
+    {
+        WriteIndented = true,
+        Converters    = { new JsonStringEnumConverter() }
+    };
+
+    private readonly string _dir;
+
+    public ConversationStore()
+    {
+        _dir = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+            "TalkBuddy", "Conversations");
+        Directory.CreateDirectory(_dir);
+    }
+
+    public List<ConversationRecord> LoadAll()
+    {
+        var records = new List<ConversationRecord>();
+        foreach (var file in Directory.EnumerateFiles(_dir, "*.json"))
+        {
+            try
+            {
+                var record = JsonSerializer.Deserialize<ConversationRecord>(
+                    File.ReadAllText(file), _json);
+                if (record is not null) records.Add(record);
+            }
+            catch { /* skip corrupted files */ }
+        }
+        return [.. records.OrderByDescending(r => r.UpdatedAt)];
+    }
+
+    public void Save(ConversationRecord record)
+    {
+        record.UpdatedAt = DateTime.UtcNow;
+        var path = Path.Combine(_dir, $"{record.Id}.json");
+        var tmp  = path + ".tmp";
+        File.WriteAllText(tmp, JsonSerializer.Serialize(record, _json));
+        File.Move(tmp, path, overwrite: true);
+    }
+
+    public void Delete(string id)
+    {
+        var path = Path.Combine(_dir, $"{id}.json");
+        if (File.Exists(path)) File.Delete(path);
+    }
+}

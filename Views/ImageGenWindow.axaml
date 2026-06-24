@@ -1,0 +1,591 @@
+<Window x:Class="TalkBuddy.Views.ImageGenWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Image Studio" Height="760" Width="760"
+        MinHeight="520" MinWidth="640"
+        Background="{DynamicResource AppBg}"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner">
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
+
+        <!-- ── Title ── -->
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+            <TextBlock Grid.Column="0"
+                       Text="🎨 Image Studio"
+                       Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
+                       FontFamily="Segoe UI Emoji, Segoe UI"
+                       VerticalAlignment="Center"/>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="20" VerticalAlignment="Center">
+                <ToggleSwitch x:Name="LowVramSwitch"
+                              OffContent="Low VRAM" OnContent="Low VRAM"
+                              FontFamily="Segoe UI" FontSize="12"
+                              IsCheckedChanged="LowVramSwitch_IsCheckedChanged"
+                              ToolTip.Tip="Offloads the CLIP text encoder and VAE (~1–2 GB savings) to CPU, and frees the chat model from GPU. The main diffusion model (the big part) still loads entirely onto your GPU — there is no CPU-only mode for image generation."/>
+                <ToggleSwitch x:Name="SimpleModeSwitch"
+                              OffContent="Simple Mode" OnContent="Simple Mode"
+                              FontFamily="Segoe UI" FontSize="12"
+                              IsCheckedChanged="SimpleModeSwitch_IsCheckedChanged"
+                              ToolTip.Tip="Hide advanced settings for a cleaner interface"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- ── Main content ── -->
+        <Grid Grid.Row="1" ColumnDefinitions="*,16,*">
+
+            <!-- Left: controls -->
+            <ScrollViewer Grid.Column="0"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled"
+                          Padding="0,0,14,8">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+
+                <!-- Model header: label + action buttons -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,8,Auto,8,Auto,8,Auto" Margin="0,0,0,4">
+                    <TextBlock Grid.Column="0" Text="Model"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                    <Button x:Name="RefreshModelsBtn" Grid.Column="2" Content="⟳"
+                            Theme="{StaticResource DarkBtn}" Padding="8,4"
+                            Click="RefreshModelsBtn_Click"
+                            ToolTip.Tip="Rescan models and VAE folder"/>
+                    <Button x:Name="AddModelBtn" Grid.Column="4" Content="+ Add Model"
+                            Theme="{StaticResource DarkBtn}" Padding="8,4"
+                            Click="AddModelBtn_Click"
+                            ToolTip.Tip="Browse for a model file and copy it to your image models folder"/>
+                    <Button x:Name="OpenGenerationsBtn" Grid.Column="6" Content="📁 Generated"
+                            Theme="{StaticResource DarkBtn}" Padding="8,4"
+                            Click="OpenGenerationsBtn_Click"
+                            ToolTip.Tip="Open the folder where generated images are auto-saved"
+                            FontFamily="Segoe UI Emoji, Segoe UI"/>
+                </Grid>
+
+                <!-- Model picker button + VAE combo side by side -->
+                <Grid Grid.Row="1" ColumnDefinitions="3*,12,Auto,6,2*" Margin="0,0,0,12">
+                    <Button x:Name="ModelPickerBtn" Grid.Column="0"
+                            Content="Select Model ▼"
+                            Theme="{StaticResource DarkBtn}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                            Padding="8,5" FontFamily="Segoe UI" FontSize="13"
+                            Click="ModelPickerBtn_Click"
+                            ToolTip.Tip="Click to browse and select an image model"/>
+                    <TextBlock Grid.Column="2" Text="VAE:"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"
+                               ToolTip.Tip="External VAE for better color / detail. 'None' uses the VAE baked into the model."/>
+                    <ComboBox x:Name="VaeCombo" Grid.Column="4"
+                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                              BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                              FontFamily="Segoe UI" FontSize="12"
+                              HorizontalAlignment="Stretch"
+                              SelectionChanged="VaeCombo_SelectionChanged"
+                              ToolTip.Tip="External VAE for better color / detail. 'None' uses the VAE baked into the model."/>
+                </Grid>
+
+                <!-- Text Encoders (optional — required for FLUX, SD3, Qwen-Image, Z-Image) -->
+                <StackPanel Grid.Row="2" Margin="0,0,0,8">
+                  <Grid ColumnDefinitions="Auto,4,1*,8,Auto,4,1*,8,Auto,4,1*" Margin="0,0,0,4">
+                    <TextBlock Grid.Column="0" Text="CL:"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"
+                               ToolTip.Tip="CLIP-L text encoder — required for FLUX and SD3. Leave 'None' to use the encoder embedded in the model."/>
+                    <ComboBox x:Name="ClipLCombo" Grid.Column="2"
+                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                              BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                              FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Stretch"
+                              SelectionChanged="ClipLCombo_SelectionChanged"/>
+                    <TextBlock Grid.Column="4" Text="CG:"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"
+                               ToolTip.Tip="CLIP-G text encoder — required for SD3/SDXL split-model format. Leave 'None' if unused."/>
+                    <ComboBox x:Name="ClipGCombo" Grid.Column="6"
+                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                              BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                              FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Stretch"
+                              SelectionChanged="ClipGCombo_SelectionChanged"/>
+                    <TextBlock Grid.Column="8" Text="T5:"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"
+                               ToolTip.Tip="T5-XXL text encoder — required for FLUX, SD3. Leave 'None' to use the encoder embedded in the model."/>
+                    <ComboBox x:Name="T5Combo" Grid.Column="10"
+                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                              BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                              FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Stretch"
+                              SelectionChanged="T5Combo_SelectionChanged"/>
+                  </Grid>
+
+                  <!-- LLM text encoder — required for Z-Image (Qwen3) and Qwen-Image (Qwen2.5-VL) -->
+                  <Grid ColumnDefinitions="Auto,4,*" Margin="0,0,0,4">
+                    <TextBlock Grid.Column="0" Text="LLM:"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"
+                               ToolTip.Tip="LLM text encoder — required for Z-Image (Qwen3) and Qwen-Image (Qwen2.5-VL). Pick the Qwen3 model file. Leave 'None' for SD/SDXL/Flux."/>
+                    <ComboBox x:Name="LlmCombo" Grid.Column="2"
+                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                              BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                              FontFamily="Segoe UI" FontSize="11" HorizontalAlignment="Stretch"
+                              SelectionChanged="LlmCombo_SelectionChanged"/>
+                  </Grid>
+
+                  <!-- Auto-detected architecture + what this model needs -->
+                  <Border x:Name="ModelReqBorder" IsVisible="False"
+                          Background="{DynamicResource InputBg}"
+                          BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                          CornerRadius="5" Padding="8,5">
+                    <TextBlock x:Name="ModelReqLabel" Text=""
+                               TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11"
+                               FontFamily="Segoe UI Emoji,Segoe UI"/>
+                  </Border>
+                </StackPanel>
+
+                <!-- Optimization Profiles -->
+                <StackPanel Grid.Row="3" Margin="0,0,0,12">
+                    <TextBlock Text="OPTIMIZE FOR"
+                               Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" Margin="0,0,0,5"/>
+                    <StackPanel Orientation="Horizontal" Spacing="6">
+                        <Button Content="⚡ Speed"
+                                Theme="{StaticResource DarkBtn}" Padding="10,5" FontSize="12"
+                                Click="ProfileBtn_Click" Tag="Speed"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                ToolTip.Tip="512×512 · 15 steps · Euler a — fastest generation"/>
+                        <Button Content="✨ Quality"
+                                Theme="{StaticResource DarkBtn}" Padding="10,5" FontSize="12"
+                                Click="ProfileBtn_Click" Tag="Quality"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                ToolTip.Tip="768×768 · 30 steps · DPM++ 2M — best results"/>
+                        <Button Content="💾 Low VRAM"
+                                Theme="{StaticResource DarkBtn}" Padding="10,5" FontSize="12"
+                                Click="ProfileBtn_Click" Tag="LowVram"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                ToolTip.Tip="512×512 · 20 steps · LCM — minimal GPU memory"/>
+                    </StackPanel>
+                </StackPanel>
+
+                <!-- Prompt label + history/library buttons -->
+                <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="0,0,0,4">
+                    <TextBlock Grid.Column="0" Text="Prompt"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                        <Button x:Name="HistoryBtn" Content="📋 History"
+                                Theme="{StaticResource DarkBtn}"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="10"
+                                Padding="5,2" VerticalAlignment="Center"
+                                ToolTip.Tip="Browse your prompt history"
+                                Click="HistoryBtn_Click"/>
+                        <Button x:Name="SaveToLibraryBtn" Content="📌 Save"
+                                Theme="{StaticResource DarkBtn}"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="10"
+                                Padding="5,2" VerticalAlignment="Center"
+                                ToolTip.Tip="Save current prompt to your library"
+                                Click="SaveToLibraryBtn_Click"/>
+                        <Button x:Name="PromptLibraryBtn" Content="📚 Library"
+                                Theme="{StaticResource DarkBtn}"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="10"
+                                Padding="5,2" VerticalAlignment="Center"
+                                ToolTip.Tip="Browse your saved prompt library"
+                                Click="PromptLibraryBtn_Click"/>
+                        <Button x:Name="LoraPickerBtn" Content="🎭 LoRA"
+                                Theme="{StaticResource DarkBtn}"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="10"
+                                Padding="5,2" VerticalAlignment="Center"
+                                ToolTip.Tip="Pick LoRA models to blend into this generation"
+                                Click="LoraPickerBtn_Click"/>
+                        <Button x:Name="EnhanceBtn" Content="✨ Enhance"
+                                Theme="{StaticResource DarkBtn}"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="10"
+                                Padding="5,2" VerticalAlignment="Center"
+                                ToolTip.Tip="Use the loaded chat model to expand and improve this prompt (don't send chat messages while enhancing)"
+                                Click="EnhanceBtn_Click"/>
+                    </StackPanel>
+                </Grid>
+                <TextBox x:Name="PromptBox" Grid.Row="5"
+                         AcceptsReturn="True" Height="100" Margin="0,0,0,4"
+                         TextWrapping="Wrap"
+                         Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                         Padding="8" FontFamily="Segoe UI" FontSize="13"/>
+
+                <!-- Active LoRAs hint (hidden when none selected) -->
+                <TextBlock x:Name="ActiveLorasHint" Grid.Row="6"
+                           IsVisible="False"
+                           Foreground="{DynamicResource TextAccent}"
+                           FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
+                           TextWrapping="Wrap" Margin="0,0,0,6"/>
+
+                <!-- Negative Prompt label + preset chips -->
+                <Grid Grid.Row="7" ColumnDefinitions="Auto,*" Margin="0,0,0,4">
+                    <TextBlock Grid.Column="0" Text="Negative Prompt"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                    <WrapPanel Grid.Column="1" HorizontalAlignment="Right" Margin="8,0,0,0" VerticalAlignment="Center">
+                        <Button Content="Quality" Theme="{StaticResource DarkBtn}"
+                                FontSize="10" Padding="5,2" Margin="3,0,0,0"
+                                Click="NegPreset_Click"
+                                Tag="ugly, bad anatomy, blurry, worst quality, low quality, duplicate"
+                                ToolTip.Tip="Append quality fix preset"/>
+                        <Button Content="No text" Theme="{StaticResource DarkBtn}"
+                                FontSize="10" Padding="5,2" Margin="3,0,0,0"
+                                Click="NegPreset_Click"
+                                Tag="text, watermark, signature, logo, username"
+                                ToolTip.Tip="Append no-text preset"/>
+                        <Button Content="Hands" Theme="{StaticResource DarkBtn}"
+                                FontSize="10" Padding="5,2" Margin="3,0,0,0"
+                                Click="NegPreset_Click"
+                                Tag="extra fingers, mutated hands, deformed hands, bad hands"
+                                ToolTip.Tip="Append hand-fix preset"/>
+                        <Button Content="NSFW" Theme="{StaticResource DarkBtn}"
+                                FontSize="10" Padding="5,2" Margin="3,0,0,0"
+                                Click="NegPreset_Click"
+                                Tag="nsfw, explicit, nude, naked"
+                                ToolTip.Tip="Append NSFW block preset"/>
+                    </WrapPanel>
+                </Grid>
+                <TextBox x:Name="NegPromptBox" Grid.Row="8"
+                         AcceptsReturn="True" Height="85"
+                         TextWrapping="Wrap"
+                         Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                         Padding="8" FontFamily="Segoe UI" FontSize="13"/>
+
+                <!-- Advanced settings toggle -->
+                <Button Grid.Row="9" x:Name="AdvancedToggleBtn"
+                        Content="⚙  Advanced Settings ▸"
+                        Theme="{StaticResource DarkBtn}"
+                        HorizontalAlignment="Left" Padding="8,4"
+                        FontSize="12" Margin="0,8,0,0"
+                        Click="AdvancedToggleBtn_Click"/>
+
+                <!-- Advanced settings panel (hidden by default) -->
+                <Border Grid.Row="10" x:Name="AdvancedPanel" IsVisible="False"
+                        Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="14,12" Margin="0,6,0,0">
+                    <StackPanel Spacing="10">
+
+                        <!-- Sampler -->
+                        <StackPanel>
+                            <TextBlock Text="Sampler"
+                                       Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI" Margin="0,0,0,4"/>
+                            <ComboBox x:Name="SamplerCombo"
+                                      Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                      BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                      FontFamily="Segoe UI" FontSize="13"
+                                      HorizontalAlignment="Stretch"/>
+                        </StackPanel>
+
+                        <!-- CFG Scale -->
+                        <StackPanel>
+                            <Grid>
+                                <TextBlock Text="Prompt Strength (CFG)"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI"/>
+                                <TextBlock x:Name="CfgLabel" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource TextAccent}" FontSize="12" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI"/>
+                            </Grid>
+                            <Slider x:Name="CfgSlider"
+                                    Minimum="1" Maximum="20" TickFrequency="0.5"
+                                    IsSnapToTickEnabled="True" Foreground="{DynamicResource TextAccent}"
+                                    ValueChanged="CfgSlider_ValueChanged"/>
+                            <TextBlock Text="Low = creative, High = follows prompt strictly"
+                                       Foreground="{DynamicResource TextFaint}" FontSize="10" FontFamily="Segoe UI"/>
+                        </StackPanel>
+
+                        <!-- Seed -->
+                        <StackPanel>
+                            <TextBlock Text="Seed  (-1 = random)"
+                                       Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                                       FontFamily="Segoe UI" Margin="0,0,0,4"/>
+                            <TextBox x:Name="SeedBox" Text="-1"
+                                     Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                     Padding="6,4" FontFamily="Segoe UI" FontSize="13"/>
+                        </StackPanel>
+
+                        <!-- Karras noise schedule -->
+                        <CheckBox x:Name="KarrasCheck"
+                                  Content="Karras noise schedule"
+                                  Foreground="{DynamicResource TextPrimary}"
+                                  FontFamily="Segoe UI" FontSize="12"
+                                  IsCheckedChanged="KarrasCheck_IsCheckedChanged"
+                                  ToolTip.Tip="Karras sigma scheduling often produces sharper results, especially with DPM++ samplers. Recommended: DPM++ 2M + Karras."/>
+
+                        <!-- Hires Fix -->
+                        <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,2,0,2"/>
+                        <StackPanel>
+                            <CheckBox x:Name="HiresCheck"
+                                      Content="Hires Fix  (generate low-res, upscale, refine)"
+                                      Foreground="{DynamicResource TextPrimary}"
+                                      FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12"
+                                      IsCheckedChanged="HiresCheck_IsCheckedChanged"
+                                      ToolTip.Tip="Generates at the chosen W×H, then upscales and runs a second diffusion pass. Slower but eliminates the anatomy distortion that large resolutions cause."/>
+                            <Grid x:Name="HiresOptionsPanel" IsVisible="False"
+                                  ColumnDefinitions="Auto,12,Auto,24,Auto,12,Auto"
+                                  Margin="0,6,0,0">
+                                <TextBlock Grid.Column="0" Text="Scale"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="11"
+                                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="HiresScaleCombo" Grid.Column="2"
+                                          Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                          BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                          FontFamily="Segoe UI" FontSize="12" MinWidth="80"
+                                          SelectionChanged="HiresScaleCombo_SelectionChanged"
+                                          ToolTip.Tip="Output resolution multiplier (e.g. 1.5× turns 512 → 768)"/>
+                                <TextBlock Grid.Column="4" Text="Denoise"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="11"
+                                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                                <ComboBox x:Name="HiresDenoiseCombo" Grid.Column="6"
+                                          Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                          BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                          FontFamily="Segoe UI" FontSize="12" MinWidth="80"
+                                          SelectionChanged="HiresDenoiseCombo_SelectionChanged"
+                                          ToolTip.Tip="How much to change the image in the second pass. 0.3 = subtle refinement, 0.7 = heavy re-draw. 0.4–0.5 is a good starting point."/>
+                            </Grid>
+                        </StackPanel>
+
+                        <!-- Reset to defaults -->
+                        <Button Content="↺  Reset to Defaults"
+                                Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Left" Padding="8,4" FontSize="12"
+                                Click="ResetDefaultsBtn_Click"/>
+
+                        <!-- ControlNet section -->
+                        <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,4,0,0"/>
+                        <StackPanel>
+                            <Grid Margin="0,0,0,4">
+                                <TextBlock Text="ControlNet"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="11" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                                <TextBlock HorizontalAlignment="Right"
+                                           Text="⚠ CN model must match base model architecture"
+                                           Foreground="{DynamicResource TextFaint}" FontSize="10"
+                                           FontFamily="Segoe UI Emoji,Segoe UI" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,8,Auto" Margin="0,0,0,6">
+                                <ComboBox x:Name="CnModelCombo" Grid.Column="0"
+                                          Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                          BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                          FontFamily="Segoe UI" FontSize="12"
+                                          HorizontalAlignment="Stretch"
+                                          SelectionChanged="CnModelCombo_SelectionChanged"
+                                          ToolTip.Tip="Select a ControlNet model from your ControlNet folder (set in Settings → Image Generation)"/>
+                                <Button Grid.Column="2" Content="⟳"
+                                        Theme="{StaticResource DarkBtn}" Padding="8,4"
+                                        Click="RefreshCnModelsBtn_Click"
+                                        ToolTip.Tip="Rescan ControlNet models folder"/>
+                            </Grid>
+                            <Grid ColumnDefinitions="*,8,Auto" Margin="0,0,0,0">
+                                <TextBlock x:Name="CnImageLabel" Grid.Column="0"
+                                           Text="No control image selected"
+                                           Foreground="{DynamicResource TextFaint}"
+                                           FontFamily="Segoe UI" FontSize="11"
+                                           VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="4">
+                                    <Button Content="📁 Pick Image"
+                                            Theme="{StaticResource DarkBtn}" Padding="8,4" FontSize="11"
+                                            Click="PickCnImageBtn_Click"
+                                            FontFamily="Segoe UI Emoji,Segoe UI"
+                                            ToolTip.Tip="Pick a PNG/JPG control image (sketch, depth map, or edge map)"/>
+                                    <Button x:Name="ClearCnImageBtn" Content="✕"
+                                            Theme="{StaticResource DarkBtn}" Padding="8,4" FontSize="11"
+                                            IsVisible="False"
+                                            Click="ClearCnImageBtn_Click"
+                                            ToolTip.Tip="Remove control image"/>
+                                </StackPanel>
+                            </Grid>
+                            <TextBlock Text="ControlNet guides generation using a reference image. Pick a sketch, depth map, or edge map. The CN model must be set in Settings."
+                                       Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="10"
+                                       TextWrapping="Wrap" Margin="0,4,0,0"/>
+                        </StackPanel>
+
+                    </StackPanel>
+                </Border>
+
+                <!-- Size / Steps + Generate -->
+                <Grid Grid.Row="11" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
+
+                    <!-- Aspect ratio presets -->
+                    <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                        <TextBlock Text="ASPECT RATIO"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
+                                   FontFamily="Segoe UI" Margin="0,0,0,5"/>
+                        <StackPanel Orientation="Horizontal" Spacing="5">
+                            <Button Content="◼ Square" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Click="AspectBtn_Click" Tag="512,512"
+                                    ToolTip.Tip="512×512 — classic SD square"/>
+                            <Button Content="◻ Portrait" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Click="AspectBtn_Click" Tag="512,768"
+                                    ToolTip.Tip="512×768 — portrait / character shots"/>
+                            <Button Content="▭ Landscape" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Click="AspectBtn_Click" Tag="768,512"
+                                    ToolTip.Tip="768×512 — landscape / scenes"/>
+                            <Button Content="▬ Widescreen" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Click="AspectBtn_Click" Tag="896,512"
+                                    ToolTip.Tip="896×512 — cinematic widescreen (16:9 ish)"/>
+                            <Button Content="⬛ SDXL" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Click="AspectBtn_Click" Tag="1024,1024"
+                                    ToolTip.Tip="1024×1024 — native SDXL resolution"/>
+                        </StackPanel>
+                    </StackPanel>
+
+                    <Grid Grid.Row="1" ColumnDefinitions="*,8,*,8,*">
+                        <StackPanel Grid.Column="0">
+                            <TextBlock Text="Width" Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Segoe UI"/>
+                            <TextBox x:Name="WidthBox" Text="512"
+                                     Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BtnBorder}" Padding="6,4" FontFamily="Segoe UI"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2">
+                            <TextBlock Text="Height" Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Segoe UI"/>
+                            <TextBox x:Name="HeightBox" Text="512"
+                                     Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BtnBorder}" Padding="6,4" FontFamily="Segoe UI"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="4">
+                            <TextBlock Text="Steps" Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Segoe UI"/>
+                            <TextBox x:Name="StepsBox" Text="20"
+                                     Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                     BorderBrush="{DynamicResource BtnBorder}" Padding="6,4" FontFamily="Segoe UI"/>
+                        </StackPanel>
+                    </Grid>
+
+                    <!-- Generate button -->
+                    <Button x:Name="GenerateBtn" Grid.Row="2"
+                            Content="✨ Generate" Click="GenerateBtn_Click"
+                            Theme="{StaticResource AccentBtn}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            FontFamily="Segoe UI Emoji, Segoe UI"
+                            FontSize="15" FontWeight="SemiBold"
+                            Padding="0,14" Margin="0,10,0,0"/>
+
+                    <!-- Progress bar (visible during generation) -->
+                    <ProgressBar x:Name="GenProgressBar" Grid.Row="3"
+                                 Minimum="0" Maximum="100" Value="0"
+                                 IsVisible="False"
+                                 Foreground="{DynamicResource TextAccent}"
+                                 Background="{DynamicResource InputBg}"
+                                 Height="6" Margin="0,6,0,0"/>
+
+                    <!-- Time remaining (visible during generation) -->
+                    <TextBlock x:Name="TimeRemainingLabel" Grid.Row="4"
+                               IsVisible="False"
+                               Foreground="{DynamicResource TextAccent}"
+                               FontFamily="Segoe UI Emoji, Segoe UI" FontSize="12"
+                               Margin="0,4,0,0"/>
+
+                    <!-- Save button (appears after generation) -->
+                    <Button x:Name="SaveBtn" Grid.Row="5"
+                            Content="💾  Save Image" Click="SaveBtn_Click"
+                            Theme="{StaticResource DarkBtn}"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                            FontFamily="Segoe UI Emoji, Segoe UI"
+                            FontSize="13" Padding="0,10" Margin="0,8,0,0"
+                            IsVisible="False"/>
+
+                    <!-- Status -->
+                    <TextBlock x:Name="ImgStatus" Grid.Row="6"
+                               Text="" Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                               TextWrapping="Wrap" Margin="0,6,0,0"/>
+
+                    <!-- Last seed used (appears after generation) -->
+                    <TextBlock x:Name="LastSeedLabel" Grid.Row="7"
+                               IsVisible="False"
+                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
+                               Margin="0,2,0,0"/>
+                </Grid>
+            </Grid>
+            </ScrollViewer>
+
+            <!-- Right: image display -->
+            <Border Grid.Column="2"
+                    Background="{DynamicResource PanelBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1" CornerRadius="8"
+                    Margin="0,0,0,8">
+                <Grid>
+                    <TextBlock x:Name="ImagePlaceholder"
+                               Text="Generated image will appear here"
+                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="13"
+                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                               TextWrapping="Wrap" TextAlignment="Center" Margin="16"/>
+                    <Image x:Name="ResultImage" Stretch="Uniform" Margin="8"
+                           IsVisible="False"/>
+                </Grid>
+            </Border>
+        </Grid>
+
+        <!-- ── Bottom helper panels ── -->
+        <StackPanel Grid.Row="2">
+
+            <!-- Add-model helper panel (hidden by default) -->
+            <Border x:Name="AddModelPanel" IsVisible="False"
+                    Background="{DynamicResource PanelBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                    CornerRadius="8" Padding="14,12" Margin="0,12,0,0">
+                <Grid ColumnDefinitions="*,12,Auto,8,Auto">
+                    <TextBlock Grid.Column="0" x:Name="AddModelStatus"
+                               Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                               VerticalAlignment="Center" TextWrapping="Wrap"/>
+                    <Button Grid.Column="2" Content="📁 Browse for Model File"
+                            Theme="{StaticResource DarkBtn}" Padding="10,5"
+                            Click="BrowseModelBtn_Click"/>
+                    <Button Grid.Column="4" Content="✕"
+                            Theme="{StaticResource DarkBtn}" Padding="8,5"
+                            Click="CloseAddModelBtn_Click"/>
+                </Grid>
+            </Border>
+
+            <!-- Save to Library panel (hidden by default) -->
+            <Border x:Name="SaveLibPanel" IsVisible="False"
+                    Background="{DynamicResource PanelBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                    CornerRadius="8" Padding="14,12" Margin="0,12,0,0">
+                <Grid ColumnDefinitions="Auto,*,8,Auto,8,Auto">
+                    <TextBlock Grid.Column="0" Text="Name:"
+                               Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBox x:Name="LibNameBox" Grid.Column="1"
+                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                             Padding="6,4" FontFamily="Segoe UI" FontSize="12"
+                             CaretBrush="{DynamicResource TextAccent}"
+                             Watermark="Name for this prompt…"/>
+                    <Button Grid.Column="3" Content="Save"
+                            Theme="{StaticResource AccentBtn}" Padding="14,5"
+                            Click="ConfirmSaveLibBtn_Click"/>
+                    <Button Grid.Column="5" Content="Cancel"
+                            Theme="{StaticResource DarkBtn}" Padding="10,5"
+                            Click="CancelSaveLibBtn_Click"/>
+                </Grid>
+            </Border>
+
+        </StackPanel>
+
+        <!-- ── LLM swap status panel (shown during GPU memory operations) ── -->
+        <Border x:Name="SwapPanel" Grid.Row="3" IsVisible="False"
+                Background="{DynamicResource PanelBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
+                Padding="16,10">
+            <StackPanel Spacing="6">
+                <TextBlock x:Name="SwapStatus"
+                           Foreground="{DynamicResource TextMuted}"
+                           FontFamily="Segoe UI" FontSize="12"/>
+                <ProgressBar x:Name="SwapProgress"
+                             IsIndeterminate="True"
+                             Foreground="{DynamicResource TextAccent}"
+                             Background="{DynamicResource InputBg}"
+                             Height="6"/>
+            </StackPanel>
+        </Border>
+
+    </Grid>
+</Window>

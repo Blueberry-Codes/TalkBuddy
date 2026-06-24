@@ -1,0 +1,169 @@
+<Window x:Class="TalkBuddy.Views.HowToWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="📖 TalkBuddy Help" Height="640" Width="920"
+        MinHeight="460" MinWidth="680"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterOwner">
+
+    <Window.Styles>
+        <Style Selector="TreeViewItem">
+            <Setter Property="FontFamily" Value="Segoe UI Emoji,Segoe UI"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Padding" Value="2,3"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="230"/>
+            <ColumnDefinition Width="1"/>
+            <ColumnDefinition Width="*"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- Left: Topic tree -->
+        <Border Grid.Column="0" Background="{DynamicResource SidebarBg}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6,12,6,12">
+                <TreeView x:Name="HelpTree" Background="Transparent" BorderThickness="0"
+                          SelectionChanged="HelpTree_SelectionChanged">
+
+                    <TreeViewItem IsExpanded="True">
+                        <TreeViewItem.Header>
+                            <TextBlock Text="📘 Getting Started" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Welcome to TalkBuddy"/>
+                        <TreeViewItem Header="Your First Chat"/>
+                        <TreeViewItem Header="Choosing a Chat Model"/>
+                        <TreeViewItem Header="Model Speed and Quantization"/>
+                        <TreeViewItem Header="What is a Soul?"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="💬 Chat" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Starting a New Conversation"/>
+                        <TreeViewItem Header="Your Conversation History"/>
+                        <TreeViewItem Header="Saving and Exporting Chats"/>
+                        <TreeViewItem Header="Copying Messages"/>
+                        <TreeViewItem Header="Keyboard Shortcuts"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="🧠 Souls" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="What Are Souls?"/>
+                        <TreeViewItem Header="Switching Souls"/>
+                        <TreeViewItem Header="Soul Manager"/>
+                        <TreeViewItem Header="Creating Souls with Soul Forge"/>
+                        <TreeViewItem Header="Binding a Soul to a Model"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="🎨 Image Studio" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="What is Image Studio?"/>
+                        <TreeViewItem Header="Loading an Image Model"/>
+                        <TreeViewItem Header="Generating Your First Image"/>
+                        <TreeViewItem Header="Aspect Ratios and Image Size"/>
+                        <TreeViewItem Header="Enhancing Your Prompt"/>
+                        <TreeViewItem Header="Reproducing Images with Seeds"/>
+                        <TreeViewItem Header="Saving Your Images"/>
+                        <TreeViewItem Header="What Are LoRAs?"/>
+                        <TreeViewItem Header="What Are VAEs?"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="⚙ Settings and Themes" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Changing the Theme"/>
+                        <TreeViewItem Header="Text Size and Accessibility"/>
+                        <TreeViewItem Header="Simplified Mode"/>
+                        <TreeViewItem Header="Offline vs. Online Mode"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="🔧 Troubleshooting" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Model Won't Load"/>
+                        <TreeViewItem Header="App Feels Slow or Stuck"/>
+                        <TreeViewItem Header="Image Generation Failed"/>
+                        <TreeViewItem Header="llama.cpp Server with GPU"/>
+                        <TreeViewItem Header="My Chat History is Empty"/>
+                        <TreeViewItem Header="Getting More Help"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="⚙️ Agent Tools" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="What Are Agent Tools?"/>
+                        <TreeViewItem Header="Setting Up Agent Tools"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <TextBlock Text="🌐 Online Features" FontWeight="SemiBold" FontSize="11"
+                                       Foreground="{DynamicResource TextAccent}"
+                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Downloading New Models"/>
+                        <TreeViewItem Header="Setting Up Ollama"/>
+                        <TreeViewItem Header="What is Offline Mode?"/>
+                    </TreeViewItem>
+
+                </TreeView>
+            </ScrollViewer>
+        </Border>
+
+        <!-- Divider -->
+        <Rectangle Grid.Column="1" Fill="{DynamicResource ChromeBorder}"/>
+
+        <!-- Right: Content panel -->
+        <Grid Grid.Column="2">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto"/>
+                <RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+
+            <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1"
+                    Padding="28,16">
+                <TextBlock x:Name="ContentTitle"
+                           Text="Select a topic from the left"
+                           FontSize="18" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextAccent}"
+                           FontFamily="Segoe UI Emoji,Segoe UI"
+                           TextWrapping="Wrap"/>
+            </Border>
+
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,20,36,28">
+                <SelectableTextBlock x:Name="ContentBody"
+                                     Text="Choose a category on the left, then click any topic to read about it."
+                                     FontSize="14" LineHeight="24"
+                                     Foreground="{DynamicResource TextPrimary}"
+                                     FontFamily="Segoe UI Emoji,Segoe UI"
+                                     TextWrapping="Wrap"/>
+            </ScrollViewer>
+        </Grid>
+    </Grid>
+</Window>

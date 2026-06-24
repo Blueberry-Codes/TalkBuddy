@@ -1,0 +1,89 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="TalkBuddyOnline.App"
+             RequestedThemeVariant="Dark">
+
+    <Application.Styles>
+        <FluentTheme/>
+    </Application.Styles>
+
+    <Application.Resources>
+        <!-- ── Theme palette (Dark defaults — updated at runtime by App.ApplyTheme) ── -->
+        <!-- Surfaces -->
+        <SolidColorBrush x:Key="AppBg"      Color="#060A12"/>
+        <SolidColorBrush x:Key="ChromeBg"   Color="#0D1526"/>
+        <SolidColorBrush x:Key="SidebarBg"  Color="#0A1020"/>
+        <SolidColorBrush x:Key="PanelBg"    Color="#0D1526"/>
+        <SolidColorBrush x:Key="InputBg"    Color="#131D30"/>
+        <!-- Borders -->
+        <SolidColorBrush x:Key="ChromeBorder" Color="#1A2744"/>
+        <SolidColorBrush x:Key="CardBorder"   Color="#5B9CF6"/>
+        <!-- Text -->
+        <SolidColorBrush x:Key="TextPrimary" Color="#CCD6F6"/>
+        <SolidColorBrush x:Key="TextMuted"   Color="#6B7FA3"/>
+        <SolidColorBrush x:Key="TextFaint"   Color="#3A4A6A"/>
+        <SolidColorBrush x:Key="TextAccent"  Color="#7EB8F7"/>
+        <!-- Buttons -->
+        <SolidColorBrush x:Key="BtnBg"       Color="#1A2744"/>
+        <SolidColorBrush x:Key="BtnBgHover"  Color="#253560"/>
+        <SolidColorBrush x:Key="BtnBorder"   Color="#2A3A5C"/>
+        <SolidColorBrush x:Key="BtnFg"       Color="#CCD6F6"/>
+        <SolidColorBrush x:Key="AccentBg"       Color="#2A5298"/>
+        <SolidColorBrush x:Key="AccentBgHover"  Color="#3A6FCC"/>
+        <SolidColorBrush x:Key="AccentBorder"   Color="#3A6FCC"/>
+        <!-- Status indicator colors (semantic — not theme-swapped) -->
+        <SolidColorBrush x:Key="StatusOk"   Color="#4CAF50"/>
+        <SolidColorBrush x:Key="StatusBad"  Color="#F44336"/>
+        <SolidColorBrush x:Key="StatusWait" Color="#FF9800"/>
+
+        <!-- ── Dark button ── -->
+        <ControlTheme x:Key="DarkBtn" TargetType="Button">
+            <Setter Property="Background"      Value="{DynamicResource BtnBg}"/>
+            <Setter Property="Foreground"      Value="{DynamicResource BtnFg}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource BtnBorder}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding"         Value="12,6"/>
+            <Setter Property="Cursor"          Value="Hand"/>
+            <Setter Property="FontFamily"      Value="Segoe UI Emoji, Segoe UI"/>
+            <Setter Property="FontSize"        Value="13"/>
+            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Bg"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center"
+                                          VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}"
+                                          ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_Bg">
+                <Setter Property="Background" Value="{DynamicResource BtnBgHover}"/>
+            </Style>
+            <Style Selector="^:pressed /template/ Border#PART_Bg">
+                <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.4"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- ── Accent button ── -->
+        <ControlTheme x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource DarkBtn}">
+            <Setter Property="Background"  Value="{DynamicResource AccentBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+            <Setter Property="FontWeight"  Value="SemiBold"/>
+            <Style Selector="^:pointerover /template/ Border#PART_Bg">
+                <Setter Property="Background" Value="{DynamicResource AccentBgHover}"/>
+            </Style>
+            <Style Selector="^:pressed /template/ Border#PART_Bg">
+                <Setter Property="Background" Value="{DynamicResource AccentBg}"/>
+            </Style>
+        </ControlTheme>
+    </Application.Resources>
+</Application>

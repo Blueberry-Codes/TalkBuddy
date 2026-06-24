@@ -1,0 +1,178 @@
+using System;
+using System.Diagnostics;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using TalkBuddy.Models;
+using TalkBuddy.ViewModels;
+
+namespace TalkBuddy.Controls;
+
+public partial class ChatBubble : UserControl
+{
+    private ChatBubbleVM? _vm;
+    private DispatcherTimer? _blinkTimer;
+    private DispatcherTimer? _thinkTimer;
+    private bool _blinkState;
+
+    public ChatBubble()
+    {
+        InitializeComponent();
+        DataContextChanged += OnDataContextChanged;
+    }
+
+    private void OnDataContextChanged(object? sender, EventArgs e)
+    {
+        if (_vm is not null)
+            _vm.PropertyChanged -= OnVmPropertyChanged;
+
+        _vm = DataContext as ChatBubbleVM;
+        if (_vm is null) return;
+
+        _vm.PropertyChanged += OnVmPropertyChanged;
+
+        if (_vm.IsToolActivity)
+        {
+            ToolPill.IsVisible        = true;
+            UserBubble.IsVisible      = false;
+            AssistantBubble.IsVisible = false;
+            ToolPillText.Text         = _vm.ToolSummary;
+            return;
+        }
+
+        var isUser = _vm.Role == MessageRole.User;
+        UserBubble.IsVisible      = isUser;
+        AssistantBubble.IsVisible = !isUser;
+
+        UpdateText();
+        UpdateThinking();
+        UpdateBubbleState();
+    }
+
+    private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        Dispatcher.UIThread.Post(() =>
+        {
+            if (_vm?.IsToolActivity == true)
+            {
+                if (e.PropertyName == nameof(ChatBubbleVM.ToolSummary))
+                    ToolPillText.Text = _vm.ToolSummary;
+                return;
+            }
+
+            if (e.PropertyName == nameof(ChatBubbleVM.Content))
+            {
+                UpdateText();
+                UpdateBubbleState();
+            }
+            else if (e.PropertyName == nameof(ChatBubbleVM.ThinkingContent))
+                UpdateThinking();
+            else if (e.PropertyName is nameof(ChatBubbleVM.IsStreaming) or nameof(ChatBubbleVM.IsStopped))
+                UpdateBubbleState();
+        });
+    }
+
+    private void UpdateText()
+    {
+        if (_vm is null) return;
+        var content = _vm.Content ?? "";
+        UserText.Text      = content;
+        AssistantText.Text = content;
+    }
+
+    private void UpdateThinking()
+    {
+        if (_vm is null) return;
+        var hasThink = !string.IsNullOrEmpty(_vm.ThinkingContent);
+        ThinkPill.IsVisible = hasThink;
+        ThinkBlock.Text = _vm.ThinkingContent ?? "";
+    }
+
+    private async void CopyBubble_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null) return;
+        var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
+        if (clipboard is not null)
+            await clipboard.SetTextAsync(_vm.Content);
+    }
+
+    private void ThinkToggle_Click(object? sender, RoutedEventArgs e)
+    {
+        var expanded = ThinkContent.IsVisible;
+        ThinkContent.IsVisible = !expanded;
+        ThinkArrow.Text = expanded ? " ▸" : " ▾";
+    }
+
+    private void UpdateBubbleState()
+    {
+        if (_vm is null) return;
+
+        var isThinking = _vm.IsStreaming && string.IsNullOrEmpty(_vm.Content);
+        var isStreaming = _vm.IsStreaming && !string.IsNullOrEmpty(_vm.Content);
+
+        StopAllAnimations();
+
+        if (isThinking)
+        {
+            ThinkingDots.IsVisible = true;
+            BlinkRect.IsVisible    = false;
+            StoppedTag.IsVisible   = false;
+            StartThinkingAnimation();
+        }
+        else if (isStreaming)
+        {
+            ThinkingDots.IsVisible = false;
+            BlinkRect.IsVisible    = true;
+            StoppedTag.IsVisible   = false;
+            StartBlinkAnimation();
+        }
+        else
+        {
+            ThinkingDots.IsVisible = false;
+            BlinkRect.IsVisible    = false;
+            StoppedTag.IsVisible   = _vm.IsStopped;
+        }
+    }
+
+    private void StartBlinkAnimation()
+    {
+        _blinkState  = true;
+        _blinkTimer  = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) };
+        _blinkTimer.Tick += (_, _) =>
+        {
+            _blinkState = !_blinkState;
+            BlinkRect.IsVisible = _blinkState;
+        };
+        _blinkTimer.Start();
+    }
+
+    private void StartThinkingAnimation()
+    {
+        double[] peakTimes = [0.2, 0.65, 1.05];
+        var dots = new[] { Dot1, Dot2, Dot3 };
+        var sw = Stopwatch.StartNew();
+
+        _thinkTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
+        _thinkTimer.Tick += (_, _) =>
+        {
+            var t = sw.Elapsed.TotalSeconds % 1.5;
+            for (int i = 0; i < 3; i++)
+            {
+                var dist = Math.Abs(t - peakTimes[i]);
+                dots[i].Opacity = dist < 0.25 ? 0.25 + 0.75 * (1 - dist / 0.25) : 0.25;
+            }
+        };
+        _thinkTimer.Start();
+    }
+
+    private void StopAllAnimations()
+    {
+        _blinkTimer?.Stop();
+        _blinkTimer = null;
+        BlinkRect.IsVisible = false;
+
+        _thinkTimer?.Stop();
+        _thinkTimer = null;
+    }
+}

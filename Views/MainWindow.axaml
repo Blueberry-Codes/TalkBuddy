@@ -1,0 +1,323 @@
+<Window x:Class="TalkBuddy.Views.MainWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        xmlns:vm="using:TalkBuddy.ViewModels"
+        xmlns:models="using:TalkBuddy.Models"
+        Title="TalkBuddy" Height="720" Width="1000"
+        MinHeight="500" MinWidth="700"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterScreen">
+
+    <Window.Resources>
+        <!-- Conversation list item context menu -->
+        <ContextMenu x:Key="ConvoMenu" FontFamily="Segoe UI" FontSize="13">
+            <MenuItem Header="Rename" Click="ConvoRename_Click"/>
+            <MenuItem Header="Delete" Click="ConvoDelete_Click"/>
+        </ContextMenu>
+    </Window.Resources>
+
+    <Window.Styles>
+        <!-- ListBox item appearance -->
+        <Style Selector="ListBoxItem">
+            <Setter Property="Background"   Value="Transparent"/>
+            <Setter Property="Foreground"   Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Padding"      Value="8,6"/>
+            <Setter Property="Margin"       Value="0,1"/>
+            <Setter Property="Cursor"       Value="Hand"/>
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="ContextMenu"  Value="{StaticResource ConvoMenu}"/>
+        </Style>
+        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ListHover}"/>
+        </Style>
+        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource ListSelected}"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="48"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══ Row 0: Header ══ -->
+        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
+            <Grid Margin="16,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock Grid.Column="0" Text="TalkBuddy"
+                           Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
+                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
+
+                <StackPanel x:Name="ModelPickerPanel" Grid.Column="1" Orientation="Horizontal"
+                            HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock Text="Model:" Foreground="{DynamicResource TextMuted}" FontSize="13"
+                               FontFamily="Segoe UI" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <Button x:Name="ModelPickerBtn" Width="200" Margin="0,0,8,0"
+                            Content="Select Model ▼"
+                            Theme="{StaticResource DarkBtn}"
+                            HorizontalContentAlignment="Left"
+                            Padding="8,4" FontFamily="Segoe UI" FontSize="13"
+                            Click="ModelPickerBtn_Click"
+                            ToolTip.Tip="Click to browse and select a model"/>
+                    <Button x:Name="RefreshModelsBtn" Content="⟳"
+                            Theme="{StaticResource DarkBtn}"
+                            Padding="8,4" Click="RefreshModelsBtn_Click"
+                            ToolTip.Tip="Refresh model list"/>
+                    <Rectangle Width="1" Fill="{DynamicResource ChromeBorder}" Margin="12,6,12,6"/>
+                    <Button x:Name="SoulPickerBtn"
+                            Content="🧠 Select Soul ▼"
+                            Theme="{StaticResource DarkBtn}"
+                            HorizontalContentAlignment="Left"
+                            FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                            Padding="8,4" MinWidth="160"
+                            Click="SoulPickerBtn_Click"
+                            ToolTip.Tip="Browse and select a soul personality"/>
+                    <Button x:Name="PinModelBtn" Content="📌"
+                            Theme="{StaticResource DarkBtn}"
+                            FontFamily="Segoe UI Emoji,Segoe UI"
+                            Padding="6,4" Margin="4,0,0,0"
+                            ToolTip.Tip="Bind Soul to Model"
+                            Click="PinModelBtn_Click"/>
+                </StackPanel>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="ToolsToggleBtn"
+                            Content="🛠 Tools" Theme="{StaticResource DarkBtn}"
+                            FontFamily="Segoe UI Emoji,Segoe UI"
+                            Margin="0,0,8,0" Click="ToolsToggleBtn_Click"
+                            ToolTip.Tip="Toggle Agent Tools on or off. Requires Ollama or llama.cpp and a workspace folder set in Settings."/>
+                    <Button x:Name="SimplifiedToggleBtn"
+                            Content="⊟ Simplify" Theme="{StaticResource DarkBtn}"
+                            Margin="0,0,8,0" Click="SimplifiedToggleBtn_Click"
+                            ToolTip.Tip="Hide sidebar and model picker for a cleaner view"/>
+                    <Button Content="📖 How-To" Theme="{StaticResource DarkBtn}"
+                            Margin="0,0,8,0" Click="HowToBtn_Click"
+                            FontFamily="Segoe UI Emoji,Segoe UI"
+                            ToolTip.Tip="Open the help guide"/>
+                    <Button Content="⚙ Settings" Theme="{StaticResource DarkBtn}"
+                            Click="SettingsBtn_Click"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ══ Row 1: Content ══ -->
+        <Grid x:Name="ContentGrid" Grid.Row="1">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="200"/>
+                <ColumnDefinition Width="1"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- Sidebar -->
+            <Border x:Name="SidebarBorder" Grid.Column="0"
+                    Background="{DynamicResource SidebarBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,1,0">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                        <RowDefinition Height="Auto"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Top controls -->
+                    <StackPanel Grid.Row="0" Margin="10,10,10,0">
+                        <TextBlock x:Name="BoundModelLabel" Text=""
+                                   Foreground="{DynamicResource TextFaint}" FontSize="10"
+                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                                   Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
+                        <Button Content="＋ New Chat" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Margin="0,0,0,8" Click="NewChatBtn_Click"/>
+
+                        <!-- Search box -->
+                        <Grid Margin="0,0,0,6">
+                            <TextBox x:Name="ConvoSearch"
+                                     Background="{DynamicResource InputBg}"
+                                     BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                                     Foreground="{DynamicResource TextPrimary}" Padding="6,5" CornerRadius="5"
+                                     FontFamily="Segoe UI" FontSize="12"
+                                     TextChanged="ConvoSearch_TextChanged"/>
+                            <TextBlock x:Name="SearchHint" Text="🔍 Search chats…"
+                                       IsHitTestVisible="False" Foreground="{DynamicResource TextFaint}"
+                                       FontFamily="Segoe UI Emoji, Segoe UI" FontSize="12"
+                                       Padding="8,5" VerticalAlignment="Center"/>
+                        </Grid>
+                    </StackPanel>
+
+                    <!-- Conversation list -->
+                    <Border Grid.Row="1" BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,1">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto"
+                                      HorizontalScrollBarVisibility="Disabled">
+                            <ListBox x:Name="ConvoList"
+                                     Background="Transparent" BorderThickness="0"
+                                     Padding="4,4"
+                                     SelectionChanged="ConvoList_SelectionChanged"
+                                     FontFamily="Segoe UI" FontSize="12">
+                                <ListBox.ItemTemplate>
+                                    <DataTemplate DataType="vm:ConversationItemVM">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Title}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Foreground="{DynamicResource TextPrimary}" FontSize="12"/>
+                                            <TextBlock Text="{Binding DateLabel}"
+                                                       Foreground="{DynamicResource TextFaint}" FontSize="10"
+                                                       Margin="0,2,0,0"/>
+                                            <TextBlock Text="{Binding ModelSoulLabel}"
+                                                       IsVisible="{Binding HasModelSoul}"
+                                                       Foreground="{DynamicResource TextFaint}" FontSize="9"
+                                                       FontStyle="Italic"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       Margin="0,1,0,0"/>
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ListBox.ItemTemplate>
+                            </ListBox>
+                        </ScrollViewer>
+                    </Border>
+
+                    <!-- Bottom buttons -->
+                    <StackPanel Grid.Row="2" Margin="10,8,10,10">
+                        <Button x:Name="ImageGenBtn" Content="🎨 Image Studio" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                Margin="0,0,0,6" Click="ImageGenBtn_Click"/>
+                        <Button x:Name="SoulForgeBtn" Content="🔥 Soul Forge" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                Margin="0,0,0,6" Click="SoulForgeBtn_Click"
+                                ToolTip.Tip="Generate new soul personalities using AI and procedural tools"/>
+                        <Button x:Name="SoulManagerBtn" Content="📚 Soul Manager" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                Margin="0,0,0,6" Click="SoulManagerBtn_Click"
+                                ToolTip.Tip="Create, edit, import and manage soul personalities"/>
+                        <Button Content="💾 Export Chat" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                Click="ExportBtn_Click"/>
+                        <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,4,0,4"/>
+                        <Button x:Name="OnlineFeaturesBtn" Content="🌐 Online Features"
+                                Theme="{StaticResource AccentBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                Margin="0,0,0,6"
+                                Click="OnlineFeaturesBtn_Click"
+                                ToolTip.Tip="Open TalkBuddy Online — model downloads, auto setup, and more"/>
+                        <Button Content="ℹ About" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                                FontFamily="Segoe UI Emoji,Segoe UI"
+                                Click="AboutBtn_Click"
+                                ToolTip.Tip="About TalkBuddy"/>
+                    </StackPanel>
+                </Grid>
+            </Border>
+
+            <!-- Column divider -->
+            <Rectangle x:Name="SidebarDivider" Grid.Column="1" Fill="{DynamicResource ChromeBorder}"/>
+
+            <!-- Chat area -->
+            <Grid Grid.Column="2">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Chat header with copy button -->
+                <Border Background="{DynamicResource ChromeBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1"
+                        Padding="12,6" Grid.Row="0" ZIndex="1" VerticalAlignment="Top">
+                    <Grid ColumnDefinitions="*,8,Auto">
+                        <TextBlock x:Name="ChatContextLabel" Grid.Column="0"
+                                   Text="—"
+                                   Foreground="{DynamicResource TextFaint}"
+                                   FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
+                                   VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                        <Button Grid.Column="2" Content="📋 Copy All" Theme="{StaticResource DarkBtn}"
+                                HorizontalAlignment="Right" Padding="8,3"
+                                FontSize="11" Click="CopyAllBtn_Click"/>
+                    </Grid>
+                </Border>
+
+                <!-- Message list -->
+                <ScrollViewer x:Name="ChatScroll" Grid.Row="0"
+                              VerticalScrollBarVisibility="Auto"
+                              ScrollChanged="ChatScroll_ScrollChanged">
+                    <ItemsControl x:Name="BubbleList" Margin="0,40,0,20">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:ChatBubbleVM">
+                                <controls:ChatBubble DataContext="{Binding}"/>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                </ScrollViewer>
+
+                <!-- Input area -->
+                <Border Grid.Row="1" Background="{DynamicResource ChromeBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
+                        Padding="12,10">
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*"/>
+                            <ColumnDefinition Width="Auto"/>
+                            <ColumnDefinition Width="Auto"/>
+                        </Grid.ColumnDefinitions>
+
+                        <TextBox x:Name="InputBox"
+                                 Grid.Column="0"
+                                 AcceptsReturn="True"
+                                 TextWrapping="Wrap"
+                                 MaxHeight="120"
+                                 Background="{DynamicResource InputBg}"
+                                 Foreground="{DynamicResource TextPrimary}"
+                                 CaretBrush="{DynamicResource TextAccent}"
+                                 BorderBrush="{DynamicResource BtnBorder}"
+                                 BorderThickness="1"
+                                 CornerRadius="8"
+                                 Padding="10,8"
+                                 FontFamily="Segoe UI" FontSize="14"
+                                 VerticalAlignment="Center"/>
+
+                        <Button x:Name="RegenerateBtn" Grid.Column="1"
+                                Content="↺ Regenerate" Theme="{StaticResource DarkBtn}"
+                                Margin="8,0,0,0" IsVisible="False"
+                                Click="RegenerateBtn_Click"
+                                ToolTip.Tip="Re-run the last response"/>
+
+                        <Button x:Name="StopBtn" Grid.Column="1"
+                                Content="■ Stop" Theme="{StaticResource DarkBtn}"
+                                Margin="8,0,0,0" IsVisible="False"
+                                Click="StopBtn_Click"/>
+
+                        <Button x:Name="SendBtn" Grid.Column="2"
+                                Content="Send ▶" Theme="{StaticResource AccentBtn}"
+                                Margin="8,0,0,0"
+                                Click="SendBtn_Click"/>
+                    </Grid>
+                </Border>
+            </Grid>
+        </Grid>
+
+        <!-- ══ Row 2: Status bar ══ -->
+        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0">
+            <Grid Margin="16,0">
+                <TextBlock x:Name="StatusText" Text="Ready"
+                           Foreground="{DynamicResource TextMuted}" FontSize="11"
+                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                <TextBlock Text="v0.2.0"
+                           Foreground="{DynamicResource TextFaint}" FontSize="11"
+                           FontFamily="Segoe UI" VerticalAlignment="Center"
+                           HorizontalAlignment="Right"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

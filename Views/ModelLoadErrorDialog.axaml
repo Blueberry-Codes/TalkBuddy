@@ -1,0 +1,69 @@
+<Window x:Class="TalkBuddy.Views.ModelLoadErrorDialog"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Model Load Failed"
+        SizeToContent="Height" Width="480"
+        CanResize="False"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterOwner">
+
+    <StackPanel Margin="24,20,24,20" Spacing="0">
+
+        <!-- Icon + heading -->
+        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
+            <TextBlock x:Name="IconLabel" Text="⚠️" FontSize="32"
+                       FontFamily="Segoe UI Emoji,Segoe UI"
+                       VerticalAlignment="Top" Margin="0,2,14,0"/>
+            <StackPanel Spacing="5">
+                <TextBlock x:Name="HeadingLabel" FontSize="16" FontWeight="Bold"
+                           Foreground="{DynamicResource TextPrimary}"
+                           FontFamily="Segoe UI" TextWrapping="Wrap"/>
+                <TextBlock x:Name="CauseLabel" FontSize="13"
+                           Foreground="{DynamicResource TextMuted}"
+                           FontFamily="Segoe UI" TextWrapping="Wrap"/>
+            </StackPanel>
+        </StackPanel>
+
+        <!-- Suggestion card -->
+        <Border Background="{DynamicResource PanelBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                CornerRadius="6" Padding="14,12" Margin="0,0,0,14">
+            <Grid ColumnDefinitions="Auto,*">
+                <TextBlock Grid.Column="0" Text="💡" FontSize="13"
+                           FontFamily="Segoe UI Emoji,Segoe UI"
+                           VerticalAlignment="Top" Margin="0,1,10,0"/>
+                <TextBlock x:Name="SuggestionLabel" Grid.Column="1"
+                           FontSize="13" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextPrimary}"
+                           FontFamily="Segoe UI"/>
+            </Grid>
+        </Border>
+
+        <!-- Technical details (collapsed by default) -->
+        <Expander Header="Technical details" Margin="0,0,0,18"
+                  Foreground="{DynamicResource TextFaint}"
+                  FontFamily="Segoe UI" FontSize="12">
+            <Border Background="{DynamicResource InputBg}" CornerRadius="4"
+                    Padding="10,8" Margin="0,6,0,0">
+                <SelectableTextBlock x:Name="TechnicalLabel"
+                                     FontFamily="Consolas,Courier New,monospace" FontSize="11"
+                                     TextWrapping="Wrap"
+                                     Foreground="{DynamicResource TextMuted}"/>
+            </Border>
+        </Expander>
+
+        <!-- Buttons -->
+        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+            <Button x:Name="SwitchCpuBtn" Content="🔄 Switch to CPU Mode"
+                    IsVisible="False"
+                    Theme="{StaticResource AccentBtn}"
+                    FontFamily="Segoe UI Emoji,Segoe UI"
+                    Padding="14,7"
+                    Click="SwitchCpuBtn_Click"/>
+            <Button Content="OK" Theme="{StaticResource DarkBtn}"
+                    Padding="18,7"
+                    Click="OkBtn_Click"/>
+        </StackPanel>
+
+    </StackPanel>
+</Window>

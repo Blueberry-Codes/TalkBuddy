@@ -1,0 +1,120 @@
+<Window x:Class="TalkBuddy.Views.WelcomeWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Welcome to TalkBuddy"
+        Width="500" SizeToContent="Height"
+        CanResize="False"
+        WindowStartupLocation="CenterScreen"
+        Background="{DynamicResource AppBg}"
+        ShowInTaskbar="True">
+
+    <StackPanel Margin="36,32,36,30" Spacing="0">
+
+        <!-- Logo / Title -->
+        <TextBlock Text="👋 Welcome to TalkBuddy!"
+                   FontSize="28" FontWeight="Bold" Foreground="{DynamicResource TextAccent}"
+                   FontFamily="Segoe UI Emoji, Segoe UI"
+                   HorizontalAlignment="Center"
+                   Margin="0,0,0,14"/>
+
+        <!-- Tagline -->
+        <TextBlock TextWrapping="Wrap" TextAlignment="Center"
+                   FontFamily="Segoe UI" FontSize="15" Foreground="{DynamicResource TextPrimary}"
+                   LineHeight="26"
+                   Text="TalkBuddy lets you have real conversations with an AI — right here on your computer. Everything you say stays completely private and never leaves this machine."
+                   Margin="0,0,0,24"/>
+
+        <!-- Feature card -->
+        <Border Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                CornerRadius="10" Padding="22,18" Margin="0,0,0,28">
+            <StackPanel Spacing="16">
+
+                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
+                    <TextBlock Grid.Column="0" Text="💬"
+                               FontFamily="Segoe UI Emoji" FontSize="20"
+                               VerticalAlignment="Top" Margin="0,1,0,0"/>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Chat about anything"
+                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Ask questions, get help writing, have a conversation — just like texting a friend."
+                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
+                    <TextBlock Grid.Column="0" Text="🔒"
+                               FontFamily="Segoe UI Emoji" FontSize="20"
+                               VerticalAlignment="Top" Margin="0,1,0,0"/>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Completely private"
+                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="No internet needed. Nothing is recorded or sent anywhere — it all stays on this computer."
+                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
+                    <TextBlock Grid.Column="0" Text="🎭"
+                               FontFamily="Segoe UI Emoji" FontSize="20"
+                               VerticalAlignment="Top" Margin="0,1,0,0"/>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Different personalities"
+                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Choose a Soul to change how the AI talks to you — friendly helper, creative writer, storyteller, and more."
+                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
+                    <TextBlock Grid.Column="0" Text="🎨"
+                               FontFamily="Segoe UI Emoji" FontSize="20"
+                               VerticalAlignment="Top" Margin="0,1,0,0"/>
+                    <StackPanel Grid.Column="1" Spacing="2">
+                        <TextBlock Text="Create AI artwork  (optional)"
+                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                        <TextBlock Text="Image Studio is built right in — find it in the sidebar whenever you're ready to try it."
+                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Grid>
+
+            </StackPanel>
+        </Border>
+
+        <!-- Primary CTA -->
+        <Button Content="💬  Start Chatting!"
+                Click="StartChatBtn_Click"
+                Theme="{StaticResource AccentBtn}"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                FontFamily="Segoe UI Emoji, Segoe UI"
+                FontSize="17" FontWeight="SemiBold"
+                Padding="0,18"
+                Margin="0,0,0,10"/>
+
+        <!-- Secondary CTA -->
+        <Button Content="🔧  Check My Setup"
+                Click="SetupBtn_Click"
+                Theme="{StaticResource DarkBtn}"
+                HorizontalAlignment="Stretch"
+                HorizontalContentAlignment="Center"
+                FontFamily="Segoe UI Emoji, Segoe UI"
+                FontSize="15"
+                Padding="0,14"
+                Margin="0,0,0,4"/>
+
+        <!-- Skip note -->
+        <TextBlock Text="You can re-run the setup check any time from Settings → Diagnostics."
+                   FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource TextFaint}"
+                   HorizontalAlignment="Center" Margin="0,8,0,0"/>
+
+    </StackPanel>
+</Window>

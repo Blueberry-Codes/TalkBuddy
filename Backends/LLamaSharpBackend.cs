@@ -1,0 +1,517 @@
+using System.IO;
+using System.Text;
+using System.Text.RegularExpressions;
+using LLama;
+using LLama.Abstractions;
+using LLama.Common;
+using LLama.Native;
+using LLama.Sampling;
+using TalkBuddy.Models;
+using TalkBuddy.Services;
+
+namespace TalkBuddy.Backends;
+
+public class LLamaSharpBackend : ILLMBackend, IDisposable
+{
+    private readonly AppSettings _settings;
+    private LLamaWeights? _weights;
+    private ModelParams?  _lastParams;
+
+    public event Action<string>? OnToken;
+    public event Action<string>? OnError;
+    public event Action<string>? OnComplete;
+    public event Action<string>? OnThinkingComplete;
+    public event Action<string>? OnLoadStatus;
+
+    public bool SupportsModelListing => true;
+    public bool SupportsToolCalling  => false;
+    public bool IsModelLoaded => _weights is not null;
+    public Exception? LastLoadException { get; private set; }
+    public bool CpuFallbackActive { get; private set; }
+
+    public LLamaSharpBackend(AppSettings settings) => _settings = settings;
+
+    // ── Model loading ────────────────────────────────────────────────────────
+
+    public async Task LoadModelAsync(string ggufPath, CancellationToken ct = default)
+    {
+        UnloadModel();
+        CpuFallbackActive = false;
+        OnLoadStatus?.Invoke($"Loading {Path.GetFileName(ggufPath)}…");
+
+        ModelParams firstParams;
+        if (_settings.GpuModeAuto)
+        {
+            firstParams = BuildAutoParams(ggufPath);
+        }
+        else
+        {
+            var gpuLayers = _settings.GpuMode switch
+            {
+                "CPU"    => 0,
+                "Hybrid" => _settings.GpuLayers,
+                _        => -1
+            };
+            firstParams = new ModelParams(ggufPath)
+            {
+                GpuLayerCount  = gpuLayers,
+                ContextSize    = _settings.ContextSize,
+                FlashAttention = true,
+                BatchSize      = 1024,
+            };
+        }
+        _lastParams = firstParams;
+
+        LastLoadException = null;
+        try
+        {
+            _weights = await Task.Run(() => LLamaWeights.LoadFromFile(_lastParams), ct);
+            OnLoadStatus?.Invoke("Ready");
+        }
+        catch (Exception ex) when (_lastParams.GpuLayerCount != 0 && IsGpuError(ex))
+        {
+            // GPU/CUDA/OOM — retry silently on CPU before surfacing an error
+            OnLoadStatus?.Invoke("GPU load failed, retrying on CPU…");
+            _lastParams = new ModelParams(ggufPath)
+            {
+                GpuLayerCount  = 0,
+                ContextSize    = _settings.ContextSize,
+                FlashAttention = true,
+                BatchSize      = 1024,
+            };
+            try
+            {
+                _weights = await Task.Run(() => LLamaWeights.LoadFromFile(_lastParams), ct);
+                CpuFallbackActive = true;
+                OnLoadStatus?.Invoke("Running on CPU (GPU unavailable)");
+            }
+            catch (Exception retryEx)
+            {
+                LastLoadException = retryEx;
+                UnloadModel();
+                OnLoadStatus?.Invoke($"Load failed: {retryEx.Message}");
+                OnError?.Invoke($"Failed to load model: {retryEx.Message}");
+            }
+        }
+        catch (Exception ex)
+        {
+            LastLoadException = ex;
+            UnloadModel();
+            OnLoadStatus?.Invoke($"Load failed: {ex.Message}");
+            OnError?.Invoke($"Failed to load model: {ex.Message}");
+        }
+    }
+
+    // ── Auto GPU detection ────────────────────────────────────────────────────
+
+    private ModelParams BuildAutoParams(string ggufPath)
+    {
+        var gpus      = GpuInfo.DiscreteGpus;
+        long fileSize = new FileInfo(ggufPath).Length;
+        long needed   = (long)(fileSize * 1.15); // 15% overhead for KV cache / activations
+
+        // Read exact layer count from GGUF header — fast, only reads the header section
+        var meta       = GgufReader.Read(ggufPath);
+        int blockCount = meta?.BlockCount ?? EstimateBlockCount(fileSize);
+
+        if (gpus.Count == 0)
+        {
+            // No discrete GPU
+            OnLoadStatus?.Invoke("Auto: CPU only (no discrete GPU detected)");
+            return new ModelParams(ggufPath)
+            {
+                GpuLayerCount  = 0,
+                ContextSize    = _settings.ContextSize,
+                FlashAttention = true,
+                BatchSize      = 1024,
+            };
+        }
+
+        long bestSingle     = 0;
+        int  bestGpuIndex   = 0;
+        long totalVram      = 0;
+        for (int i = 0; i < gpus.Count; i++)
+        {
+            totalVram += gpus[i].VramBytes;
+            if (gpus[i].VramBytes > bestSingle)
+            {
+                bestSingle   = gpus[i].VramBytes;
+                bestGpuIndex = i;
+            }
+        }
+
+        if (bestSingle >= needed)
+        {
+            // Full GPU on best single card
+            string hint = $"Auto: Full GPU · {gpus[bestGpuIndex].Name} · {bestSingle / 1_073_741_824.0:F1} GB VRAM";
+            OnLoadStatus?.Invoke($"{hint} — Loading…");
+            return new ModelParams(ggufPath)
+            {
+                GpuLayerCount  = -1, // all layers
+                MainGpu        = bestGpuIndex,
+                ContextSize    = _settings.ContextSize,
+                FlashAttention = true,
+                BatchSize      = 1024,
+            };
+        }
+
+        if (gpus.Count > 1 && totalVram >= needed)
+        {
+            // Multi-GPU layer split — proportional to each GPU's VRAM
+            var splits = new float[gpus.Count];
+            for (int i = 0; i < gpus.Count; i++)
+                splits[i] = (float)(gpus[i].VramBytes / 1_073_741_824.0);
+            OnLoadStatus?.Invoke($"Auto: Multi-GPU split across {gpus.Count} GPUs ({totalVram / 1_073_741_824.0:F1} GB total) — Loading…");
+            return new ModelParams(ggufPath)
+            {
+                GpuLayerCount  = -1,
+                SplitMode      = GPUSplitMode.Layer,
+                TensorSplits   = new TensorSplitsCollection(splits),
+                ContextSize    = _settings.ContextSize,
+                FlashAttention = true,
+                BatchSize      = 1024,
+            };
+        }
+
+        double fillRatio = (double)bestSingle / needed;
+        if (fillRatio >= 0.25)
+        {
+            // Hybrid: estimate how many layers fit in VRAM proportionally
+            int layersOnGpu = Math.Max(1, (int)(blockCount * fillRatio));
+            layersOnGpu = Math.Min(layersOnGpu, blockCount - 1); // keep at least 1 layer on CPU
+            OnLoadStatus?.Invoke($"Auto: Hybrid · {layersOnGpu}/{blockCount} layers on {gpus[bestGpuIndex].Name} — Loading…");
+            return new ModelParams(ggufPath)
+            {
+                GpuLayerCount  = layersOnGpu,
+                MainGpu        = bestGpuIndex,
+                ContextSize    = _settings.ContextSize,
+                FlashAttention = true,
+                BatchSize      = 1024,
+            };
+        }
+
+        // Less than 25% of model fits — not worth the GPU overhead
+        OnLoadStatus?.Invoke($"Auto: CPU only · model too large for {gpus[bestGpuIndex].Name} ({bestSingle / 1_073_741_824.0:F1} GB)");
+        return new ModelParams(ggufPath)
+        {
+            GpuLayerCount  = 0,
+            ContextSize    = _settings.ContextSize,
+            FlashAttention = true,
+                BatchSize      = 1024,
+        };
+    }
+
+    // Rough block count estimate when GGUF header can't be read (file-size heuristic)
+    private static int EstimateBlockCount(long fileSize) => fileSize switch
+    {
+        < 2_000_000_000L  => 22,  // ~1B model
+        < 5_000_000_000L  => 32,  // ~3–4B model
+        < 8_000_000_000L  => 32,  // ~7B model
+        < 15_000_000_000L => 40,  // ~13B model
+        < 30_000_000_000L => 60,  // ~30B model
+        _                 => 80,  // ~70B+
+    };
+
+    private static bool IsGpuError(Exception ex)
+    {
+        var msg = ex.Message + ex.ToString();
+        return msg.Contains("CUDA",       StringComparison.OrdinalIgnoreCase) ||
+               msg.Contains("GPU",        StringComparison.OrdinalIgnoreCase) ||
+               msg.Contains("out of mem", StringComparison.OrdinalIgnoreCase) ||
+               msg.Contains("cudaMalloc", StringComparison.OrdinalIgnoreCase) ||
+               msg.Contains("ggml_cuda",  StringComparison.OrdinalIgnoreCase);
+    }
+
+    // No-op: conversation state now lives in ChatService history passed to SendAsync
+    public void StartNewSession(string systemPrompt) { }
+
+    public void UnloadModel()
+    {
+        _weights?.Dispose();
+        _weights = null;
+        _lastParams = null;
+    }
+
+    // ── GBNF helpers (called by GbnfAgentRunner) ─────────────────────────────
+
+    /// <summary>Builds a prompt string from history using the model's chat template.</summary>
+    public string BuildPrompt(IReadOnlyList<ConversationMessage> history)
+    {
+        if (_weights is null) return "";
+        try
+        {
+            var template = new LLamaTemplate(_weights, strict: false);
+            foreach (var msg in history)
+            {
+                var role = msg.Role switch
+                {
+                    MessageRole.System    => "system",
+                    MessageRole.Assistant => "assistant",
+                    _                     => "user"
+                };
+                template.Add(role, msg.Content);
+            }
+            template.AddAssistant = true;
+            return Encoding.UTF8.GetString(template.Apply());
+        }
+        catch
+        {
+            return BuildChatMLFallback(history);
+        }
+    }
+
+    /// <summary>Single-shot inference. Returns the full output string.</summary>
+    public async Task<string> CompleteAsync(string prompt, CancellationToken ct, int maxTokens = 2048)
+    {
+        if (_weights is null || _lastParams is null)
+            throw new InvalidOperationException("No model loaded.");
+
+        var executor    = new StatelessExecutor(_weights, _lastParams);
+        var inferParams = new InferenceParams
+        {
+            MaxTokens        = maxTokens,
+            AntiPrompts      = ["<|im_end|>", "<end_of_turn>", "</s>", "<|eot_id|>",
+                                "<|endoftext|>", "<|end|>", "[/INST]"],
+            SamplingPipeline = new DefaultSamplingPipeline
+            {
+                RepeatPenalty = _settings.RepeatPenalty,
+                PenaltyCount  = 64,
+            }
+        };
+
+        var sb = new StringBuilder();
+        try
+        {
+            await foreach (var token in executor.InferAsync(prompt, inferParams, ct))
+                sb.Append(FilterToken(token));
+        }
+        finally
+        {
+            executor.Context.Dispose();
+        }
+
+        return sb.ToString().Trim();
+    }
+
+    // ── ILLMBackend ──────────────────────────────────────────────────────────
+
+    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct)
+    {
+        var folder = _settings.ModelsFolder;
+        if (!Directory.Exists(folder))
+            return Task.FromResult<IReadOnlyList<ModelInfo>>([]);
+
+        var models = Directory
+            .GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly)
+            .Where(f => !Path.GetFileName(f).StartsWith("mmproj-", StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f => f)
+            .Select(f =>
+            {
+                var size = new FileInfo(f).Length;
+                return new ModelInfo(
+                    Id:          f,
+                    DisplayName: Path.GetFileNameWithoutExtension(f),
+                    SizeLabel:   FormatFileSize(size),
+                    Backend:     BackendType.LLamaSharp,
+                    SizeBytes:   size);
+            })
+            .ToList();
+
+        return Task.FromResult<IReadOnlyList<ModelInfo>>(models);
+    }
+
+    public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    {
+        if (_weights is null || _lastParams is null)
+        {
+            OnError?.Invoke("No model loaded. Select a model and wait for it to load.");
+            return;
+        }
+
+        string prompt;
+        try
+        {
+            // Use the model's embedded jinja chat template (from the GGUF metadata).
+            // strict: false means fall back to a default ChatML template if none is found.
+            var template = new LLamaTemplate(_weights, strict: false);
+            foreach (var msg in history)
+            {
+                var role = msg.Role switch
+                {
+                    MessageRole.System    => "system",
+                    MessageRole.Assistant => "assistant",
+                    _                     => "user"
+                };
+                template.Add(role, msg.Content);
+            }
+            template.AddAssistant = true;
+            prompt = Encoding.UTF8.GetString(template.Apply());
+        }
+        catch
+        {
+            // Model has an unsupported or complex Jinja template that llama.cpp can't execute.
+            // Fall back to ChatML, which most modern fine-tunes accept.
+            prompt = BuildChatMLFallback(history);
+        }
+
+        // StatelessExecutor creates a fresh context per call — no accumulated state.
+        // This is slower for long conversations but never gets into a degenerate state.
+        var executor = new StatelessExecutor(_weights, _lastParams);
+
+        var inferParams = new InferenceParams
+        {
+            MaxTokens   = 2048,
+            AntiPrompts = ["<|im_end|>", "<end_of_turn>", "</s>", "<|eot_id|>",
+                           "<|endoftext|>", "<|end|>", "[/INST]"],
+            SamplingPipeline = new DefaultSamplingPipeline
+            {
+                RepeatPenalty = _settings.RepeatPenalty,
+                PenaltyCount  = 64,
+            }
+        };
+
+        var raw              = new StringBuilder();
+        var thinking         = new StringBuilder();
+        var loopBuf          = new StringBuilder();
+        int loopTokenCount   = 0;
+        bool inThink         = false;
+        bool responseStarted = false;
+        try
+        {
+            await foreach (var token in executor.InferAsync(prompt, inferParams, ct))
+            {
+                raw.Append(token);
+
+                // <think> for most models; <|channel> is Gemma 4's channel opener
+                if (!inThink && (token.Contains("<think>") || token.Contains("<|channel>")))
+                {
+                    inThink = true;
+                    thinking.Clear();
+                    continue;
+                }
+
+                if (inThink)
+                {
+                    if (token.Contains("</think>") || token.Contains("<channel|>"))
+                    {
+                        inThink = false;
+
+                        // Gemma 4 prepends the channel name ("thought\n") — strip it, it's not content
+                        var thinkText = thinking.ToString().TrimStart();
+                        if (thinkText.StartsWith("thought", StringComparison.OrdinalIgnoreCase))
+                            thinkText = thinkText[7..].TrimStart('\n', '\r');
+                        thinkText = thinkText.Trim();
+                        thinking.Clear();
+
+                        if (thinkText.Length > 0)
+                            OnThinkingComplete?.Invoke(thinkText);
+                        else if (responseStarted)
+                            break; // empty think block after response = model looping, stop cleanly
+                    }
+                    else
+                    {
+                        thinking.Append(token);
+                    }
+                    continue;
+                }
+
+                var clean = FilterToken(token);
+                if (!string.IsNullOrEmpty(clean))
+                {
+                    responseStarted = true;
+                    loopBuf.Append(clean);
+                    OnToken?.Invoke(clean);
+
+                    // N-gram loop detection: check every 30 response tokens
+                    if (++loopTokenCount % 30 == 0 && IsLooping(loopBuf.ToString()))
+                    {
+                        OnToken?.Invoke("\n\n*(Auto-stopped: the model was repeating itself.)*");
+                        break;
+                    }
+                }
+            }
+            OnComplete?.Invoke(CleanResponse(raw.ToString()));
+        }
+        catch (OperationCanceledException)
+        {
+            OnComplete?.Invoke(CleanResponse(raw.ToString()));
+        }
+        catch (Exception ex)
+        {
+            OnError?.Invoke($"Inference error: {ex.Message}");
+        }
+        finally
+        {
+            executor.Context.Dispose();
+        }
+    }
+
+    // ── Loop detection ────────────────────────────────────────────────────────
+
+    private static bool IsLooping(string text)
+    {
+        const int NeedleLen = 50;
+        if (text.Length < NeedleLen * 3) return false; // need 150+ chars to have meaningful signal
+        var needle   = text[^NeedleLen..];
+        var searchIn = text[..^NeedleLen];
+        int count = 0, pos = 0;
+        while ((pos = searchIn.IndexOf(needle, pos, StringComparison.Ordinal)) >= 0)
+        {
+            if (++count >= 2) return true;
+            pos++;
+        }
+        return false;
+    }
+
+    // ── Token filtering ───────────────────────────────────────────────────────
+
+    private static readonly Regex _specialTokenRx =
+        new(@"<\|[^>]*\|?>|<[^<>]*\|>|<(start|end)_of_turn>", RegexOptions.Compiled);
+
+    private static string FilterToken(string token)
+        => _specialTokenRx.Replace(token, "");
+
+    private static readonly Regex _prefixRx  = new(@"^\s*[Aa]ssistant\s*:\s*", RegexOptions.Compiled);
+    private static readonly Regex _suffixRx  = new(@"\n+[Uu]ser\s*:?\s*$",     RegexOptions.Compiled);
+    private static readonly Regex _thinkRx   = new(
+        @"<think>[\s\S]*?</think>\s*|<\|channel>[\s\S]*?<channel\|>\s*",
+        RegexOptions.Compiled);
+    private static readonly Regex _metricRx  = new(@"\|\d+\.\d+\|", RegexOptions.Compiled);
+
+    private static string CleanResponse(string text)
+    {
+        text = _thinkRx.Replace(text, "");
+        text = _metricRx.Replace(text, "");
+        text = _prefixRx.Replace(text, "");
+        text = _suffixRx.Replace(text, "");
+        return text.Trim();
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
+
+    private static string BuildChatMLFallback(IReadOnlyList<ConversationMessage> history)
+    {
+        var sb = new StringBuilder();
+        foreach (var msg in history)
+        {
+            var role = msg.Role switch
+            {
+                MessageRole.System    => "system",
+                MessageRole.Assistant => "assistant",
+                _                     => "user"
+            };
+            sb.Append($"<|im_start|>{role}\n{msg.Content}<|im_end|>\n");
+        }
+        sb.Append("<|im_start|>assistant\n");
+        return sb.ToString();
+    }
+
+    private static string FormatFileSize(long bytes) => bytes switch
+    {
+        >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F1} GB",
+        >= 1_000_000     => $"{bytes / 1_000_000.0:F0} MB",
+        _                => $"{bytes / 1_000.0:F0} KB"
+    };
+
+    public void Dispose() => UnloadModel();
+}

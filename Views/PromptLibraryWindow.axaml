@@ -1,0 +1,115 @@
+<Window x:Class="TalkBuddy.Views.PromptLibraryWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:CompileBindings="False"
+        Title="Prompt Library" Height="560" Width="640"
+        Background="{DynamicResource AppBg}"
+        CanResize="True" MinHeight="360" MinWidth="440"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
+
+        <!-- Header -->
+        <Grid Grid.Row="0" ColumnDefinitions="*" Margin="0,0,0,10">
+            <StackPanel>
+                <TextBlock Text="📚 Prompt Library"
+                           Foreground="{DynamicResource TextAccent}" FontSize="16" FontWeight="Bold"
+                           FontFamily="Segoe UI Emoji,Segoe UI"/>
+                <TextBlock x:Name="CountLabel" Text=""
+                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"/>
+            </StackPanel>
+        </Grid>
+
+        <!-- List + preview -->
+        <Grid Grid.Row="1" RowDefinitions="*,8,Auto">
+
+            <!-- Saved prompts list -->
+            <Border Grid.Row="0"
+                    Background="{DynamicResource PanelBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                    CornerRadius="6">
+                <ListBox x:Name="LibraryList"
+                         Background="Transparent"
+                         SelectionMode="Single"
+                         SelectionChanged="LibraryList_SelectionChanged"
+                         DoubleTapped="LibraryList_DoubleTapped"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <Grid ColumnDefinitions="20,*" Margin="2,2">
+                                <TextBlock Grid.Column="0" Text="⭐"
+                                           FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12"
+                                           VerticalAlignment="Center"
+                                           IsVisible="{Binding IsFavorite}"/>
+                                <StackPanel Grid.Column="1">
+                                    <TextBlock Text="{Binding Name}"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontFamily="Segoe UI" FontSize="13" FontWeight="SemiBold"/>
+                                    <TextBlock Text="{Binding Prompt}"
+                                               Foreground="{DynamicResource TextMuted}"
+                                               FontFamily="Segoe UI" FontSize="11"
+                                               TextWrapping="NoWrap"
+                                               TextTrimming="CharacterEllipsis"/>
+                                </StackPanel>
+                            </Grid>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+            </Border>
+
+            <!-- Preview of selected prompt -->
+            <Border Grid.Row="2"
+                    Background="{DynamicResource PanelBg}"
+                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                    CornerRadius="6" Padding="12,10" MaxHeight="170">
+                <ScrollViewer VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="5">
+                        <TextBlock Text="PROMPT"
+                                   Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                                   FontSize="10" FontWeight="SemiBold"/>
+                        <SelectableTextBlock x:Name="PreviewPrompt"
+                                   Text="Select a prompt from the list above."
+                                   TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextPrimary}"
+                                   FontFamily="Segoe UI" FontSize="12"/>
+                        <TextBlock x:Name="NegLabel" Text="NEGATIVE PROMPT"
+                                   Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                                   FontSize="10" FontWeight="SemiBold" IsVisible="False"/>
+                        <SelectableTextBlock x:Name="PreviewNegPrompt"
+                                   Text="" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextFaint}"
+                                   FontFamily="Segoe UI" FontSize="12"
+                                   IsVisible="False"/>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+        </Grid>
+
+        <!-- Empty state -->
+        <TextBlock x:Name="EmptyLabel" Grid.Row="2"
+                   Text="No saved prompts yet. In Image Studio, type a prompt and click '📌 Save' to add it here."
+                   Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                   TextWrapping="Wrap" Margin="0,8,0,0" IsVisible="False"/>
+
+        <!-- Bottom bar -->
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,10,0,0">
+            <Button x:Name="DeleteBtn" Grid.Column="0"
+                    Content="🗑 Delete" IsEnabled="False"
+                    Theme="{StaticResource DarkBtn}" Padding="12,6" FontSize="12"
+                    FontFamily="Segoe UI Emoji,Segoe UI"
+                    Click="DeleteBtn_Click"/>
+            <Button x:Name="FavBtn" Grid.Column="1"
+                    Content="☆ Favorite" IsEnabled="False"
+                    Theme="{StaticResource DarkBtn}" Padding="12,6" FontSize="12"
+                    FontFamily="Segoe UI Emoji,Segoe UI" Margin="6,0,0,0"
+                    Click="FavBtn_Click"/>
+            <Button x:Name="UseBtn" Grid.Column="3"
+                    Content="✨ Use Prompt" IsEnabled="False"
+                    Theme="{StaticResource AccentBtn}" Padding="18,6" FontSize="12"
+                    FontFamily="Segoe UI Emoji,Segoe UI"
+                    Click="UseBtn_Click"/>
+        </Grid>
+
+    </Grid>
+</Window>

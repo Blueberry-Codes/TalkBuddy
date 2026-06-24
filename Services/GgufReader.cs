@@ -1,0 +1,122 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text;
+
+namespace TalkBuddy.Services;
+
+public sealed record GgufMetadata(string Architecture, int BlockCount, int ContextLength);
+
+/// <summary>
+/// Reads GGUF file header metadata without loading model weights.
+/// Parses only the KV section (typically &lt; 200 KB), making it safe to call on any GGUF.
+/// </summary>
+public static class GgufReader
+{
+    private const uint MagicLE = 0x46554747; // "GGUF" little-endian
+
+    private static readonly Dictionary<string, GgufMetadata> _cache = new();
+
+    public static GgufMetadata? Read(string filePath)
+    {
+        if (_cache.TryGetValue(filePath, out var hit)) return hit;
+        var meta = ReadInternal(filePath);
+        if (meta != null) _cache[filePath] = meta;
+        return meta;
+    }
+
+    public static void InvalidateCache(string filePath) => _cache.Remove(filePath);
+
+    private static GgufMetadata? ReadInternal(string filePath)
+    {
+        try
+        {
+            using var fs = new FileStream(filePath, FileMode.Open, FileAccess.Read,
+                                          FileShare.Read, bufferSize: 65536);
+            using var br = new BinaryReader(fs, Encoding.UTF8, leaveOpen: true);
+
+            if (br.ReadUInt32() != MagicLE) return null;
+            uint version = br.ReadUInt32();
+            if (version < 1 || version > 3) return null;
+
+            ulong nTensors = br.ReadUInt64();
+            ulong nKv      = br.ReadUInt64();
+
+            string arch          = "";
+            int    blockCount    = 0;
+            int    contextLength = 0;
+
+            // KV metadata comes before tensor data — only reads the header section
+            ulong limit = Math.Min(nKv, 4096); // safety cap; real models have < 200 KV pairs
+            for (ulong i = 0; i < limit; i++)
+            {
+                string key       = ReadStr(br);
+                uint   valueType = br.ReadUInt32();
+
+                if (key == "general.architecture" && valueType == 8)
+                {
+                    arch = ReadStr(br);
+                }
+                else if ((key.EndsWith(".block_count") || key.EndsWith(".n_layer")) && IsIntLike(valueType))
+                {
+                    blockCount = (int)ReadAsUint(br, valueType);
+                }
+                else if (key.EndsWith(".context_length") && IsIntLike(valueType))
+                {
+                    contextLength = (int)ReadAsUint(br, valueType);
+                }
+                else
+                {
+                    SkipValue(br, valueType);
+                }
+            }
+
+            if (blockCount == 0) return null;
+            return new GgufMetadata(arch, blockCount, contextLength);
+        }
+        catch { return null; }
+    }
+
+    // ── GGUF value type helpers ───────────────────────────────────────────────
+
+    private static string ReadStr(BinaryReader br)
+    {
+        ulong len = br.ReadUInt64();
+        if (len > 1_048_576) throw new InvalidDataException("String exceeds 1 MB sanity limit");
+        return Encoding.UTF8.GetString(br.ReadBytes((int)len));
+    }
+
+    private static bool IsIntLike(uint t) => t is 4 or 5 or 10 or 11; // UINT32, INT32, UINT64, INT64
+
+    private static uint ReadAsUint(BinaryReader br, uint t) => t switch
+    {
+        4  => br.ReadUInt32(),
+        5  => (uint)br.ReadInt32(),
+        10 => (uint)Math.Min(br.ReadUInt64(), uint.MaxValue),
+        11 => (uint)Math.Max(0, Math.Min(br.ReadInt64(), uint.MaxValue)),
+        _  => throw new InvalidOperationException($"Not an int-like type: {t}")
+    };
+
+    private static void SkipValue(BinaryReader br, uint type)
+    {
+        switch (type)
+        {
+            case 0: case 1: case 7: br.ReadByte();   break; // UINT8, INT8, BOOL
+            case 2: case 3:         br.ReadUInt16();  break; // UINT16, INT16
+            case 4: case 5: case 6: br.ReadUInt32();  break; // UINT32, INT32, FLOAT32
+            case 8:                 ReadStr(br);       break; // STRING
+            case 9:                 SkipArray(br);     break; // ARRAY
+            case 10: case 11: case 12: br.ReadUInt64(); break; // UINT64, INT64, FLOAT64
+            default: throw new InvalidDataException($"Unknown GGUF value type {type}");
+        }
+    }
+
+    private static void SkipArray(BinaryReader br)
+    {
+        uint  elemType = br.ReadUInt32();
+        ulong count    = br.ReadUInt64();
+        if (count > 1_000_000) throw new InvalidDataException("Array exceeds 1 M elements sanity limit");
+        for (ulong i = 0; i < count; i++)
+            SkipValue(br, elemType);
+    }
+}

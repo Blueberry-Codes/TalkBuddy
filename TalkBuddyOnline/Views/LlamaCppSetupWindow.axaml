@@ -1,0 +1,209 @@
+<Window x:Class="TalkBuddyOnline.Views.LlamaCppSetupWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="llama.cpp Server Setup" Height="700" Width="640"
+        MinHeight="520" MinWidth="520"
+        Background="{DynamicResource AppBg}"
+        WindowStartupLocation="CenterScreen">
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="52"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="28"/>
+        </Grid.RowDefinitions>
+
+        <!-- ══ Header ══ -->
+        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
+            <Grid Margin="20,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="⚙️" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="20"
+                               VerticalAlignment="Center" Margin="0,0,8,0"/>
+                    <TextBlock Text="llama.cpp Server Setup"
+                               Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
+                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Grid.Column="2" Text="detect · start · connect"
+                           Foreground="{DynamicResource TextFaint}" FontSize="11"
+                           FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic"/>
+            </Grid>
+        </Border>
+
+        <!-- ══ Content ══ -->
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1"
+                      VerticalScrollBarVisibility="Auto" Padding="20,16,20,16">
+            <StackPanel Spacing="12">
+
+                <!-- ── Status ── -->
+                <TextBlock Text="STATUS"
+                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                           FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2"/>
+
+                <Border Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="16,14">
+                    <StackPanel Spacing="12">
+
+                        <!-- Binary row -->
+                        <Grid ColumnDefinitions="*,8,Auto,8,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10"
+                                        VerticalAlignment="Center">
+                                <Ellipse x:Name="BinaryDot" Width="8" Height="8"
+                                         Fill="{DynamicResource StatusWait}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="BinaryLabel" Text="Checking for llama-server…"
+                                           Foreground="{DynamicResource TextMuted}"
+                                           FontFamily="Segoe UI" FontSize="13" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button x:Name="BrowseBinaryBtn" Grid.Column="2"
+                                    Content="Browse…"
+                                    Theme="{StaticResource DarkBtn}"
+                                    IsVisible="False"
+                                    Click="BrowseBinaryBtn_Click"/>
+                            <Button x:Name="GetLlamaCppBtn" Grid.Column="4"
+                                    Content="⬇ Auto-Install"
+                                    Theme="{StaticResource AccentBtn}"
+                                    IsVisible="False"
+                                    ToolTip.Tip="Downloads llama-server.exe automatically from GitHub"
+                                    FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Click="GetLlamaCppBtn_Click"/>
+                        </Grid>
+
+                        <!-- Server row -->
+                        <Grid ColumnDefinitions="*,8,Auto,8,Auto,8,Auto">
+                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10"
+                                        VerticalAlignment="Center">
+                                <Ellipse x:Name="ServerDot" Width="8" Height="8"
+                                         Fill="{DynamicResource StatusWait}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="ServerLabel" Text="Checking server…"
+                                           Foreground="{DynamicResource TextMuted}"
+                                           FontFamily="Segoe UI" FontSize="13" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <Button x:Name="StartBtn" Grid.Column="2"
+                                    Content="▶ Start"
+                                    Theme="{StaticResource AccentBtn}"
+                                    IsVisible="False"
+                                    Click="StartBtn_Click"/>
+                            <Button x:Name="StopBtn" Grid.Column="4"
+                                    Content="⏹ Stop"
+                                    Theme="{StaticResource DarkBtn}"
+                                    IsVisible="False"
+                                    Click="StopBtn_Click"/>
+                            <Button x:Name="CheckBtn" Grid.Column="6"
+                                    Content="↻ Check"
+                                    Theme="{StaticResource DarkBtn}"
+                                    Click="CheckBtn_Click"/>
+                        </Grid>
+
+                    </StackPanel>
+                </Border>
+
+                <!-- ── Server config ── -->
+                <TextBlock Text="SERVER OPTIONS"
+                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                           FontSize="11" FontWeight="SemiBold" Margin="0,6,0,2"/>
+
+                <Border Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="16,14">
+                    <StackPanel Spacing="10">
+
+                        <!-- Model picker -->
+                        <TextBlock Text="Model (GGUF from your models folder)"
+                                   Foreground="{DynamicResource TextMuted}"
+                                   FontFamily="Segoe UI" FontSize="12"/>
+                        <Grid ColumnDefinitions="*,8,Auto">
+                            <ComboBox x:Name="ModelCombo" Grid.Column="0"
+                                      FontFamily="Segoe UI" FontSize="13"
+                                      PlaceholderText="— no models found —"/>
+                            <Button x:Name="ScanModelsBtn" Grid.Column="2"
+                                    Content="⟳ Scan"
+                                    Theme="{StaticResource DarkBtn}"
+                                    Click="ScanModelsBtn_Click"/>
+                        </Grid>
+                        <TextBlock x:Name="ModelsFolderHint"
+                                   Foreground="{DynamicResource TextFaint}"
+                                   FontFamily="Segoe UI" FontSize="11" TextWrapping="Wrap"
+                                   Text="Set your Models Folder in TalkBuddy → Settings → Local Models to see GGUFs here."/>
+
+                        <!-- Port + GPU layers -->
+                        <Grid ColumnDefinitions="*,16,*" Margin="0,4,0,0">
+                            <StackPanel Grid.Column="0" Spacing="4">
+                                <TextBlock Text="Port"
+                                           Foreground="{DynamicResource TextMuted}"
+                                           FontFamily="Segoe UI" FontSize="12"/>
+                                <TextBox x:Name="PortBox" Text="8080"
+                                         Background="{DynamicResource InputBg}"
+                                         Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                         Padding="8,5" FontFamily="Segoe UI" FontSize="13"
+                                         CaretBrush="{DynamicResource TextAccent}"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="4">
+                                <TextBlock Text="GPU layers  (99 = full GPU, 0 = CPU only)"
+                                           Foreground="{DynamicResource TextMuted}"
+                                           FontFamily="Segoe UI" FontSize="12"/>
+                                <TextBox x:Name="GpuLayersBox" Text="99"
+                                         Background="{DynamicResource InputBg}"
+                                         Foreground="{DynamicResource TextPrimary}"
+                                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                                         Padding="8,5" FontFamily="Segoe UI" FontSize="13"
+                                         CaretBrush="{DynamicResource TextAccent}"/>
+                            </StackPanel>
+                        </Grid>
+
+                    </StackPanel>
+                </Border>
+
+                <!-- ── Server log ── -->
+                <TextBlock x:Name="LogSectionLabel" Text="SERVER LOG"
+                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
+                           FontSize="11" FontWeight="SemiBold" IsVisible="False" Margin="0,4,0,0"/>
+
+                <Border x:Name="LogBorder"
+                        Background="{DynamicResource InputBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="12,10" IsVisible="False">
+                    <ScrollViewer x:Name="LogScroll" MaxHeight="150"
+                                  VerticalScrollBarVisibility="Auto"
+                                  HorizontalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock x:Name="LogText" Text=""
+                                             Foreground="{DynamicResource TextMuted}"
+                                             FontFamily="Consolas,Courier New,monospace"
+                                             FontSize="12" TextWrapping="Wrap"/>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- ── Footer note ── -->
+                <Border Background="{DynamicResource ChromeBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="14,10" Margin="0,4,0,0">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <TextBlock Grid.Column="0" Text="ℹ️" FontSize="14"
+                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                                   VerticalAlignment="Top" Margin="0,1,10,0"/>
+                        <TextBlock Grid.Column="1"
+                                   Text="Once the server is running, open TalkBuddy → Settings → External Server, choose llama.cpp, and set the URL to http://localhost:8080 (or whichever port you chose above). To use Agent Tools, also enable them and set a workspace folder in Settings → Agent Tools."
+                                   Foreground="{DynamicResource TextFaint}"
+                                   FontFamily="Segoe UI" FontSize="12" TextWrapping="Wrap"/>
+                    </Grid>
+                </Border>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- ══ Status bar ══ -->
+        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
+                Padding="16,0">
+            <TextBlock x:Name="StatusLabel" Text="Ready"
+                       Foreground="{DynamicResource TextFaint}"
+                       FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
+        </Border>
+    </Grid>
+</Window>

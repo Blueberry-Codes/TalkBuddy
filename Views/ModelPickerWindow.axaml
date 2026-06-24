@@ -1,0 +1,180 @@
+<Window x:Class="TalkBuddy.Views.ModelPickerWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:CompileBindings="False"
+        Title="Select Model" Height="500" Width="580"
+        MinHeight="320" MinWidth="400"
+        Background="{DynamicResource AppBg}"
+        CanResize="True"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="16">
+
+        <!-- Search -->
+        <TextBox x:Name="SearchBox" Grid.Row="0"
+                 Watermark="🔍 Search models…"
+                 Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                 BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
+                 Padding="8,6" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                 CaretBrush="{DynamicResource TextAccent}"
+                 Margin="0,0,0,8"
+                 TextChanged="SearchBox_TextChanged"/>
+
+        <!-- VRAM info row (shown when showVramHints=true) -->
+        <Border x:Name="VramInfoRow" Grid.Row="1"
+                IsVisible="False"
+                Background="{DynamicResource PanelBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                CornerRadius="5" Padding="10,7" Margin="0,0,0,8">
+            <StackPanel Spacing="2">
+                <TextBlock x:Name="VramLabel"
+                           FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock x:Name="VramNote"
+                           FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}"
+                           TextWrapping="Wrap"/>
+            </StackPanel>
+        </Border>
+
+        <!-- Scrollable list -->
+        <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Padding="0,0,14,0">
+            <StackPanel>
+
+                <!-- Favorites section -->
+                <TextBlock x:Name="FavsHeader" Text="⭐  FAVORITES"
+                           Foreground="{DynamicResource TextMuted}"
+                           FontFamily="Segoe UI Emoji,Segoe UI"
+                           FontSize="10" FontWeight="SemiBold"
+                           Margin="0,0,0,4" IsVisible="False"/>
+                <Border x:Name="FavsBorder" IsVisible="False"
+                        Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="6" Margin="0,0,0,10">
+                    <ListBox x:Name="FavsList"
+                             Background="Transparent" BorderThickness="0"
+                             SelectionMode="Single"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="FavsList_SelectionChanged"
+                             DoubleTapped="List_DoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="16,*,Auto">
+                                    <TextBlock Grid.Column="0" Text="▶" FontSize="10"
+                                               Foreground="{DynamicResource TextAccent}"
+                                               IsVisible="{Binding IsCurrent}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Display}"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontFamily="Segoe UI" FontSize="13"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                Spacing="6" VerticalAlignment="Center"
+                                                Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding SizeLabel}"
+                                                   IsVisible="{Binding HasSize}"
+                                                   Foreground="{DynamicResource TextMuted}"
+                                                   FontFamily="Segoe UI" FontSize="11"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding FitBadge}"
+                                                   IsVisible="{Binding HasFitBadge}"
+                                                   FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                                                   VerticalAlignment="Center"
+                                                   ToolTip.Tip="{Binding FitTip}"/>
+                                        <TextBlock Text="⚙️"
+                                                   IsVisible="{Binding HasAgentBadge}"
+                                                   FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                                                   VerticalAlignment="Center"
+                                                   ToolTip.Tip="Agent Tools active — this model can read and write files in your workspace"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+
+                <!-- All models section -->
+                <TextBlock x:Name="AllHeader" Text="ALL MODELS"
+                           Foreground="{DynamicResource TextMuted}"
+                           FontFamily="Segoe UI" FontSize="10" FontWeight="SemiBold"
+                           Margin="0,0,0,4"/>
+                <Border x:Name="AllBorder"
+                        Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                        CornerRadius="6">
+                    <ListBox x:Name="AllList"
+                             Background="Transparent" BorderThickness="0"
+                             SelectionMode="Single"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="AllList_SelectionChanged"
+                             DoubleTapped="List_DoubleTapped">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Grid ColumnDefinitions="16,*,Auto">
+                                    <TextBlock Grid.Column="0" Text="▶" FontSize="10"
+                                               Foreground="{DynamicResource TextAccent}"
+                                               IsVisible="{Binding IsCurrent}"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="1" Text="{Binding Display}"
+                                               Foreground="{DynamicResource TextPrimary}"
+                                               FontFamily="Segoe UI" FontSize="13"
+                                               TextTrimming="CharacterEllipsis"
+                                               VerticalAlignment="Center"/>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                Spacing="6" VerticalAlignment="Center"
+                                                Margin="8,0,0,0">
+                                        <TextBlock Text="{Binding SizeLabel}"
+                                                   IsVisible="{Binding HasSize}"
+                                                   Foreground="{DynamicResource TextMuted}"
+                                                   FontFamily="Segoe UI" FontSize="11"
+                                                   VerticalAlignment="Center"/>
+                                        <TextBlock Text="{Binding FitBadge}"
+                                                   IsVisible="{Binding HasFitBadge}"
+                                                   FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                                                   VerticalAlignment="Center"
+                                                   ToolTip.Tip="{Binding FitTip}"/>
+                                        <TextBlock Text="⚙️"
+                                                   IsVisible="{Binding HasAgentBadge}"
+                                                   FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                                                   VerticalAlignment="Center"
+                                                   ToolTip.Tip="Agent Tools active — this model can read and write files in your workspace"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Border>
+
+                <!-- Empty state -->
+                <TextBlock x:Name="EmptyLabel"
+                           Text="No models found. Check your models folder in Settings."
+                           Foreground="{DynamicResource TextMuted}"
+                           FontFamily="Segoe UI" FontSize="12"
+                           TextWrapping="Wrap" HorizontalAlignment="Center"
+                           Margin="0,20,0,0" IsVisible="False"/>
+
+            </StackPanel>
+        </ScrollViewer>
+
+        <!-- Bottom bar -->
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,8,Auto" Margin="0,12,0,0">
+            <Button x:Name="FavToggleBtn" Grid.Column="0"
+                    Content="☆ Favorite" IsEnabled="False"
+                    Theme="{StaticResource DarkBtn}" Padding="12,6" FontSize="12"
+                    FontFamily="Segoe UI Emoji,Segoe UI"
+                    Click="FavToggleBtn_Click"/>
+            <Button Grid.Column="2" Content="Cancel"
+                    Theme="{StaticResource DarkBtn}" Padding="14,6"
+                    Click="CancelBtn_Click"/>
+            <Button x:Name="SelectBtn" Grid.Column="4"
+                    Content="✓  Select" IsEnabled="False"
+                    Theme="{StaticResource AccentBtn}" Padding="18,6" FontSize="12"
+                    FontFamily="Segoe UI Emoji,Segoe UI"
+                    Click="SelectBtn_Click"/>
+        </Grid>
+
+    </Grid>
+</Window>

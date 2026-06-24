@@ -1,0 +1,53 @@
+using System.ComponentModel;
+using TalkBuddy.Models;
+
+namespace TalkBuddy.ViewModels;
+
+public class ChatBubbleVM : INotifyPropertyChanged
+{
+    public MessageRole Role      { get; init; }
+    public DateTime Timestamp    { get; init; } = DateTime.Now;
+
+    private string _content = "";
+    public string Content
+    {
+        get => _content;
+        set { _content = value; OnPropertyChanged(nameof(Content)); }
+    }
+
+    private bool _isStreaming;
+    public bool IsStreaming
+    {
+        get => _isStreaming;
+        set { _isStreaming = value; OnPropertyChanged(nameof(IsStreaming)); }
+    }
+
+    private bool _isStopped;
+    public bool IsStopped
+    {
+        get => _isStopped;
+        set { _isStopped = value; OnPropertyChanged(nameof(IsStopped)); }
+    }
+
+    private string _thinkingContent = "";
+    public string ThinkingContent
+    {
+        get => _thinkingContent;
+        set { _thinkingContent = value; OnPropertyChanged(nameof(ThinkingContent)); }
+    }
+
+    public bool IsUser        => Role == MessageRole.User;
+    public bool IsAssistant   => Role == MessageRole.Assistant;
+    public bool IsToolActivity { get; init; }
+
+    private string _toolSummary = "";
+    public string ToolSummary
+    {
+        get => _toolSummary;
+        set { _toolSummary = value; OnPropertyChanged(nameof(ToolSummary)); }
+    }
+
+    public event PropertyChangedEventHandler? PropertyChanged;
+    private void OnPropertyChanged(string name) =>
+        PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(name));
+}
