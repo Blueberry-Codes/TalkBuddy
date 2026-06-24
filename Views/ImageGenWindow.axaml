@@ -1,7 +1,7 @@
 <Window x:Class="TalkBuddy.Views.ImageGenWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Image Studio" Height="760" Width="760"
+        Title="Image Studio" Height="860" Width="760"
         MinHeight="520" MinWidth="640"
         Background="{DynamicResource AppBg}"
         CanResize="True"
@@ -37,7 +37,7 @@
             <ScrollViewer Grid.Column="0"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
-                          Padding="0,0,14,8">
+                          Padding="0,0,4,8">
             <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
 
                 <!-- Model header: label + action buttons -->
