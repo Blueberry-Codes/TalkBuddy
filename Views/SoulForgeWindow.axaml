@@ -212,20 +212,23 @@
                             <TextBlock Grid.Column="0" Text="Length"
                                        Foreground="{DynamicResource TextMuted}" FontSize="11"
                                        FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="4">
+                            <WrapPanel Grid.Column="1">
                                 <Button x:Name="LengthConciseBtn" Content="Concise"
-                                        Theme="{StaticResource DarkBtn}" Padding="7,3" FontSize="11"
+                                        Theme="{StaticResource DarkBtn}" Padding="5,3" FontSize="11"
+                                        Margin="0,0,4,2"
                                         FontFamily="Segoe UI" Click="LengthBtn_Click"
                                         ToolTip.Tip="Short, focused replies"/>
                                 <Button x:Name="LengthBalancedBtn" Content="Balanced"
-                                        Theme="{StaticResource DarkBtn}" Padding="7,3" FontSize="11"
+                                        Theme="{StaticResource DarkBtn}" Padding="5,3" FontSize="11"
+                                        Margin="0,0,4,2"
                                         FontFamily="Segoe UI" Click="LengthBtn_Click"
                                         ToolTip.Tip="Matches length to what the question needs"/>
                                 <Button x:Name="LengthExpansiveBtn" Content="Expansive"
-                                        Theme="{StaticResource DarkBtn}" Padding="7,3" FontSize="11"
+                                        Theme="{StaticResource DarkBtn}" Padding="5,3" FontSize="11"
+                                        Margin="0,0,0,2"
                                         FontFamily="Segoe UI" Click="LengthBtn_Click"
                                         ToolTip.Tip="Thinks in paragraphs, follows ideas fully"/>
-                            </StackPanel>
+                            </WrapPanel>
                             <Button Grid.Column="2" x:Name="PinLengthBtn" Content="📌" Margin="5,0,0,0"
                                     Theme="{StaticResource DarkBtn}" Padding="5,4" FontSize="12" Opacity="0.3"
                                     FontFamily="Segoe UI Emoji,Segoe UI"

@@ -27,6 +27,7 @@ public partial class MainWindow : Window
     private readonly ModelManager _models;
     private readonly ConversationStore _store = new();
     private ILLMBackend _backend;
+    private HowToWindow? _howToWin;
     private readonly ToolExecutor    _toolExecutor;
     private readonly AgentRunner     _agentRunner;
     private readonly GbnfAgentRunner _gbnfRunner;
@@ -99,6 +100,7 @@ public partial class MainWindow : Window
             _settings.WindowY      = Position.Y;
             _settings.Save();
             _imgGen.Dispose();
+            _howToWin?.Close();
         };
 
         LoadSouls();
@@ -210,7 +212,7 @@ public partial class MainWindow : Window
                 SetModelDisplay(model);
 
                 if (_backend is LLamaSharpBackend)
-                    _ = LoadModelAsync(model);
+                    _ = LoadModelAsync(model, preserveConversation: true);
                 else
                 {
                     _settings.OllamaModel = model.Id;
@@ -284,7 +286,7 @@ public partial class MainWindow : Window
     private async void SoulManagerBtn_Click(object? sender, RoutedEventArgs e)
     {
         var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
-        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, () => _settings.Save());
+        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, _settings.LockedSouls, () => _settings.Save());
         var selected = await dlg.ShowDialog<SoulPreset?>(this);
         LoadSouls();
         if (selected is not null)
@@ -348,16 +350,19 @@ public partial class MainWindow : Window
             : "Select Model ▼";
     }
 
-    private async Task LoadModelAsync(ModelInfo model)
+    private async Task LoadModelAsync(ModelInfo model, bool preserveConversation = false)
     {
         if (_backend is not LLamaSharpBackend llm) return;
 
         AutoSaveConversation();
-        _currentConvo = null;
+        if (!preserveConversation)
+        {
+            _currentConvo = null;
+            _chat.ClearHistory();
+            _bobbles.Clear();
+        }
         _modelLoaded = false;
         SendBtn.IsEnabled = false;
-        _chat.ClearHistory();
-        _bobbles.Clear();
 
         // Write a flag before the native load. If the app hard-crashes during
         // LLamaWeights.LoadFromFile (uncatchable AV / stack overflow), this file stays
@@ -1039,8 +1044,10 @@ public partial class MainWindow : Window
 
     private void HowToBtn_Click(object? sender, RoutedEventArgs e)
     {
-        var win = new HowToWindow();
-        win.Show(this);
+        if (_howToWin is not null) { _howToWin.Activate(); return; }
+        _howToWin = new HowToWindow();
+        _howToWin.Closed += (_, _) => _howToWin = null;
+        _howToWin.Show();
     }
 
     private async void AboutBtn_Click(object? sender, RoutedEventArgs e)

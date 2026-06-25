@@ -37,8 +37,9 @@
         </Border>
 
         <!-- ══ Content ══ -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16,20,16">
-            <StackPanel Spacing="12">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="12" Margin="20,16,20,16">
 
                 <!-- ── Download URL ── -->
                 <TextBlock Text="DOWNLOAD URL"

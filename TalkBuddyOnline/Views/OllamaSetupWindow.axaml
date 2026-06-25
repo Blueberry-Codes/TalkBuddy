@@ -36,8 +36,9 @@
         </Border>
 
         <!-- ══ Content ══ -->
-        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16,20,16">
-            <StackPanel Spacing="12">
+        <ScrollViewer x:Name="ContentScroll" Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Spacing="12" Margin="20,16,20,16">
 
                 <!-- ── Status section ── -->
                 <TextBlock Text="STATUS"
@@ -110,9 +111,9 @@
                 <Border Background="{DynamicResource ChromeBg}"
                         BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
                         CornerRadius="8" Padding="12,9">
-                    <Grid ColumnDefinitions="Auto,*">
-                        <TextBlock Grid.Column="0" Text="⬆" FontSize="13"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                    <Grid ColumnDefinitions="20,*">
+                        <TextBlock Grid.Column="0" Text="↑" FontSize="13"
+                                   FontFamily="Segoe UI" Foreground="{DynamicResource TextFaint}"
                                    VerticalAlignment="Top" Margin="0,1,10,0"/>
                         <TextBlock Grid.Column="1"
                                    Text="Ollama must be installed and running before any of these models can be downloaded. Complete the steps above first, then come back here to pick a model."
@@ -271,9 +272,10 @@
                 <Border Background="{DynamicResource ChromeBg}"
                         BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
                         CornerRadius="8" Padding="14,10" Margin="0,4,0,0">
-                    <Grid ColumnDefinitions="Auto,*">
-                        <TextBlock Grid.Column="0" Text="ℹ️" FontSize="14"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
+                    <Grid ColumnDefinitions="20,*">
+                        <TextBlock Grid.Column="0" Text="i" FontSize="13"
+                                   FontFamily="Segoe UI" FontStyle="Italic" FontWeight="Bold"
+                                   Foreground="{DynamicResource TextFaint}"
                                    VerticalAlignment="Top" Margin="0,1,10,0"/>
                         <TextBlock Grid.Column="1"
                                    Text="After downloading, open TalkBuddy → Settings → Backend and switch to Ollama to start chatting."

@@ -20,7 +20,7 @@
                        FontFamily="Segoe UI Emoji,Segoe UI"
                        HorizontalAlignment="Center"/>
             <TextBlock x:Name="VersionLabel"
-                       Text="v0.2.0"
+                       Text="v0.90.1"
                        FontSize="14"
                        Foreground="{DynamicResource TextMuted}"
                        FontFamily="Segoe UI"

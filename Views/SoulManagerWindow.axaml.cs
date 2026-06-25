@@ -18,24 +18,28 @@ public partial class SoulManagerWindow : Window
 {
     private readonly string       _soulsDir;
     private readonly List<string> _favorites;
-    private readonly Action       _onFavoritesChanged;
+    private readonly List<string> _lockedSouls;
+    private readonly Action       _onSave;
 
-    private static readonly string[] _builtInFiles =
-        ["default", "creative_writer", "code_buddy", "dungeon_gm", "blank_slate", "miss-fae", "gentle_guide"];
+    private static readonly string[] _builtInFiles = ["default"];
 
     private sealed class SoulManagerItem
     {
-        public SoulPreset Soul      { get; }
-        public bool       IsBuiltIn { get; }
-        public bool       IsFavorite { get; set; }
-        public string     DisplayName => Soul.Name + (IsBuiltIn ? "  🔒" : "");
-        public string     FavStar     => IsFavorite ? "⭐" : "☆";
+        public SoulPreset Soul         { get; }
+        public bool       IsBuiltIn    { get; }
+        public bool       IsUserLocked { get; set; }
+        public bool       IsLocked     => IsBuiltIn || IsUserLocked;
+        public bool       IsFavorite   { get; set; }
+        public string     DisplayName  => Soul.Name + (IsLocked ? "  🔒" : "");
+        public string     FavStar      => IsFavorite ? "⭐" : "☆";
+        public string     LockIcon     => IsBuiltIn ? "🔒" : (IsUserLocked ? "🔒" : "🔓");
 
-        public SoulManagerItem(SoulPreset soul, bool isBuiltIn, bool isFavorite)
+        public SoulManagerItem(SoulPreset soul, bool isBuiltIn, bool isFavorite, bool isUserLocked)
         {
-            Soul       = soul;
-            IsBuiltIn  = isBuiltIn;
-            IsFavorite = isFavorite;
+            Soul         = soul;
+            IsBuiltIn    = isBuiltIn;
+            IsFavorite   = isFavorite;
+            IsUserLocked = isUserLocked;
         }
     }
 
@@ -46,17 +50,19 @@ public partial class SoulManagerWindow : Window
     public SoulManagerWindow()
     {
         InitializeComponent();
-        _soulsDir           = "";
-        _favorites          = [];
-        _onFavoritesChanged = () => { };
+        _soulsDir    = "";
+        _favorites   = [];
+        _lockedSouls = [];
+        _onSave      = () => { };
     }
 
-    public SoulManagerWindow(string soulsDir, List<string> favorites, Action onFavoritesChanged)
+    public SoulManagerWindow(string soulsDir, List<string> favorites, List<string> lockedSouls, Action onSave)
     {
         InitializeComponent();
-        _soulsDir           = soulsDir;
-        _favorites          = favorites;
-        _onFavoritesChanged = onFavoritesChanged;
+        _soulsDir    = soulsDir;
+        _favorites   = favorites;
+        _lockedSouls = lockedSouls;
+        _onSave      = onSave;
     }
 
     private void Window_Opened(object? sender, EventArgs e) => RefreshList(null);
@@ -73,12 +79,14 @@ public partial class SoulManagerWindow : Window
             souls.LoadFromDirectory(_soulsDir);
             var favSet = new HashSet<string>(_favorites, StringComparer.OrdinalIgnoreCase);
 
+            var lockedSet = new HashSet<string>(_lockedSouls, StringComparer.OrdinalIgnoreCase);
             foreach (var soul in souls.Souls)
             {
-                var stem    = Path.GetFileNameWithoutExtension(soul.FilePath ?? "");
-                var builtIn = _builtInFiles.Contains(stem, StringComparer.OrdinalIgnoreCase);
-                var isFav   = favSet.Contains(soul.Name);
-                _allItems.Add(new SoulManagerItem(soul, builtIn, isFav));
+                var stem       = Path.GetFileNameWithoutExtension(soul.FilePath ?? "");
+                var builtIn    = _builtInFiles.Contains(stem, StringComparer.OrdinalIgnoreCase);
+                var isFav      = favSet.Contains(soul.Name);
+                var userLocked = lockedSet.Contains(soul.Name);
+                _allItems.Add(new SoulManagerItem(soul, builtIn, isFav, userLocked));
             }
         }
 
@@ -133,9 +141,11 @@ public partial class SoulManagerWindow : Window
         _selected = item;
         _isNew    = false;
 
-        DeleteBtn.IsEnabled   = !item.IsBuiltIn;
+        DeleteBtn.IsEnabled    = !item.IsLocked;
         SetActiveBtn.IsEnabled = true;
-        FormStatus.Text       = item.IsBuiltIn ? "🔒 Built-in soul — changes will save as a copy." : "";
+        FormStatus.Text = item.IsBuiltIn    ? "🔒 Built-in soul — changes will save as a copy."
+                        : item.IsUserLocked ? "🔒 Locked — unlock to enable deletion."
+                        : "";
 
         try
         {
@@ -188,8 +198,7 @@ public partial class SoulManagerWindow : Window
     private void FavStarBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button btn) return;
-        var item = btn.DataContext as SoulManagerItem;
-        if (item is null) return;
+        if (btn.DataContext is not SoulManagerItem item) return;
 
         item.IsFavorite = !item.IsFavorite;
         if (item.IsFavorite)
@@ -197,9 +206,36 @@ public partial class SoulManagerWindow : Window
         else
             _favorites.Remove(item.Soul.Name);
 
-        _onFavoritesChanged();
+        _onSave();
+        RefreshListKeepSelection();
+    }
 
-        // Refresh star text — rebuild via filter to re-sort
+    private void LockBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button btn) return;
+        if (btn.DataContext is not SoulManagerItem item) return;
+        if (item.IsBuiltIn) return;
+
+        item.IsUserLocked = !item.IsUserLocked;
+        if (item.IsUserLocked)
+            _lockedSouls.Add(item.Soul.Name);
+        else
+            _lockedSouls.Remove(item.Soul.Name);
+
+        _onSave();
+
+        // Update the form status and delete button for currently selected item
+        if (_selected?.Soul.Name == item.Soul.Name)
+        {
+            DeleteBtn.IsEnabled = !item.IsLocked;
+            FormStatus.Text = item.IsUserLocked ? "🔒 Locked — unlock to enable deletion." : "";
+        }
+
+        RefreshListKeepSelection();
+    }
+
+    private void RefreshListKeepSelection()
+    {
         var selName = _selected?.Soul.Name;
         ApplyFilter(ListSearch.Text ?? "");
         if (selName != null)
@@ -228,13 +264,13 @@ public partial class SoulManagerWindow : Window
 
     private void DeleteBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (_selected is null || _selected.IsBuiltIn) return;
+        if (_selected is null || _selected.IsLocked) return;
         try
         {
             File.Delete(_selected.Soul.FilePath);
             var name = _selected.Soul.Name;
             _favorites.Remove(name);
-            _onFavoritesChanged();
+            _onSave();
             RefreshList(null);
             FormStatus.Text = $"Deleted: {name}";
         }
@@ -255,7 +291,7 @@ public partial class SoulManagerWindow : Window
 
         string destPath;
 
-        if (_isNew || _selected is null || _selected.IsBuiltIn)
+        if (_isNew || _selected is null || _selected.IsBuiltIn)  // built-in only = save as copy
         {
             var safeStem  = AppHelpers.ToSafeStem(name);
             var candidate = Path.Combine(_soulsDir, safeStem + ".md");

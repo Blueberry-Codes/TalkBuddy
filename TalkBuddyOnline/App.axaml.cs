@@ -35,6 +35,7 @@ public class App : Application
             "Cyberpunk"    => ApplyCyberpunk,
             "Opulent"      => ApplyOpulent,
             "HighContrast" => ApplyHighContrast,
+            "Obsidian"     => ApplyObsidian,
             _              => ApplyDark,
         };
         apply(Current.Resources);
@@ -188,6 +189,31 @@ public class App : Application
         B(r, "AccentBg",      "#9A7208");
         B(r, "AccentBgHover", "#B88A10");
         B(r, "AccentBorder",  "#B88A10");
+        B(r, "StatusWait", "#FF9800");
+        B(r, "StatusOk",   "#4CAF50");
+        B(r, "StatusBad",  "#F44336");
+    }
+
+    private static void ApplyObsidian(IResourceDictionary r)
+    {
+        B(r, "AppBg",     "#111110");
+        B(r, "ChromeBg",  "#1C1B19");
+        B(r, "SidebarBg", "#0D0D0C");
+        B(r, "PanelBg",   "#1E1D1A");
+        B(r, "InputBg",   "#242320");
+        B(r, "ChromeBorder", "#7A5E0A");
+        B(r, "CardBorder",   "#C4960E");
+        B(r, "TextPrimary", "#E8E2D4");
+        B(r, "TextMuted",   "#8A7850");
+        B(r, "TextFaint",   "#3A3220");
+        B(r, "TextAccent",  "#CCA010");
+        B(r, "BtnBg",      "#252320");
+        B(r, "BtnBgHover", "#302D28");
+        B(r, "BtnBorder",  "#6A5208");
+        B(r, "BtnFg",      "#E8E2D4");
+        B(r, "AccentBg",      "#8C6A06");
+        B(r, "AccentBgHover", "#A87E0A");
+        B(r, "AccentBorder",  "#C4960E");
         B(r, "StatusWait", "#FF9800");
         B(r, "StatusOk",   "#4CAF50");
         B(r, "StatusBad",  "#F44336");

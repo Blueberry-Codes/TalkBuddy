@@ -72,6 +72,9 @@ public class AppSettings
     public List<string> FavoriteLoraFiles   { get; set; } = new();
     public List<string> FavoriteSouls       { get; set; } = new();
 
+    // User-locked souls (cannot be deleted until unlocked)
+    public List<string> LockedSouls { get; set; } = new();
+
     // UI state
     public string LastSoulName        { get; set; } = "TalkBuddy Default";
     public string LastModelPath       { get; set; } = "";
@@ -190,6 +193,7 @@ public class AppSettings
             FavoriteChatModels    = f.FavoriteChatModels;
             FavoriteLoraFiles     = f.FavoriteLoraFiles;
             FavoriteSouls         = f.FavoriteSouls;
+            LockedSouls           = f.LockedSouls;
             LastSoulName          = f.LastSoulName;
             LastImageModelName    = f.LastImageModelName;
             LastModelPath         = f.LastModelPath;

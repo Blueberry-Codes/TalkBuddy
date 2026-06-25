@@ -21,6 +21,12 @@ public partial class MainWindow : Window
         ModelsFolderLabel.Text = string.IsNullOrWhiteSpace(_settings.ModelsFolder)
             ? "→ (not configured — set in TalkBuddy → Settings)"
             : $"→ {_settings.ModelsFolder}";
+
+        Activated += (_, _) =>
+        {
+            var s = SharedSettings.Load();
+            App.ApplyTheme(s.ThemeName);
+        };
     }
 
     private async void ModelDownloaderBtn_Click(object? sender, RoutedEventArgs e)

@@ -23,8 +23,9 @@
                        Foreground="{DynamicResource TextMuted}" FontSize="13" FontFamily="Segoe UI" Margin="0,4,0,0"/>
         </StackPanel>
 
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="0,0,4,0">
-            <StackPanel>
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="0,0,20,0">
 
                 <!-- ── Getting Started checklist ── -->
                 <Border Background="{DynamicResource PanelBg}" CornerRadius="8" Margin="0,0,0,14"

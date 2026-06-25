@@ -37,8 +37,8 @@
             <ScrollViewer Grid.Column="0"
                           VerticalScrollBarVisibility="Auto"
                           HorizontalScrollBarVisibility="Disabled"
-                          Padding="0,0,4,8">
-            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+                          Padding="0,0,0,8">
+            <Grid RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,0,8,0">
 
                 <!-- Model header: label + action buttons -->
                 <Grid Grid.Row="0" ColumnDefinitions="*,8,Auto,8,Auto,8,Auto" Margin="0,0,0,4">
@@ -197,7 +197,7 @@
                                 Theme="{StaticResource DarkBtn}"
                                 FontFamily="Segoe UI Emoji,Segoe UI" FontSize="10"
                                 Padding="5,2" VerticalAlignment="Center"
-                                ToolTip.Tip="Use the loaded chat model to expand and improve this prompt (don't send chat messages while enhancing)"
+                                ToolTip.Tip="Use the loaded chat model to expand and improve your prompt. May take several minutes depending on your machine and model — don't send chat messages while enhancing."
                                 Click="EnhanceBtn_Click"/>
                     </StackPanel>
                 </Grid>
@@ -414,28 +414,33 @@
                         <TextBlock Text="ASPECT RATIO"
                                    Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
                                    FontFamily="Segoe UI" Margin="0,0,0,5"/>
-                        <StackPanel Orientation="Horizontal" Spacing="5">
+                        <WrapPanel>
                             <Button Content="◼ Square" Theme="{StaticResource DarkBtn}"
                                     Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Margin="0,0,5,4"
                                     Click="AspectBtn_Click" Tag="512,512"
                                     ToolTip.Tip="512×512 — classic SD square"/>
                             <Button Content="◻ Portrait" Theme="{StaticResource DarkBtn}"
                                     Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Margin="0,0,5,4"
                                     Click="AspectBtn_Click" Tag="512,768"
                                     ToolTip.Tip="512×768 — portrait / character shots"/>
                             <Button Content="▭ Landscape" Theme="{StaticResource DarkBtn}"
                                     Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Margin="0,0,5,4"
                                     Click="AspectBtn_Click" Tag="768,512"
                                     ToolTip.Tip="768×512 — landscape / scenes"/>
                             <Button Content="▬ Widescreen" Theme="{StaticResource DarkBtn}"
                                     Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Margin="0,0,5,4"
                                     Click="AspectBtn_Click" Tag="896,512"
                                     ToolTip.Tip="896×512 — cinematic widescreen (16:9 ish)"/>
                             <Button Content="⬛ SDXL" Theme="{StaticResource DarkBtn}"
                                     Padding="8,4" FontSize="11" FontFamily="Segoe UI Emoji,Segoe UI"
+                                    Margin="0,0,0,4"
                                     Click="AspectBtn_Click" Tag="1024,1024"
                                     ToolTip.Tip="1024×1024 — native SDXL resolution"/>
-                        </StackPanel>
+                        </WrapPanel>
                     </StackPanel>
 
                     <Grid Grid.Row="1" ColumnDefinitions="*,8,*,8,*">

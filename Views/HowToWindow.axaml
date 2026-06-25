@@ -156,8 +156,9 @@
                            TextWrapping="Wrap"/>
             </Border>
 
-            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="28,20,36,28">
-                <SelectableTextBlock x:Name="ContentBody"
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <SelectableTextBlock x:Name="ContentBody" Margin="28,20,36,28"
                                      Text="Choose a category on the left, then click any topic to read about it."
                                      FontSize="14" LineHeight="24"
                                      Foreground="{DynamicResource TextPrimary}"

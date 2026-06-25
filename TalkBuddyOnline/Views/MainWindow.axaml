@@ -40,8 +40,9 @@
         </Border>
 
         <!-- ══ Feature cards ══ -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="20,16,20,16">
-            <StackPanel Spacing="12">
+        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
+                      HorizontalScrollBarVisibility="Disabled" Padding="20,16,4,16">
+            <StackPanel Spacing="12" Margin="0,0,16,0">
 
                 <!-- Section label -->
                 <TextBlock Text="ONLINE FEATURES"
@@ -119,7 +120,7 @@
                             <TextBlock Text="llama.cpp Server Setup"
                                        Foreground="{DynamicResource TextPrimary}"
                                        FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Run a local llama.cpp server with any GGUF in your models folder. Required for agent tool use when not using Ollama."
+                            <TextBlock Text="Run a local llama.cpp inference server with your GGUF models. Needed for agent tools."
                                        Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
                                        TextWrapping="Wrap" Margin="0,3,0,0"/>
                         </StackPanel>
