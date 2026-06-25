@@ -21,7 +21,7 @@ Built with Avalonia UI and LLamaSharp, targeting everyday users including non-te
 ## System Requirements
 
 - Windows 10 or 11 (64-bit)
-- .NET 8.0 runtime
+- .NET 10.0 runtime
 - 8 GB RAM minimum; 16 GB recommended for larger models
 - GPU: optional but strongly recommended for speed
   - NVIDIA GPU with CUDA 12 for best performance
