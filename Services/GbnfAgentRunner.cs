@@ -42,11 +42,12 @@ public class GbnfAgentRunner
 
     public void SetBackend(LLamaSharpBackend? llm) => _llm = llm;
 
-    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct)
     {
         try
         {
-            await AgenticLoop(history, ct);
+            var maxTier = ToolTiering.ResolveMaxTier(_settings, activeModel);
+            await AgenticLoop(history, maxTier, ct);
         }
         catch (OperationCanceledException)
         {
@@ -60,13 +61,13 @@ public class GbnfAgentRunner
 
     // ── Core loop ─────────────────────────────────────────────────────────────
 
-    private async Task AgenticLoop(IReadOnlyList<ConversationMessage> originalHistory, CancellationToken ct)
+    private async Task AgenticLoop(IReadOnlyList<ConversationMessage> originalHistory, int maxTier, CancellationToken ct)
     {
         const int MaxIterations    = 8;
         const int MaxResultChars   = 8_000;
         const int MaxContextChars  = 40_000;
 
-        var history = BuildAgentHistory(originalHistory);
+        var history = BuildAgentHistory(originalHistory, maxTier);
         int contextCharsUsed = 0;
 
         for (int iter = 0; iter < MaxIterations; iter++)
@@ -100,14 +101,32 @@ public class GbnfAgentRunner
             // ── Tool call ──
             history.Add(new ConversationMessage(MessageRole.Assistant, json));
 
+            if (!ToolTiering.IsAllowed(turn.Name, maxTier))
+            {
+                var blocked = ToolTiering.BlockedMessage(turn.Name, maxTier);
+                OnToolActivity?.Invoke($"🔒 {blocked}");
+                history.Add(new ConversationMessage(MessageRole.User, $"[Tool result for {turn.Name}]\n{blocked}"));
+                continue;
+            }
+
             var (actStart, actDone) = ActivityMessages(turn.Name, turn.ArgsJson);
             OnToolActivity?.Invoke(actStart);
 
-            // Confirm destructive writes
-            if (IsWriteOp(turn.Name) && _settings.RequireConfirmationOnWrite && ConfirmWrite is not null)
+            // Confirm destructive writes — open_file and delete_file always require
+            // confirmation regardless of the RequireConfirmationOnWrite setting
+            var needsConfirm = turn.Name is "open_file" or "delete_file"
+                || (IsWriteOp(turn.Name) && _settings.RequireConfirmationOnWrite);
+            if (needsConfirm && ConfirmWrite is not null)
             {
-                var path    = TryGetArg(turn.ArgsJson, "path") ?? turn.Name;
-                var content = TryGetArg(turn.ArgsJson, "content") ?? "";
+                // move_file has src/dst args, not path/content — show both in the dialog
+                var path    = TryGetArg(turn.ArgsJson, "path")
+                    ?? TryGetArg(turn.ArgsJson, "src") ?? turn.Name;
+                var content = turn.Name switch
+                {
+                    "edit_file" => $"Find: {TryGetArg(turn.ArgsJson, "find")}\n\nReplace with: {TryGetArg(turn.ArgsJson, "replace")}",
+                    "move_file" => $"Move to: {TryGetArg(turn.ArgsJson, "dst")}",
+                    _           => TryGetArg(turn.ArgsJson, "content") ?? "",
+                };
                 if (!await ConfirmWrite(turn.Name, path, content))
                 {
                     OnToolActivity?.Invoke("⚪ Cancelled");
@@ -117,7 +136,7 @@ public class GbnfAgentRunner
                 }
             }
 
-            var result = _executor.Execute(turn.Name, turn.ArgsJson);
+            var result = _executor.Execute(turn.Name, turn.ArgsJson, maxTier);
 
             // Hard truncation — keeps context from exploding across multi-round loops
             if (result.Length > MaxResultChars)
@@ -133,6 +152,14 @@ public class GbnfAgentRunner
                 return;
             }
 
+            // delete_file's canned "✓ Sent to the Recycle Bin" pill would lie on failure
+            // (file not found / in use) or on the non-Windows permanent-delete path —
+            // show the executor's actual message instead
+            if (turn.Name == "delete_file" && !result.StartsWith("Sent to Recycle Bin", StringComparison.Ordinal))
+                actDone = result.StartsWith("Deleted permanently", StringComparison.Ordinal)
+                    ? $"✓ {result}"
+                    : $"⚠ {result}";
+
             OnToolActivity?.Invoke(actDone);
             history.Add(new ConversationMessage(MessageRole.User,
                 $"[Tool result for {turn.Name}]\n{result}"));
@@ -145,10 +172,11 @@ public class GbnfAgentRunner
 
     // ── History building ──────────────────────────────────────────────────────
 
-    private List<ConversationMessage> BuildAgentHistory(IReadOnlyList<ConversationMessage> original)
+    private List<ConversationMessage> BuildAgentHistory(IReadOnlyList<ConversationMessage> original, int maxTier)
     {
         var list      = new List<ConversationMessage>(original.Count + 1);
         bool hasSystem = false;
+        var toolPrompt = BuildToolSystemPrompt(maxTier);
 
         foreach (var msg in original)
         {
@@ -156,7 +184,7 @@ public class GbnfAgentRunner
             {
                 // Append tool definitions to the soul's existing system prompt
                 list.Add(new ConversationMessage(MessageRole.System,
-                    msg.Content + "\n\n" + ToolSystemPrompt));
+                    msg.Content + "\n\n" + toolPrompt));
                 hasSystem = true;
             }
             else
@@ -166,33 +194,44 @@ public class GbnfAgentRunner
         }
 
         if (!hasSystem)
-            list.Insert(0, new ConversationMessage(MessageRole.System, ToolSystemPrompt));
+            list.Insert(0, new ConversationMessage(MessageRole.System, toolPrompt));
 
         return list;
     }
 
-    private const string ToolSystemPrompt = """
-        You have access to files in the user's workspace folder.
-        You MUST respond with a single JSON object — nothing else, no prose before or after.
+    // Generated from ToolExecutor.AllTools (filtered to the resolved tier) so this list can
+    // never drift out of sync with the executor — a hand-written copy here previously exposed
+    // only 6 of 12 tools, and a static list would ignore tiering entirely.
+    private static string BuildToolSystemPrompt(int maxTier)
+    {
+        var sb = new StringBuilder();
+        sb.Append("""
+            You have access to files in the user's workspace folder.
+            You MUST respond with a single JSON object — nothing else, no prose before or after.
 
-        To reply to the user:
-          {"type":"message","content":"your reply here"}
+            To reply to the user:
+              {"type":"message","content":"your reply here"}
 
-        To use a tool:
-          {"type":"tool_call","name":"<tool>","args":{...}}
+            To use a tool:
+              {"type":"tool_call","name":"<tool>","args":{...}}
 
-        Available tools:
-        - read_file(path): Read the contents of a file. Returns the text.
-        - write_file(path, content): Create or overwrite a file with new content.
-        - append_file(path, content): Add text to the end of a file.
-        - list_directory(path): List files in a folder. Use "." for the workspace root.
-        - create_directory(path): Create a new folder in the workspace.
-        - move_file(src, dst): Move or rename a file within the workspace.
+            Available tools:
 
-        All paths are relative to the workspace root.
-        After a tool runs you will receive its result, then decide your next step.
-        When the task is complete, respond with a "message".
-        """;
+            """);
+        foreach (var tool in ToolTiering.ToolsForTier(maxTier))
+        {
+            var props = tool.ParametersSchema["properties"] as System.Text.Json.Nodes.JsonObject;
+            var args  = props is null ? "" : string.Join(", ", props.Select(p => p.Key));
+            sb.AppendLine($"- {tool.Name}({args}): {tool.Description}");
+        }
+        sb.Append("""
+
+            All paths are relative to the workspace root.
+            After a tool runs you will receive its result, then decide your next step.
+            When the task is complete, respond with a "message".
+            """);
+        return sb.ToString();
+    }
 
     // ── Parsing ───────────────────────────────────────────────────────────────
 
@@ -236,17 +275,30 @@ public class GbnfAgentRunner
         var dst  = TryGetArg(argsJson, "dst")  ?? "";
         return tool switch
         {
-            "read_file"      => ($"📖 Reading {path}…",         $"✓ Read {path}"),
-            "write_file"     => ($"✏️ Saving {path}…",          $"✓ Saved {path}"),
-            "append_file"    => ($"✏️ Updating {path}…",        $"✓ Updated {path}"),
-            "list_directory" => ("📂 Listing files…",           "✓ Listed files"),
-            "move_file"      => ($"📦 Moving {src} → {dst}…",   $"✓ Moved {src} → {dst}"),
-            _                => ($"⚙️ Running {tool}…",         "✓ Done"),
+            "read_file"        => ($"📖 Reading {path}…",         $"✓ Read {path}"),
+            "write_file"       => ($"✏️ Saving {path}…",          $"✓ Saved {path}"),
+            "append_file"      => ($"✏️ Updating {path}…",        $"✓ Updated {path}"),
+            "list_directory"   => ("📂 Listing files…",           "✓ Listed files"),
+            "create_directory" => ($"📂 Creating {path}…",        $"✓ Created {path}"),
+            "move_file"        => ($"📦 Moving {src} → {dst}…",   $"✓ Moved {src} → {dst}"),
+            "rename_file"      => ($"🏷 Renaming {path}…",        $"✓ Renamed {path}"),
+            "copy_file"        => ($"📋 Copying {src} → {dst}…",  $"✓ Copied {src} → {dst}"),
+            "get_file_info"    => ($"🔎 Checking {path}…",        $"✓ Checked {path}"),
+            "search"           => ("🔍 Searching…",               "✓ Search complete"),
+            "get_datetime"     => ("🕐 Checking the time…",       "✓ Got the time"),
+            "open_file"        => ($"📂 Opening {path}…",         $"✓ Opened {path}"),
+            "edit_file"        => ($"✏️ Editing {path}…",         $"✓ Edited {path}"),
+            "delete_file"      => ($"🗑 Deleting {path}…",        $"✓ Sent {path} to the Recycle Bin"),
+            "read_document"    => ($"📄 Reading {path}…",         $"✓ Read {path}"),
+            "calculate"        => ("🧮 Calculating…",             "✓ Calculated"),
+            "save_note"        => ("📝 Remembering…",             "✓ Noted"),
+            "read_notes"       => ("📖 Checking my notes…",       "✓ Read notes"),
+            _                  => ($"⚙️ Running {tool}…",         "✓ Done"),
         };
     }
 
     private static bool IsWriteOp(string tool) =>
-        tool is "write_file" or "append_file" or "move_file";
+        tool is "write_file" or "append_file" or "create_directory" or "move_file" or "edit_file";
 
     private static string? TryGetArg(string argsJson, string key)
     {

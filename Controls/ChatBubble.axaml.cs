@@ -34,16 +34,19 @@ public partial class ChatBubble : UserControl
 
         if (_vm.IsToolActivity)
         {
-            ToolPill.IsVisible        = true;
-            UserBubble.IsVisible      = false;
-            AssistantBubble.IsVisible = false;
-            ToolPillText.Text         = _vm.ToolSummary;
+            ToolPill.IsVisible           = true;
+            UserBubble.IsVisible         = false;
+            AssistantContainer.IsVisible = false;
+            ToolPillText.Text            = _vm.ToolSummary;
             return;
         }
 
+        // Reset the pill in case this control is ever rebound from a tool-activity VM —
+        // the branches must stay symmetric or a recycled control shows stale state.
+        ToolPill.IsVisible = false;
         var isUser = _vm.Role == MessageRole.User;
-        UserBubble.IsVisible      = isUser;
-        AssistantBubble.IsVisible = !isUser;
+        UserBubble.IsVisible         = isUser;
+        AssistantContainer.IsVisible = !isUser;
 
         UpdateText();
         UpdateThinking();
@@ -68,7 +71,8 @@ public partial class ChatBubble : UserControl
             }
             else if (e.PropertyName == nameof(ChatBubbleVM.ThinkingContent))
                 UpdateThinking();
-            else if (e.PropertyName is nameof(ChatBubbleVM.IsStreaming) or nameof(ChatBubbleVM.IsStopped))
+            else if (e.PropertyName is nameof(ChatBubbleVM.IsStreaming) or nameof(ChatBubbleVM.IsStopped)
+                                        or nameof(ChatBubbleVM.CanRegenerate))
                 UpdateBubbleState();
         });
     }
@@ -95,7 +99,19 @@ public partial class ChatBubble : UserControl
         var clipboard = TopLevel.GetTopLevel(this)?.Clipboard;
         if (clipboard is not null)
             await clipboard.SetTextAsync(_vm.Content);
+
+        // Brief "copied" confirmation on the inline icon — the context-menu Copy has no
+        // equivalent feedback today, but the icon button is the one users will watch.
+        if (sender == CopyActionBtn)
+        {
+            CopyActionBtn.Content = "✅";
+            var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+            timer.Tick += (_, _) => { CopyActionBtn.Content = "📋"; timer.Stop(); };
+            timer.Start();
+        }
     }
+
+    private void RegenerateActionBtn_Click(object? sender, RoutedEventArgs e) => _vm?.RequestRegenerate();
 
     private void ThinkToggle_Click(object? sender, RoutedEventArgs e)
     {
@@ -133,6 +149,13 @@ public partial class ChatBubble : UserControl
             BlinkRect.IsVisible    = false;
             StoppedTag.IsVisible   = _vm.IsStopped;
         }
+
+        // Action row appears once a reply has actually finished — not mid-stream, and
+        // not on an empty bubble. Regenerate is further gated to the one bubble MainWindow
+        // has flagged as CanRegenerate (only ever the most recent assistant reply).
+        var showActions = !_vm.IsStreaming && !string.IsNullOrEmpty(_vm.Content);
+        ActionRow.IsVisible           = showActions;
+        RegenerateActionBtn.IsVisible = showActions && _vm.CanRegenerate;
     }
 
     private void StartBlinkAnimation()

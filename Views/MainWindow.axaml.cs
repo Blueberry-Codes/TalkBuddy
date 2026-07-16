@@ -82,10 +82,11 @@ public partial class MainWindow : Window
         ConvoList.AddHandler(PointerPressedEvent, ConvoList_PointerPressed,
             RoutingStrategies.Bubble, handledEventsToo: true);
 
-        // Restore window size/position from last session
+        // Restore window size/position from last session. WindowX >= 0 is the legacy
+        // check for settings files written before HasWindowPosition existed.
         Width  = _settings.WindowWidth;
         Height = _settings.WindowHeight;
-        if (_settings.WindowX >= 0)
+        if (_settings.HasWindowPosition || _settings.WindowX >= 0)
         {
             WindowStartupLocation = Avalonia.Controls.WindowStartupLocation.Manual;
             Position = new Avalonia.PixelPoint(_settings.WindowX, _settings.WindowY);
@@ -94,10 +95,11 @@ public partial class MainWindow : Window
         Closing += (_, _) =>
         {
             AutoSaveConversation();
-            _settings.WindowWidth  = Width;
-            _settings.WindowHeight = Height;
-            _settings.WindowX      = Position.X;
-            _settings.WindowY      = Position.Y;
+            _settings.WindowWidth       = Width;
+            _settings.WindowHeight      = Height;
+            _settings.HasWindowPosition = true;
+            _settings.WindowX           = Position.X;
+            _settings.WindowY           = Position.Y;
             _settings.Save();
             _imgGen.Dispose();
             _howToWin?.Close();
@@ -114,6 +116,7 @@ public partial class MainWindow : Window
     private async void OnWindowOpened(object? sender, EventArgs e)
     {
         Opened -= OnWindowOpened;
+        EnsureOnScreen();
         LoadConversationList();
         if (!_settings.ShowWelcomeOnLaunch) return;
 
@@ -131,6 +134,22 @@ public partial class MainWindow : Window
     }
 
     // ── Startup ──────────────────────────────────────────────────────────────
+
+    private void EnsureOnScreen()
+    {
+        // A saved position can point at a monitor that's since been unplugged,
+        // leaving the window stranded off-screen. Probe the title-bar area against
+        // every current screen; if nothing overlaps, re-center on the primary.
+        if (Screens.ScreenCount == 0) return;
+        var probe = new PixelRect(Position.X, Position.Y, 120, 60);
+        foreach (var screen in Screens.All)
+            if (screen.WorkingArea.Intersects(probe)) return;
+
+        var wa = (Screens.Primary ?? Screens.All[0]).WorkingArea;
+        Position = new PixelPoint(
+            wa.X + Math.Max(0, (wa.Width  - (int)Width)  / 2),
+            wa.Y + Math.Max(0, (wa.Height - (int)Height) / 2));
+    }
 
     private void LoadSouls()
     {
@@ -364,16 +383,9 @@ public partial class MainWindow : Window
         _modelLoaded = false;
         SendBtn.IsEnabled = false;
 
-        // Write a flag before the native load. If the app hard-crashes during
-        // LLamaWeights.LoadFromFile (uncatchable AV / stack overflow), this file stays
-        // on disk so the next startup knows to skip auto-loading this model.
-        try { File.WriteAllText(AppSettings.LoadFlagPath, model.Id); } catch { }
-
+        // Crash-flag write/delete happens inside LoadModelAsync — covers every load path.
         using var cts = new CancellationTokenSource();
         await llm.LoadModelAsync(model.Id, cts.Token);
-
-        // Process survived — delete flag whether load succeeded or not.
-        try { File.Delete(AppSettings.LoadFlagPath); } catch { }
 
         if (llm.IsModelLoaded)
         {
@@ -386,17 +398,18 @@ public partial class MainWindow : Window
         }
         else if (llm.LastLoadException is { } loadEx)
         {
-            var dlg = new ModelLoadErrorDialog(loadEx, Path.GetFileName(model.Id), _settings.GpuMode);
+            var dlg = new ModelLoadErrorDialog(loadEx, Path.GetFileName(model.Id),
+                _settings.GpuModeAuto ? "Auto" : _settings.GpuMode);
             var switchToCpu = await dlg.ShowDialog<bool?>(this);
             if (switchToCpu == true)
             {
-                // Write flag again for the CPU retry — it's another native load attempt.
-                try { File.WriteAllText(AppSettings.LoadFlagPath, model.Id); } catch { }
+                // Auto mode ignores GpuMode entirely — it must be turned off too,
+                // or the retry repeats the exact same strategy that just failed.
+                _settings.GpuModeAuto = false;
                 _settings.GpuMode = "CPU";
                 _settings.Save();
                 SetStatus("Switching to CPU mode, retrying…");
                 await llm.LoadModelAsync(model.Id);
-                try { File.Delete(AppSettings.LoadFlagPath); } catch { }
                 if (llm.IsModelLoaded)
                 {
                     _settings.LastModelPath = model.Id;
@@ -454,9 +467,9 @@ public partial class MainWindow : Window
 
     private void SendBtn_Click(object? sender, RoutedEventArgs e) => SendMessage();
 
-    private async void SendMessage()
+    private async void SendMessage(string? textOverride = null)
     {
-        var text = InputBox.Text?.Trim();
+        var text = textOverride ?? InputBox.Text?.Trim();
         if (string.IsNullOrEmpty(text) || !_isIdle || !_modelLoaded) return;
 
         // If Image Studio borrowed the GPU memory (Low VRAM swap), reload the LLM before chatting
@@ -478,6 +491,9 @@ public partial class MainWindow : Window
             }
             if (!ok)
             {
+                // Regenerated text isn't in the InputBox — put it there so it isn't lost
+                if (textOverride is not null && string.IsNullOrEmpty(InputBox.Text))
+                    InputBox.Text = textOverride;
                 _isIdle = true;
                 SetSendingState(false);
                 return; // text still in InputBox — user can try again
@@ -495,7 +511,7 @@ public partial class MainWindow : Window
             UpdateStatus();
         }
 
-        InputBox.Clear();
+        if (textOverride is null) InputBox.Clear();
         _isIdle = false;
         _userScrolled = false;
         _wasStopped = false;
@@ -594,7 +610,7 @@ public partial class MainWindow : Window
             _gbnfRunner.OnThinkingComplete += OnThinkingComplete;
             _gbnfRunner.OnToolActivity     += OnToolActivity;
 
-            _ = _gbnfRunner.RunAsync(history, ct).ContinueWith(_ =>
+            _ = _gbnfRunner.RunAsync(history, _models.Active, ct).ContinueWith(_ =>
             {
                 _gbnfRunner.OnToken            -= OnToken;
                 _gbnfRunner.OnError            -= OnError;
@@ -612,7 +628,7 @@ public partial class MainWindow : Window
             _agentRunner.OnThinkingComplete += OnThinkingComplete;
             _agentRunner.OnToolActivity     += OnToolActivity;
 
-            _ = _agentRunner.RunAsync(history, ct).ContinueWith(_ =>
+            _ = _agentRunner.RunAsync(history, _models.Active, ct).ContinueWith(_ =>
             {
                 _agentRunner.OnToken            -= OnToken;
                 _agentRunner.OnError            -= OnError;
@@ -657,23 +673,60 @@ public partial class MainWindow : Window
         _cts?.Cancel();
     }
 
-    private void RegenerateBtn_Click(object? sender, RoutedEventArgs e)
+    private void RegenerateResponse()
     {
         if (!_isIdle || !_modelLoaded) return;
 
-        // Remove the last assistant bubble from the UI
-        if (_bobbles.Count > 0 && _bobbles[^1].IsAssistant)
-            _bobbles.RemoveAt(_bobbles.Count - 1);
-
-        // Remove the last assistant message from history and get the user text to re-send
-        var userText = _chat.RemoveLastAssistantMessage();
+        // Remove the last exchange from history; returns the user text to re-send
+        var userText = _chat.RemoveLastExchange();
         if (string.IsNullOrEmpty(userText)) return;
 
-        RegenerateBtn.IsVisible = false;
+        // Remove trailing bubbles back through that user message (assistant reply,
+        // any tool pills, and the user bubble itself) — SendMessage re-adds the user bubble
+        while (_bobbles.Count > 0)
+        {
+            var last = _bobbles[^1];
+            _bobbles.RemoveAt(_bobbles.Count - 1);
+            if (last.IsUser) break;
+        }
 
-        // Re-populate the input box and send
-        InputBox.Text = userText;
-        SendMessage();
+        SendMessage(userText);
+    }
+
+    // ── Inline bubble actions (Copy / Regenerate) ───────────────────────────
+
+    // The one bubble currently wired for Regenerate — always the most recent finished
+    // assistant reply. Tracked so its event subscription can be cleanly torn down before
+    // the next bubble takes over (or when nothing should be regenerable anymore).
+    private ChatBubbleVM? _regenerableBubble;
+
+    private void RefreshBubbleActions()
+    {
+        if (_regenerableBubble is not null)
+        {
+            _regenerableBubble.CanRegenerate = false;
+            _regenerableBubble.RegenerateRequested -= RegenerateResponse;
+            _regenerableBubble = null;
+        }
+
+        if (!_isIdle || !_modelLoaded || _bobbles.Count == 0) return;
+
+        // Tool activity pills can end up after the reply bubble in the list — AgentRunner
+        // adds the reply bubble upfront (so the "thinking" cursor shows immediately) and
+        // then appends a pill per tool call during that same turn, so _bobbles[^1] is often
+        // a pill, not the actual reply. Walk back past any trailing pills to find it.
+        ChatBubbleVM? last = null;
+        for (int i = _bobbles.Count - 1; i >= 0; i--)
+        {
+            if (_bobbles[i].IsToolActivity) continue;
+            last = _bobbles[i];
+            break;
+        }
+        if (last is null || !last.IsAssistant || last.IsStreaming) return;
+
+        last.CanRegenerate = true;
+        last.RegenerateRequested += RegenerateResponse;
+        _regenerableBubble = last;
     }
 
     private void NewChatBtn_Click(object? sender, RoutedEventArgs e)
@@ -683,6 +736,7 @@ public partial class MainWindow : Window
         _currentConvo = null;
         _chat.ClearHistory();
         _bobbles.Clear();
+        RefreshBubbleActions();
         _suppressConvoChange = true;
         ConvoList.SelectedItem = null;
         _suppressConvoChange = false;
@@ -779,6 +833,7 @@ public partial class MainWindow : Window
             _userScrolled = false;
             ScrollToBottom();
             UpdateStatus();
+            RefreshBubbleActions();
             SetChatContext(record.SoulName ?? "", record.ModelName ?? "", historical: true);
 
             _suppressConvoChange = true;
@@ -874,6 +929,7 @@ public partial class MainWindow : Window
             _currentConvo = null;
             _chat.ClearHistory();
             _bobbles.Clear();
+            RefreshBubbleActions();
         }
     }
 
@@ -1058,19 +1114,31 @@ public partial class MainWindow : Window
     private async void SettingsBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (!_isIdle) return;
+        var oldBackendType = _settings.BackendType;
         var win = new SettingsWindow(_settings);
         if (await win.ShowDialog<bool?>(this) == true)
         {
-            if (_backend is LLamaSharpBackend old) old.Dispose();
-            _backend = BackendFactory.Create(_settings);
-            if (_backend is LLamaSharpBackend llm)
-                llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
-
-            _gbnfRunner.SetBackend(_backend as LLamaSharpBackend);
-            _models.SetBackend(_backend);
-            _modelLoaded = false;
-            SendBtn.IsEnabled = false;
             OnlineFeaturesBtn.IsVisible = !_settings.OfflineMode;
+
+            // Only tear down and rebuild the backend when its architecture actually changed
+            // (LLamaSharp/Ollama/llama.cpp). Everything else — GPU mode, context size, theme,
+            // tool settings — used to unconditionally dispose the loaded model here, silently
+            // breaking an in-progress conversation over a completely unrelated setting change.
+            // Re-selecting the same model in the picker already forces a fresh load if someone
+            // wants a load-time setting (GPU mode, context size) applied immediately.
+            if (_settings.BackendType != oldBackendType)
+            {
+                if (_backend is LLamaSharpBackend old) old.Dispose();
+                _backend = BackendFactory.Create(_settings);
+                if (_backend is LLamaSharpBackend llm)
+                    llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
+
+                _gbnfRunner.SetBackend(_backend as LLamaSharpBackend);
+                _models.SetBackend(_backend);
+                _modelLoaded = false;
+                SendBtn.IsEnabled = false;
+            }
+
             _ = RefreshModelsAsync();
         }
     }
@@ -1119,11 +1187,10 @@ public partial class MainWindow : Window
 
     private void SetSendingState(bool sending)
     {
-        SendBtn.IsEnabled       = !sending && _modelLoaded;
-        ImageGenBtn.IsEnabled   = !sending;
-        StopBtn.IsVisible       = sending;
-        RegenerateBtn.IsVisible = !sending && _modelLoaded && _bobbles.Count > 0
-                                  && _bobbles[^1].IsAssistant && !_bobbles[^1].IsStreaming;
+        SendBtn.IsEnabled     = !sending && _modelLoaded;
+        ImageGenBtn.IsEnabled = !sending;
+        StopBtn.IsVisible     = sending;
+        RefreshBubbleActions();
         if (!sending) UpdateStatus();
         else SetStatus("Thinking…");
     }
@@ -1144,6 +1211,10 @@ public partial class MainWindow : Window
     {
         UpdateToolsBtn();
         SetChatContext(_souls.Active?.Name ?? "", _models.Active?.DisplayName ?? "");
+        // _modelLoaded can flip outside the send/receive cycle (Settings save, model switch,
+        // InitAsync) — UpdateStatus already runs at every one of those points, so re-check
+        // here too or the ↺ icon can sit visible on a bubble after the model's gone.
+        RefreshBubbleActions();
 
         // LLM was unloaded by Image Studio (Low VRAM swap) — show paused state
         if (_modelLoaded && _backend is LLamaSharpBackend { IsModelLoaded: false })

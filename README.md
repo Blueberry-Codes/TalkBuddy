@@ -2,7 +2,7 @@
 
 A desktop AI chat and image generation app that runs completely on your own computer. No cloud, no account, no subscription. Your conversations never leave your device.
 
-Built with Avalonia UI and LLamaSharp, targeting everyday users including non-technical seniors.
+Built with Avalonia UI and LLamaSharp, targeting everyday, non-technical users.
 
 ---
 
@@ -95,7 +95,7 @@ TalkBuddy can also connect to Ollama or a llama.cpp server as backends. These of
 TalkBuddy is actively developed. Features planned before v1.0:
 
 - **Image editing (img2img):** edit existing images with a text prompt, inpainting, and masking support
-- **More Agent Tools:** web search, clipboard access, and richer file operations
+- **More Agent Tools:** web search and richer file operations
 - **Soul Marketplace:** share and download community-made souls
 - **Update checker:** in-app notifications when a new version is available
 - **Installer:** a proper Windows installer to replace the portable zip
@@ -104,7 +104,7 @@ TalkBuddy is actively developed. Features planned before v1.0:
 
 ## Building from Source
 
-Requires the .NET 8 SDK.
+Requires the .NET 10 SDK.
 
 ```
 git clone https://github.com/Blueberry-Codes/TalkBuddy.git

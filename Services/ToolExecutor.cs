@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -15,8 +16,17 @@ public class ToolExecutor
 
     public ToolExecutor(AppSettings settings) => _settings = settings;
 
-    public string Execute(string toolName, string argumentsJson)
+    /// <summary>
+    /// Executes a tool call. <paramref name="maxTier"/> gates which tools may run — a defense-in-depth
+    /// check in case a model calls a tool outside the tier it was actually told about (e.g. a
+    /// misbehaving server not enforcing the advertised tool list). Defaults to Full for callers
+    /// that don't do tiering.
+    /// </summary>
+    public string Execute(string toolName, string argumentsJson, int maxTier = ToolTiering.Full)
     {
+        if (!ToolTiering.IsAllowed(toolName, maxTier))
+            return ToolTiering.BlockedMessage(toolName, maxTier);
+
         try
         {
             using var doc  = JsonDocument.Parse(argumentsJson);
@@ -27,13 +37,19 @@ public class ToolExecutor
                 "read_file"        => ReadFile(root),
                 "write_file"       => WriteFile(root),
                 "append_file"      => AppendFile(root),
+                "edit_file"        => EditFile(root),
                 "list_directory"   => ListDirectory(root),
                 "create_directory" => CreateDirectory(root),
                 "move_file"        => MoveFile(root),
                 "rename_file"      => RenameFile(root),
                 "copy_file"        => CopyFile(root),
+                "delete_file"      => DeleteFile(root),
                 "get_file_info"    => GetFileInfo(root),
                 "search"           => Search(root),
+                "read_document"    => ReadDocument(root),
+                "calculate"        => Calculate(root),
+                "save_note"        => SaveNote(root),
+                "read_notes"       => ReadNotes(root),
                 "get_datetime"     => GetDatetime(root),
                 "open_file"        => OpenFile(root),
                 _                  => $"Unknown tool: {toolName}"
@@ -52,10 +68,42 @@ public class ToolExecutor
         var full = WorkspaceGuard.Validate(path, _settings);
         if (!File.Exists(full)) return $"File not found: {path}";
 
+        var content  = File.ReadAllText(full);
+        int offset   = Math.Clamp(OptionalInt(args, "offset", 0), 0, content.Length);
+        int maxChars = Math.Clamp(OptionalInt(args, "max_chars", 32_000), 1, 32_000);
+
+        if (offset == 0 && content.Length <= maxChars) return content;
+
+        var slice = content.Substring(offset, Math.Min(maxChars, content.Length - offset));
+        var end   = offset + slice.Length;
+        var note  = end < content.Length
+            ? $"\n\n[Showing chars {offset:N0}–{end:N0} of {content.Length:N0} — call read_file again with offset={end} for more]"
+            : $"\n\n[Showing chars {offset:N0}–{end:N0} of {content.Length:N0} — end of file]";
+        return slice + note;
+    }
+
+    private string EditFile(JsonElement args)
+    {
+        var path    = RequireString(args, "path");
+        var find    = RequireString(args, "find");
+        var replace = RequireString(args, "replace");
+        if (find.Length == 0) throw new ArgumentException("\"find\" must not be empty.");
+
+        var full = WorkspaceGuard.Validate(path, _settings);
+        if (!File.Exists(full)) return $"File not found: {path}";
+
         var content = File.ReadAllText(full);
-        return content.Length > 32_000
-            ? content[..32_000] + $"\n\n[...truncated — {content.Length:N0} chars total]"
-            : content;
+        int count = 0, idx = 0;
+        while ((idx = content.IndexOf(find, idx, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            idx += find.Length;
+        }
+        if (count == 0)
+            return $"Text not found in {path} — nothing changed. Check the exact wording (search is case-sensitive).";
+
+        File.WriteAllText(full, content.Replace(find, replace, StringComparison.Ordinal));
+        return $"Replaced {count} occurrence{(count == 1 ? "" : "s")} in {path}.";
     }
 
     private string WriteFile(JsonElement args)
@@ -137,8 +185,7 @@ public class ToolExecutor
         var baseDir = WorkspaceGuard.Validate(relPath, _settings);
         if (!Directory.Exists(baseDir)) return $"Directory not found: {relPath}";
 
-        var results    = new List<string>();
-        var queryLower = query.ToLowerInvariant();
+        var results = new List<string>();
 
         foreach (var file in Directory.EnumerateFiles(baseDir, "*", SearchOption.AllDirectories))
         {
@@ -146,15 +193,21 @@ public class ToolExecutor
 
             var rel = Path.GetRelativePath(workspace, file);
 
-            if (Path.GetFileName(file).Contains(queryLower, StringComparison.OrdinalIgnoreCase))
+            if (Path.GetFileName(file).Contains(query, StringComparison.OrdinalIgnoreCase))
                 results.Add($"📄 {rel}  (filename match)");
+
+            // Content scan only for reasonably-sized text files — reading a multi-GB
+            // binary (video, model weights) here would hang the app or exhaust memory.
+            var info = new FileInfo(file);
+            if (info.Length > MaxSearchFileBytes || _unsearchableExtensions.Contains(info.Extension))
+                continue;
 
             try
             {
                 var lines = File.ReadAllLines(file);
                 for (int i = 0; i < lines.Length && results.Count < 100; i++)
                 {
-                    if (lines[i].Contains(queryLower, StringComparison.OrdinalIgnoreCase))
+                    if (lines[i].Contains(query, StringComparison.OrdinalIgnoreCase))
                         results.Add($"📄 {rel}:{i + 1}: {lines[i].Trim()}");
                 }
             }
@@ -174,11 +227,28 @@ public class ToolExecutor
         return sb.ToString().TrimEnd();
     }
 
+    // UseShellExecute *runs* these rather than viewing them — a model (or a prompt-injected
+    // document fed through read_document) could write_file a script and then open_file it.
+    // The confirm dialog alone isn't enough protection for a non-technical audience.
+    private static readonly HashSet<string> _shellExecuteBlocked = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".bat", ".cmd", ".com", ".scr", ".pif", ".msi", ".msp", ".msc",
+        ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
+        ".cpl", ".jar", ".lnk", ".url", ".reg", ".inf", ".application", ".appref-ms",
+        ".gadget", ".sh", ".py",
+    };
+
     private string OpenFile(JsonElement args)
     {
         var path = RequireString(args, "path");
         var full = WorkspaceGuard.Validate(path, _settings);
         if (!File.Exists(full)) return $"File not found: {path}";
+
+        var ext = Path.GetExtension(full);
+        if (_shellExecuteBlocked.Contains(ext))
+            return $"Can't open '{ext}' files — this file type runs as a program instead of " +
+                   "opening for viewing, so open_file refuses it for safety.";
+
         Process.Start(new ProcessStartInfo { FileName = full, UseShellExecute = true });
         return $"Opened: {path}";
     }
@@ -194,6 +264,116 @@ public class ToolExecutor
         Directory.CreateDirectory(Path.GetDirectoryName(fullDst)!);
         File.Copy(fullSrc, fullDst);
         return $"Copied: {src} → {dst}";
+    }
+
+    private string DeleteFile(JsonElement args)
+    {
+        var path = RequireString(args, "path");
+        var full = WorkspaceGuard.Validate(path, _settings);
+        if (!File.Exists(full)) return $"File not found: {path}";
+
+        if (OperatingSystem.IsWindows())
+        {
+            return RecycleBin.TryDelete(full)
+                ? $"Sent to Recycle Bin: {path} (recoverable from the Recycle Bin)"
+                : $"Could not delete: {path} — the file may be open in another program.";
+        }
+        File.Delete(full);
+        return $"Deleted permanently (no Recycle Bin on this OS): {path}";
+    }
+
+    private static string Calculate(JsonElement args)
+    {
+        var expr   = RequireString(args, "expression");
+        var result = SafeCalculator.Evaluate(expr);
+        return $"{expr} = {result.ToString("0.##########", CultureInfo.InvariantCulture)}";
+    }
+
+    // ── Persistent notes (fixed app-owned file — not workspace-relative) ──────
+
+    private const int MaxNotesChars = 8_000;
+
+    private static string NotesPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
+        "TalkBuddy", "Notes.md");
+
+    private static string SaveNote(JsonElement args)
+    {
+        var note = RequireString(args, "note").Trim().Replace('\n', ' ').Replace("\r", "");
+        if (note.Length == 0) throw new ArgumentException("\"note\" must not be empty.");
+        if (note.Length > 500) note = note[..500];
+
+        var line        = $"- [{DateTime.Now:yyyy-MM-dd}] {note}{Environment.NewLine}";
+        var existingLen = File.Exists(NotesPath) ? new FileInfo(NotesPath).Length : 0;
+        if (existingLen + line.Length > MaxNotesChars)
+            return "The notes file is full. Tell the user their saved notes are full — " +
+                   @"old ones can be trimmed by opening %AppData%\TalkBuddy\Notes.md in any text editor.";
+
+        Directory.CreateDirectory(Path.GetDirectoryName(NotesPath)!);
+        File.AppendAllText(NotesPath, line);
+        return $"Noted: {note}";
+    }
+
+    private static string ReadNotes(JsonElement _)
+    {
+        if (!File.Exists(NotesPath)) return "No notes saved yet.";
+        var content = File.ReadAllText(NotesPath).Trim();
+        return content.Length == 0 ? "No notes saved yet." : content;
+    }
+
+    // ── Document text extraction ──────────────────────────────────────────────
+
+    private string ReadDocument(JsonElement args)
+    {
+        var path = RequireString(args, "path");
+        var full = WorkspaceGuard.Validate(path, _settings);
+        if (!File.Exists(full)) return $"File not found: {path}";
+
+        var ext = Path.GetExtension(full).ToLowerInvariant();
+        if (ext is not (".pdf" or ".docx"))
+            return "read_document supports .pdf and .docx files — use read_file for plain text files.";
+
+        string text;
+        try
+        {
+            text = ext == ".pdf" ? ExtractPdfText(full) : ExtractDocxText(full);
+        }
+        catch (Exception ex)
+        {
+            return $"Couldn't read this document — it may be password-protected or corrupted. ({ex.Message})";
+        }
+
+        text = text.Trim();
+        if (text.Length == 0)
+            return "No readable text found — if this is a scanned PDF (images of pages), the text can't be extracted.";
+        return text.Length > 32_000
+            ? text[..32_000] + $"\n\n[...truncated — {text.Length:N0} chars total]"
+            : text;
+    }
+
+    private static string ExtractPdfText(string full)
+    {
+        var sb = new StringBuilder();
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(full);
+        foreach (var page in pdf.GetPages())
+        {
+            sb.AppendLine($"— Page {page.Number} —");
+            sb.AppendLine(UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor
+                .ContentOrderTextExtractor.GetText(page));
+            sb.AppendLine();
+        }
+        return sb.ToString();
+    }
+
+    private static string ExtractDocxText(string full)
+    {
+        var sb = new StringBuilder();
+        using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(full, isEditable: false);
+        var body = doc.MainDocumentPart?.Document?.Body;
+        if (body is null) return "";
+        foreach (var para in body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Paragraph>())
+            sb.AppendLine(para.InnerText);
+        return sb.ToString();
     }
 
     private string GetFileInfo(JsonElement args)
@@ -231,12 +411,26 @@ public class ToolExecutor
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    private const long MaxSearchFileBytes = 2_000_000;
+
+    private static readonly HashSet<string> _unsearchableExtensions = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ".exe", ".dll", ".so", ".zip", ".7z", ".rar", ".gz", ".tar", ".iso",
+        ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".ico",
+        ".mp3", ".wav", ".flac", ".mp4", ".avi", ".mkv", ".mov", ".wmv",
+        ".pdf", ".gguf", ".safetensors", ".ckpt", ".bin", ".pt", ".onnx",
+    };
+
     private static string RequireString(JsonElement args, string key)
     {
         if (!args.TryGetProperty(key, out var val) || val.ValueKind != JsonValueKind.String)
             throw new ArgumentException($"Missing required argument: \"{key}\"");
         return val.GetString()!;
     }
+
+    private static int OptionalInt(JsonElement args, string key, int fallback)
+        => args.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.Number
+           && v.TryGetInt32(out var n) ? n : fallback;
 
     private static string FormatBytes(long bytes) => bytes switch
     {
@@ -263,77 +457,134 @@ public class ToolExecutor
 
         return
         [
+            // ── Tier 1 (Basic) — the core ~8 tools every model gets ──────────
             new ToolDefinition(
                 "read_file",
-                "Read the full contents of a file in the workspace.",
-                Params(("path", "string", "Relative path to the file within the workspace.", true))),
+                "Read the contents of a file in the workspace. Long files are returned in chunks — use offset to continue reading.",
+                Params(
+                    ("path",      "string", "Relative path to the file within the workspace.",       true),
+                    ("offset",    "number", "Character position to start reading from (default 0).", false),
+                    ("max_chars", "number", "Maximum characters to return (default and cap 32000).", false)),
+                Tier: 1),
 
             new ToolDefinition(
                 "write_file",
                 "Write content to a file, creating or overwriting it.",
                 Params(
                     ("path",    "string", "Relative file path within the workspace.", true),
-                    ("content", "string", "Full content to write.",                   true))),
-
-            new ToolDefinition(
-                "append_file",
-                "Append content to the end of a file, creating it if it does not exist.",
-                Params(
-                    ("path",    "string", "Relative file path within the workspace.", true),
-                    ("content", "string", "Content to append.",                       true))),
+                    ("content", "string", "Full content to write.",                   true)),
+                Tier: 1),
 
             new ToolDefinition(
                 "list_directory",
                 "List files and subdirectories inside a workspace directory.",
-                Params(("path", "string", "Relative directory path. Use \".\" for the workspace root.", false))),
-
-            new ToolDefinition(
-                "create_directory",
-                "Create a new directory inside the workspace.",
-                Params(("path", "string", "Relative path of the new directory.", true))),
-
-            new ToolDefinition(
-                "move_file",
-                "Move a file to a different directory within the workspace.",
-                Params(
-                    ("src", "string", "Current relative path of the file.", true),
-                    ("dst", "string", "New relative path for the file.",     true))),
-
-            new ToolDefinition(
-                "rename_file",
-                "Rename a file in place without moving it to a different directory.",
-                Params(
-                    ("path",     "string", "Relative path to the file.",              true),
-                    ("new_name", "string", "New filename only (no path separators).", true))),
-
-            new ToolDefinition(
-                "copy_file",
-                "Copy a file to a new location within the workspace. The destination must not already exist.",
-                Params(
-                    ("src", "string", "Relative path of the source file.", true),
-                    ("dst", "string", "Relative path for the copy.",       true))),
-
-            new ToolDefinition(
-                "get_file_info",
-                "Get metadata about a file: name, size, extension, creation date, and last modified date.",
-                Params(("path", "string", "Relative path to the file within the workspace.", true))),
+                Params(("path", "string", "Relative directory path. Use \".\" for the workspace root.", false)),
+                Tier: 1),
 
             new ToolDefinition(
                 "search",
                 "Search for a text query across all filenames and file contents in the workspace. Returns matching filenames and matching lines with line numbers.",
                 Params(
                     ("query", "string", "Text to search for (case-insensitive).",                              true),
-                    ("path",  "string", "Subdirectory to search within. Use \".\" for the workspace root.", false))),
+                    ("path",  "string", "Subdirectory to search within. Use \".\" for the workspace root.", false)),
+                Tier: 1),
+
+            new ToolDefinition(
+                "calculate",
+                "Do arithmetic exactly. Supports + - * / % ^ and parentheses, e.g. \"(90 / 3) * 1.5\". Always use this for math instead of computing in your head.",
+                Params(("expression", "string", "The arithmetic expression to evaluate.", true)),
+                Tier: 1),
+
+            new ToolDefinition(
+                "save_note",
+                "Save a short note to permanent memory. Notes persist across ALL conversations — use this when the user asks you to remember something.",
+                Params(("note", "string", "The fact to remember, as one short sentence.", true)),
+                Tier: 1),
+
+            new ToolDefinition(
+                "read_notes",
+                "Read back all previously saved notes. Use this when the user asks about something they told you to remember.",
+                new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(), ["required"] = new JsonArray() },
+                Tier: 1),
 
             new ToolDefinition(
                 "get_datetime",
                 "Get the current local date and time.",
-                new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(), ["required"] = new JsonArray() }),
+                new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(), ["required"] = new JsonArray() },
+                Tier: 1),
+
+            // ── Tier 2 (Standard) — more file/document editing ───────────────
+            new ToolDefinition(
+                "append_file",
+                "Append content to the end of a file, creating it if it does not exist.",
+                Params(
+                    ("path",    "string", "Relative file path within the workspace.", true),
+                    ("content", "string", "Content to append.",                       true)),
+                Tier: 2),
+
+            new ToolDefinition(
+                "edit_file",
+                "Find and replace text in a file. Replaces every occurrence of 'find' with 'replace'. Use this for small edits instead of rewriting the whole file with write_file.",
+                Params(
+                    ("path",    "string", "Relative file path within the workspace.", true),
+                    ("find",    "string", "Exact text to find (case-sensitive).",     true),
+                    ("replace", "string", "Text to replace it with.",                 true)),
+                Tier: 2),
+
+            new ToolDefinition(
+                "create_directory",
+                "Create a new directory inside the workspace.",
+                Params(("path", "string", "Relative path of the new directory.", true)),
+                Tier: 2),
+
+            new ToolDefinition(
+                "get_file_info",
+                "Get metadata about a file: name, size, extension, creation date, and last modified date.",
+                Params(("path", "string", "Relative path to the file within the workspace.", true)),
+                Tier: 2),
+
+            new ToolDefinition(
+                "read_document",
+                "Extract the text from a PDF (.pdf) or Word (.docx) document in the workspace so you can read or summarize it. Use read_file for plain text files.",
+                Params(("path", "string", "Relative path to the .pdf or .docx file.", true)),
+                Tier: 2),
+
+            // ── Tier 3 (Full) — structural file management + launching apps ──
+            new ToolDefinition(
+                "move_file",
+                "Move a file to a different directory within the workspace.",
+                Params(
+                    ("src", "string", "Current relative path of the file.", true),
+                    ("dst", "string", "New relative path for the file.",     true)),
+                Tier: 3),
+
+            new ToolDefinition(
+                "rename_file",
+                "Rename a file in place without moving it to a different directory.",
+                Params(
+                    ("path",     "string", "Relative path to the file.",              true),
+                    ("new_name", "string", "New filename only (no path separators).", true)),
+                Tier: 3),
+
+            new ToolDefinition(
+                "copy_file",
+                "Copy a file to a new location within the workspace. The destination must not already exist.",
+                Params(
+                    ("src", "string", "Relative path of the source file.", true),
+                    ("dst", "string", "Relative path for the copy.",       true)),
+                Tier: 3),
+
+            new ToolDefinition(
+                "delete_file",
+                "Send a file to the Recycle Bin (recoverable, not permanent). Always requires user confirmation.",
+                Params(("path", "string", "Relative path to the file within the workspace.", true)),
+                Tier: 3),
 
             new ToolDefinition(
                 "open_file",
                 "Open a file in the workspace using the user's default application (e.g. opens .txt in Notepad, .pdf in a PDF viewer). Always requires user confirmation before opening.",
-                Params(("path", "string", "Relative path to the file within the workspace.", true))),
+                Params(("path", "string", "Relative path to the file within the workspace.", true)),
+                Tier: 3),
         ];
     }
 }

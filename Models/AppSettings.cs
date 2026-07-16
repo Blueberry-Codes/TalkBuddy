@@ -89,11 +89,21 @@ public class AppSettings
     public string WorkspaceFolder             { get; set; } = "";
     public bool   ToolsEnabled                { get; set; } = false;
     public bool   RequireConfirmationOnWrite  { get; set; } = true;
+    // "Auto" sizes the tool list to the active model (see ToolTiering); "Basic"/"Standard"/"Full" override it.
+    public string ToolSetMode                 { get; set; } = "Auto";
+    // false = ignore ToolSetMode entirely and expose every tool regardless of model size —
+    // for users experimenting with tool calling who accept the extra risk.
+    public bool   ToolTieringEnabled           { get; set; } = true;
     public bool   ImageStudioSimpleMode { get; set; } = false;
     public bool   ImageGenLowVram       { get; set; } = false;
     public double WindowWidth        { get; set; } = 1000;
     public double WindowHeight       { get; set; } = 720;
-    public int    WindowX            { get; set; } = -1;   // -1 = use WindowStartupLocation
+    // HasWindowPosition is the real "position was saved" flag — WindowX/Y can be
+    // legitimately negative on monitors left of / above the primary. The old
+    // WindowX >= 0 check is kept as a fallback for settings.json files written
+    // before this flag existed.
+    public bool   HasWindowPosition  { get; set; } = false;
+    public int    WindowX            { get; set; } = -1;
     public int    WindowY            { get; set; } = -1;
 
     // ── Persistence ──────────────────────────────────────────────────────────
@@ -205,10 +215,13 @@ public class AppSettings
             WorkspaceFolder              = f.WorkspaceFolder;
             ToolsEnabled                 = f.ToolsEnabled;
             RequireConfirmationOnWrite   = f.RequireConfirmationOnWrite;
+            ToolSetMode                  = f.ToolSetMode;
+            ToolTieringEnabled           = f.ToolTieringEnabled;
             ImageStudioSimpleMode        = f.ImageStudioSimpleMode;
             ImageGenLowVram       = f.ImageGenLowVram;
             WindowWidth           = f.WindowWidth;
             WindowHeight          = f.WindowHeight;
+            HasWindowPosition     = f.HasWindowPosition;
             WindowX               = f.WindowX;
             WindowY               = f.WindowY;
         }

@@ -76,6 +76,11 @@ public partial class SettingsWindow : Window
         WorkspaceFolderBox.Text    = _settings.WorkspaceFolder;
         ConfirmWriteChk.IsChecked  = _settings.RequireConfirmationOnWrite;
 
+        ToolSetCombo.SelectedIndex = Array.IndexOf(_toolSetModes, _settings.ToolSetMode);
+        if (ToolSetCombo.SelectedIndex < 0) ToolSetCombo.SelectedIndex = 0;
+        UpdateToolSetDesc();
+        ToolTieringDisableChk.IsChecked = !_settings.ToolTieringEnabled;
+
         UpdatePanels();
     }
 
@@ -90,6 +95,16 @@ public partial class SettingsWindow : Window
         HybridPanel.IsVisible    = RadioHybrid.IsChecked == true;
         ExtPanel.IsVisible       = RadioExtOllama.IsChecked == true || RadioExtLlamaCpp.IsChecked == true;
         ExtModelPanel.IsVisible  = RadioExtOllama.IsChecked == true;
+
+        bool tieringDisabled  = ToolTieringDisableChk.IsChecked == true;
+        ToolSetPanel.IsEnabled = !tieringDisabled;
+        ToolSetPanel.Opacity   = tieringDisabled ? 0.4 : 1.0;
+    }
+
+    private void ToolTieringDisableChk_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        UpdatePanels();
     }
 
     private void RadioGpu_Checked(object? sender, RoutedEventArgs e)  { if (!_loading) UpdatePanels(); }
@@ -115,6 +130,30 @@ public partial class SettingsWindow : Window
     }
 
     private static readonly string[] _themeNames = ["Dark", "Banana", "Boujee", "Cyberpunk", "Opulent", "HighContrast", "Obsidian"];
+
+    // ── Tool set (index order must match the ComboBoxItems in SettingsWindow.axaml) ──
+
+    private static readonly string[] _toolSetModes = ["Auto", "Basic", "Standard", "Full"];
+
+    private string SelectedToolSetMode() =>
+        ToolSetCombo.SelectedIndex >= 0 ? _toolSetModes[ToolSetCombo.SelectedIndex] : "Auto";
+
+    private void ToolSetCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_loading) return;
+        UpdateToolSetDesc();
+    }
+
+    private void UpdateToolSetDesc()
+    {
+        ToolSetDesc.Text = SelectedToolSetMode() switch
+        {
+            "Basic"    => "Only the core 8 tools — reading, writing, listing files, math, notes, and the date. Best for small models (under ~5 GB).",
+            "Standard" => "Adds editing, appending, folder creation, file details, and PDF/Word reading. Good for mid-size models (~5–15 GB).",
+            "Full"     => "All 18 tools, including moving, renaming, copying, deleting, and opening files. Best for larger, more capable models.",
+            _          => "Picks the right tool set automatically based on the size of the loaded model.",
+        };
+    }
 
     private void ThemeCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
@@ -222,6 +261,8 @@ public partial class SettingsWindow : Window
         _settings.ToolsEnabled               = ToolsEnabledChk.IsChecked  == true;
         _settings.WorkspaceFolder            = WorkspaceFolderBox.Text?.Trim() ?? "";
         _settings.RequireConfirmationOnWrite = ConfirmWriteChk.IsChecked   == true;
+        _settings.ToolSetMode                = SelectedToolSetMode();
+        _settings.ToolTieringEnabled          = ToolTieringDisableChk.IsChecked != true;
 
         App.ApplyFontSize(_settings.ChatFontSize);
         App.ApplyTheme(_settings.ThemeName);

@@ -434,7 +434,32 @@
                           FontFamily="Segoe UI" FontSize="13"/>
                 <TextBlock Text="When enabled, a confirmation dialog appears before any file write or directory creation."
                            Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           TextWrapping="Wrap" Margin="24,4,0,0"/>
+                           TextWrapping="Wrap" Margin="24,4,0,12"/>
+
+                <CheckBox x:Name="ToolTieringDisableChk"
+                          Content="Give this model every tool, regardless of its size (advanced)"
+                          Foreground="{DynamicResource TextPrimary}"
+                          FontFamily="Segoe UI" FontSize="13"
+                          Checked="ToolTieringDisableChk_Changed" Unchecked="ToolTieringDisableChk_Changed"/>
+                <TextBlock Text="Turns off the tool-set limit below entirely — good if you're experimenting with tool calling and don't mind the extra risk of a small model picking the wrong tool."
+                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
+                           TextWrapping="Wrap" Margin="24,4,0,12"/>
+
+                <StackPanel x:Name="ToolSetPanel">
+                    <TextBlock Text="Tool Set"
+                               Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,6"/>
+                    <ComboBox x:Name="ToolSetCombo" Width="220" HorizontalAlignment="Left" Margin="0,0,0,4"
+                              FontFamily="Segoe UI" FontSize="13"
+                              SelectionChanged="ToolSetCombo_SelectionChanged">
+                        <ComboBoxItem Content="Auto (recommended)"/>
+                        <ComboBoxItem Content="Basic — 8 tools"/>
+                        <ComboBoxItem Content="Standard — 13 tools"/>
+                        <ComboBoxItem Content="Full — 18 tools"/>
+                    </ComboBox>
+                    <TextBlock x:Name="ToolSetDesc"
+                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
+                               TextWrapping="Wrap" Margin="0,0,0,0"/>
+                </StackPanel>
 
             </StackPanel>
         </ScrollViewer>

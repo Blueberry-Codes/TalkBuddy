@@ -286,12 +286,6 @@
                                  FontFamily="Segoe UI" FontSize="14"
                                  VerticalAlignment="Center"/>
 
-                        <Button x:Name="RegenerateBtn" Grid.Column="1"
-                                Content="↺ Regenerate" Theme="{StaticResource DarkBtn}"
-                                Margin="8,0,0,0" IsVisible="False"
-                                Click="RegenerateBtn_Click"
-                                ToolTip.Tip="Re-run the last response"/>
-
                         <Button x:Name="StopBtn" Grid.Column="1"
                                 Content="■ Stop" Theme="{StaticResource DarkBtn}"
                                 Margin="8,0,0,0" IsVisible="False"

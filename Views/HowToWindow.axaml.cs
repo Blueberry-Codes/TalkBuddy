@@ -104,7 +104,7 @@ public partial class HowToWindow : Window
 
             For example:
             • The "TalkBuddy Default" soul makes the AI friendly and curious, a good all-rounder.
-            • The "Gentle Guide" soul makes the AI patient, plain-English, and senior-friendly. Great for everyday questions.
+            • The "Gentle Guide" soul makes the AI patient, plain-English, and beginner-friendly. Great for everyday questions.
             • The "Code Buddy" soul focuses the AI on helping with programming.
             • The "Dungeon GM" soul turns the AI into a tabletop roleplaying game master.
 
@@ -197,7 +197,7 @@ public partial class HowToWindow : Window
 
             TalkBuddy comes with 8 built-in souls:
             • TalkBuddy Default: friendly, helpful all-rounder
-            • Gentle Guide: patient and plain-English; great for beginners and seniors
+            • Gentle Guide: patient and plain-English; great for beginners and everyday questions
             • Creative Writer: focused on storytelling and creative writing
             • Code Buddy: programming helper
             • Dungeon GM: tabletop roleplaying game master

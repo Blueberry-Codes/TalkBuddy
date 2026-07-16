@@ -46,15 +46,16 @@ public class AgentRunner
         !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder) &&
         (_settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp);
 
-    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct)
     {
         try
         {
+            var maxTier    = ToolTiering.ResolveMaxTier(_settings, activeModel);
             var chatClient = CreateChatClient();
             var messages   = BuildMessages(history);
-            var options    = BuildOptions();
+            var options    = BuildOptions(maxTier);
 
-            await AgenticLoop(chatClient, messages, options, ct);
+            await AgenticLoop(chatClient, messages, options, maxTier, ct);
         }
         catch (OperationCanceledException)
         {
@@ -72,6 +73,7 @@ public class AgentRunner
         ChatClient              chatClient,
         List<ChatMessage>       messages,
         ChatCompletionOptions   options,
+        int                     maxTier,
         CancellationToken       ct)
     {
         const int maxRounds = 10;  // safety cap — prevents infinite tool loops
@@ -135,14 +137,31 @@ public class AgentRunner
             {
                 ct.ThrowIfCancellationRequested();
 
-                var argsJson = call.Args.ToString();
-                var isWrite  = call.Name is "write_file" or "append_file" or "create_directory";
-                var isOpen   = call.Name is "open_file";
-
-                if (isWrite && _settings.RequireConfirmationOnWrite && ConfirmWrite is not null)
+                if (!ToolTiering.IsAllowed(call.Name, maxTier))
                 {
-                    var path    = ExtractStringArg(argsJson, "path");
-                    var preview = ExtractStringArg(argsJson, "content");
+                    var blocked = ToolTiering.BlockedMessage(call.Name, maxTier);
+                    OnToolActivity?.Invoke($"🔒 {blocked}");
+                    messages.Add(new ToolChatMessage(call.Id, blocked));
+                    continue;
+                }
+
+                var argsJson = call.Args.ToString();
+                var isWrite  = call.Name is "write_file" or "append_file" or "create_directory" or "edit_file" or "move_file";
+                // open_file and delete_file confirm regardless of the RequireConfirmationOnWrite setting
+                var alwaysConfirm = call.Name is "open_file" or "delete_file";
+
+                if ((alwaysConfirm || (isWrite && _settings.RequireConfirmationOnWrite)) && ConfirmWrite is not null)
+                {
+                    // move_file has src/dst args, not path/content — show both in the dialog
+                    var path    = call.Name == "move_file"
+                        ? ExtractStringArg(argsJson, "src")
+                        : ExtractStringArg(argsJson, "path");
+                    var preview = call.Name switch
+                    {
+                        "edit_file" => $"Find: {ExtractStringArg(argsJson, "find")}\n\nReplace with: {ExtractStringArg(argsJson, "replace")}",
+                        "move_file" => $"Move to: {ExtractStringArg(argsJson, "dst")}",
+                        _           => ExtractStringArg(argsJson, "content"),
+                    };
                     var allowed = await ConfirmWrite(call.Name, path, preview);
                     if (!allowed)
                     {
@@ -152,20 +171,8 @@ public class AgentRunner
                     }
                 }
 
-                if (isOpen && ConfirmWrite is not null)
-                {
-                    var path    = ExtractStringArg(argsJson, "path");
-                    var allowed = await ConfirmWrite("open_file", path, "");
-                    if (!allowed)
-                    {
-                        OnToolActivity?.Invoke($"🚫 open_file: cancelled by user");
-                        messages.Add(new ToolChatMessage(call.Id, "User cancelled this operation."));
-                        continue;
-                    }
-                }
-
                 OnToolActivity?.Invoke($"🔧 {call.Name}…");
-                var result = _executor.Execute(call.Name, argsJson);
+                var result = _executor.Execute(call.Name, argsJson, maxTier);
 
                 var summary = BuildSummary(call.Name, argsJson, result);
                 OnToolActivity?.Invoke($"✅ {summary}");
@@ -224,10 +231,10 @@ public class AgentRunner
         }).ToList();
     }
 
-    private static ChatCompletionOptions BuildOptions()
+    private static ChatCompletionOptions BuildOptions(int maxTier)
     {
         var options = new ChatCompletionOptions();
-        foreach (var tool in ToolExecutor.AllTools)
+        foreach (var tool in ToolTiering.ToolsForTier(maxTier))
         {
             options.Tools.Add(ChatTool.CreateFunctionTool(
                 functionName:        tool.Name,
@@ -245,6 +252,16 @@ public class AgentRunner
             "read_file"        => $"read_file: {path}  ({result.Length:N0} chars)",
             "write_file"       => $"write_file: {path}",
             "append_file"      => $"append_file: {path}",
+            "edit_file"        => $"edit_file: {path}",
+            // Only claim "→ Recycle Bin" when the delete actually succeeded — otherwise
+            // surface the executor's message (file not found, file in use, permanent delete)
+            "delete_file"      => result.StartsWith("Sent to Recycle Bin", StringComparison.Ordinal)
+                                    ? $"delete_file: {path} → Recycle Bin"
+                                    : $"delete_file: {result}",
+            "read_document"    => $"read_document: {path}  ({result.Length:N0} chars)",
+            "calculate"        => $"calculate: {result}",
+            "save_note"        => "save_note: 📝 remembered",
+            "read_notes"       => "read_notes",
             "list_directory"   => $"list_directory: {path}",
             "create_directory" => $"create_directory: {path}",
             "open_file"        => $"open_file: {path}",

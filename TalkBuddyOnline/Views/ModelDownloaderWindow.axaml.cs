@@ -1,7 +1,9 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
@@ -126,6 +128,110 @@ public partial class ModelDownloaderWindow : Window
         return null;
     }
 
+    // ── Content + network guards (pattern borrowed from DropDown) ────────────
+
+    // Executable signatures only — deliberately NO ZIP signatures here, because .ckpt/.pt/.pth
+    // are legitimately ZIP archives (torch format). No model format starts with any of these.
+    private static readonly (byte[] Signature, string Description)[] _executableSignatures =
+    {
+        (new byte[] { 0x4D, 0x5A },             "a Windows executable (MZ/PE)"),
+        (new byte[] { 0x7F, 0x45, 0x4C, 0x46 }, "a Linux executable (ELF)"),
+        (new byte[] { 0xCF, 0xFA, 0xED, 0xFE }, "a macOS executable (Mach-O)"),
+        (new byte[] { 0xCE, 0xFA, 0xED, 0xFE }, "a macOS executable (Mach-O)"),
+        (new byte[] { 0xFE, 0xED, 0xFA, 0xCE }, "a macOS executable (Mach-O)"),
+        (new byte[] { 0xFE, 0xED, 0xFA, 0xCF }, "a macOS executable (Mach-O)"),
+        (new byte[] { 0x23, 0x21 },             "a script (shebang)"),
+    };
+
+    /// <summary>Checks the first bytes of the download against what the extension claims.
+    /// .gguf and .safetensors get positive format verification; everything else is checked
+    /// against known executable signatures — the filename is the server's claim, the bytes
+    /// are the truth.</summary>
+    private static void ValidateFirstBytes(string ext, byte[] header, int count)
+    {
+        if (ext.Equals(".gguf", StringComparison.OrdinalIgnoreCase))
+        {
+            if (count < 4 || header[0] != (byte)'G' || header[1] != (byte)'G'
+                          || header[2] != (byte)'U' || header[3] != (byte)'F')
+                throw new InvalidOperationException(
+                    "This file claims to be a GGUF model but its content doesn't start with the GGUF format marker. Download cancelled for your safety.");
+            return;
+        }
+        if (ext.Equals(".safetensors", StringComparison.OrdinalIgnoreCase))
+        {
+            // Format: u64 little-endian JSON-header length, then '{'
+            var headerLen = count >= 8 ? BitConverter.ToUInt64(header, 0) : 0UL;
+            if (count < 9 || headerLen == 0 || headerLen > 100_000_000UL || header[8] != (byte)'{')
+                throw new InvalidOperationException(
+                    "This file claims to be a safetensors model but its content doesn't match the safetensors format. Download cancelled for your safety.");
+            return;
+        }
+        foreach (var (sig, desc) in _executableSignatures)
+        {
+            if (count < sig.Length) continue;
+            var match = true;
+            for (int i = 0; i < sig.Length; i++)
+                if (header[i] != sig[i]) { match = false; break; }
+            if (match)
+                throw new InvalidOperationException(
+                    $"The downloaded content is actually {desc}, not a model file — regardless of what it's named. Download cancelled for your safety.");
+        }
+    }
+
+    /// <summary>Blocks download hosts that resolve to loopback, private (RFC1918), or
+    /// link-local addresses (incl. the 169.254.169.254 cloud metadata address). A model
+    /// download should never target this machine or the local network.</summary>
+    private static async Task EnsureNotInternalHostAsync(Uri uri, CancellationToken ct)
+    {
+        IPAddress[] addresses;
+        try
+        {
+            addresses = IPAddress.TryParse(uri.Host, out var literal)
+                ? new[] { literal }
+                : await Dns.GetHostAddressesAsync(uri.Host, ct);
+        }
+        catch (Exception ex) when (ex is SocketException or ArgumentException)
+        {
+            throw new InvalidOperationException($"Couldn't resolve the download host \"{uri.Host}\". Check the URL.");
+        }
+
+        if (addresses.Length == 0)
+            throw new InvalidOperationException($"Couldn't resolve the download host \"{uri.Host}\". Check the URL.");
+
+        foreach (var addr in addresses)
+            if (IsInternalAddress(addr))
+                throw new InvalidOperationException(
+                    $"The download URL points at a private or local network address ({uri.Host}). Model downloads must come from the public internet.");
+    }
+
+    private static bool IsInternalAddress(IPAddress address)
+    {
+        var ip = address.IsIPv4MappedToIPv6 ? address.MapToIPv4() : address;
+
+        if (IPAddress.IsLoopback(ip) || ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))
+            return true;
+
+        if (ip.AddressFamily == AddressFamily.InterNetwork)
+        {
+            var b = ip.GetAddressBytes();
+            return b[0] == 10
+                || (b[0] == 172 && b[1] >= 16 && b[1] <= 31)
+                || (b[0] == 192 && b[1] == 168)
+                || (b[0] == 169 && b[1] == 254)
+                || b[0] == 127
+                || b[0] == 0;
+        }
+
+        if (ip.AddressFamily == AddressFamily.InterNetworkV6)
+        {
+            var b = ip.GetAddressBytes();
+            if ((b[0] & 0xFE) == 0xFC) return true;                  // fc00::/7 unique local
+            if (b[0] == 0xFE && (b[1] & 0xC0) == 0x80) return true;  // fe80::/10 link-local
+        }
+
+        return false;
+    }
+
     // Ensures the resolved path is inside folder (guards against Content-Disposition path traversal)
     private static bool PathIsUnderFolder(string filePath, string folder)
     {
@@ -147,8 +253,12 @@ public partial class ModelDownloaderWindow : Window
         // Show HTTPS warning for http:// (only http, not file:// or other schemes — those get blocked at download)
         HttpWarning.IsVisible = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
-        // Show pickle warning for .ckpt URLs — format lets user make an informed choice
-        CkptWarning.IsVisible = url.EndsWith(".ckpt", StringComparison.OrdinalIgnoreCase);
+        // Show pickle warning for pickle-based torch formats — .ckpt, .pt, .pth, and .bin can
+        // all execute code when loaded by torch-based tools; lets the user make an informed choice
+        CkptWarning.IsVisible = url.EndsWith(".ckpt", StringComparison.OrdinalIgnoreCase)
+                             || url.EndsWith(".pt",   StringComparison.OrdinalIgnoreCase)
+                             || url.EndsWith(".pth",  StringComparison.OrdinalIgnoreCase)
+                             || url.EndsWith(".bin",  StringComparison.OrdinalIgnoreCase);
 
         AutoSelectTypeFromUrl(url); // may flip radio button
         UpdateDestination();        // updates dest label + RefreshActionBtn, exactly once
@@ -194,6 +304,9 @@ public partial class ModelDownloaderWindow : Window
         string? destPath = null;
         try
         {
+            // Refuse URLs that resolve to this machine or the local network up front
+            await EnsureNotInternalHostAsync(new Uri(url), ct);
+
             using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
             response.EnsureSuccessStatusCode();
 
@@ -202,6 +315,12 @@ public partial class ModelDownloaderWindow : Window
             if (!finalScheme.Equals("https", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
                     "The download URL redirected to an insecure HTTP address. Aborting to protect your download.");
+
+            // Re-check after redirects — a public URL redirecting to an internal address
+            // is the classic way around a pre-flight-only check
+            if (response.RequestMessage?.RequestUri is { } finalUri
+                && !finalUri.Host.Equals(new Uri(url).Host, StringComparison.OrdinalIgnoreCase))
+                await EnsureNotInternalHostAsync(finalUri, ct);
 
             var filename = ExtractFilename(response, url);
 
@@ -258,12 +377,34 @@ public partial class ModelDownloaderWindow : Window
             var  startTime  = DateTime.UtcNow;
             int  read;
 
+            // First bytes of the download — validated against the claimed extension as soon
+            // as enough have arrived, so a mislabeled executable aborts immediately instead
+            // of after a 10 GB transfer
+            var  headerBytes   = new byte[16];
+            int  headerFilled  = 0;
+            bool headerChecked = false;
+
             while ((read = await contentStream.ReadAsync(buffer, ct)) > 0)
             {
+                if (!headerChecked)
+                {
+                    var take = Math.Min(read, headerBytes.Length - headerFilled);
+                    Array.Copy(buffer, 0, headerBytes, headerFilled, take);
+                    headerFilled += take;
+                    if (headerFilled == headerBytes.Length)
+                    {
+                        ValidateFirstBytes(ext, headerBytes, headerFilled);
+                        headerChecked = true;
+                    }
+                }
                 await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
                 downloaded += read;
                 UpdateProgress(downloaded, totalBytes, startTime);
             }
+
+            // Files smaller than the header buffer still get checked once at EOF
+            if (!headerChecked)
+                ValidateFirstBytes(ext, headerBytes, headerFilled);
 
             ShowLog($"✓ Done!  →  {destPath}");
             SetStatus($"Downloaded to {folder}");
@@ -274,22 +415,25 @@ public partial class ModelDownloaderWindow : Window
             ShowLog("Cancelled.");
             SetStatus("Download cancelled");
             DownloadProgress.Value = 0;
-            try { if (destPath != null && File.Exists(destPath)) File.Delete(destPath); } catch { }
+            TryDeletePartial(destPath);
         }
         catch (HttpRequestException ex)
         {
             ShowLog($"Network error: {ex.Message}");
             SetStatus("Download failed — check the URL and your connection");
+            TryDeletePartial(destPath);
         }
         catch (InvalidOperationException ex)
         {
             ShowLog($"🛑 Blocked: {ex.Message}");
             SetStatus("Download blocked — see log for details");
+            TryDeletePartial(destPath);
         }
         catch (Exception ex)
         {
             ShowLog($"Error: {ex.Message}");
             SetStatus("Download failed");
+            TryDeletePartial(destPath);
         }
         finally
         {
@@ -377,11 +521,30 @@ public partial class ModelDownloaderWindow : Window
         return string.IsNullOrEmpty(name) ? "downloaded_model.bin" : name;
     }
 
+    // Unicode bidi-override characters (RTLO U+202E being the classic) are valid Windows
+    // filename chars but can visually disguise a name — "cod.exe" renders as "exe.doc".
+    // Display hygiene on top of the extension/content checks, which see the real bytes.
+    private static readonly char[] _bidiControlChars =
+    {
+        '\u200E', '\u200F', '\u202A', '\u202B', '\u202C', '\u202D', '\u202E',
+        '\u2066', '\u2067', '\u2068', '\u2069',
+    };
+
     private static string Sanitize(string name)
     {
         var invalid = Path.GetInvalidFileNameChars();
-        return new string(Array.ConvertAll(name.ToCharArray(),
-            c => Array.IndexOf(invalid, c) >= 0 ? '_' : c));
+        var chars   = new List<char>(name.Length);
+        foreach (var c in name)
+        {
+            if (Array.IndexOf(_bidiControlChars, c) >= 0) continue; // strip, don't replace
+            chars.Add(Array.IndexOf(invalid, c) >= 0 ? '_' : c);
+        }
+        return new string(chars.ToArray());
+    }
+
+    private static void TryDeletePartial(string? destPath)
+    {
+        try { if (destPath != null && File.Exists(destPath)) File.Delete(destPath); } catch { }
     }
 
     private static string FormatBytes(long bytes) =>

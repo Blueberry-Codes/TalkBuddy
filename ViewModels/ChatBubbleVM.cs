@@ -40,6 +40,24 @@ public class ChatBubbleVM : INotifyPropertyChanged
     public bool IsAssistant   => Role == MessageRole.Assistant;
     public bool IsToolActivity { get; init; }
 
+    // True only for the single most recent assistant bubble eligible for Regenerate —
+    // set/cleared by MainWindow.RefreshBubbleActions, never by the bubble itself.
+    private bool _canRegenerate;
+    public bool CanRegenerate
+    {
+        get => _canRegenerate;
+        set
+        {
+            if (_canRegenerate == value) return;
+            _canRegenerate = value;
+            OnPropertyChanged(nameof(CanRegenerate));
+        }
+    }
+
+    /// <summary>Raised when the user clicks the inline ↺ Regenerate icon on this bubble.</summary>
+    public event Action? RegenerateRequested;
+    public void RequestRegenerate() => RegenerateRequested?.Invoke();
+
     private string _toolSummary = "";
     public string ToolSummary
     {

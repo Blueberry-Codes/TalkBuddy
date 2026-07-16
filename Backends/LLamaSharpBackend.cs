@@ -63,6 +63,12 @@ public class LLamaSharpBackend : ILLMBackend, IDisposable
         _lastParams = firstParams;
 
         LastLoadException = null;
+
+        // Crash flag: written before the native load, deleted once the process survives it.
+        // If the app hard-crashes inside LLamaWeights.LoadFromFile (uncatchable native AV),
+        // the file persists and the next startup skips auto-loading this model. Living here
+        // means every load path — picker, auto-load, CPU retry, implicit reload — is covered.
+        try { File.WriteAllText(AppSettings.LoadFlagPath, ggufPath); } catch { }
         try
         {
             _weights = await Task.Run(() => LLamaWeights.LoadFromFile(_lastParams), ct);
@@ -99,6 +105,10 @@ public class LLamaSharpBackend : ILLMBackend, IDisposable
             UnloadModel();
             OnLoadStatus?.Invoke($"Load failed: {ex.Message}");
             OnError?.Invoke($"Failed to load model: {ex.Message}");
+        }
+        finally
+        {
+            try { File.Delete(AppSettings.LoadFlagPath); } catch { }
         }
     }
 

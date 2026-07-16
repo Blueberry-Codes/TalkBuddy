@@ -39,7 +39,11 @@ public class LlamaCppBackend : ILLMBackend
             {
                 var id          = m.GetProperty("id").GetString() ?? "";
                 var displayName = Path.GetFileName(id) is { Length: > 0 } fn ? fn : id;
-                list.Add(new ModelInfo(id, displayName, "llama.cpp", BackendType.LlamaCpp));
+                // The server usually returns "id" as a real local path to the loaded GGUF —
+                // if so we can get its exact size (needed for tool-tiering); otherwise 0
+                // (ToolTiering treats unknown size as "assume Standard").
+                var sizeBytes = File.Exists(id) ? new FileInfo(id).Length : 0;
+                list.Add(new ModelInfo(id, displayName, "llama.cpp", BackendType.LlamaCpp, SizeBytes: sizeBytes));
             }
             return list;
         }
@@ -56,7 +60,8 @@ public class LlamaCppBackend : ILLMBackend
             return Directory.GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly)
                 .Where(f => !Path.GetFileName(f).StartsWith("mmproj-", StringComparison.OrdinalIgnoreCase))
                 .OrderBy(f => f)
-                .Select(f => new ModelInfo(f, Path.GetFileName(f), "local GGUF", BackendType.LlamaCpp))
+                .Select(f => new ModelInfo(f, Path.GetFileName(f), "local GGUF", BackendType.LlamaCpp,
+                    SizeBytes: new FileInfo(f).Length))
                 .ToList();
         }
         catch { return []; }

@@ -37,10 +37,8 @@ public class OllamaBackend : ILLMBackend
             foreach (var m in models.EnumerateArray())
             {
                 var id = m.GetProperty("name").GetString() ?? "";
-                var size = m.TryGetProperty("size", out var s)
-                    ? FormatSize(s.GetInt64())
-                    : "";
-                list.Add(new ModelInfo(id, id, size, BackendType.Ollama));
+                var sizeBytes = m.TryGetProperty("size", out var s) ? s.GetInt64() : 0;
+                list.Add(new ModelInfo(id, id, FormatSize(sizeBytes), BackendType.Ollama, SizeBytes: sizeBytes));
             }
             return list;
         }

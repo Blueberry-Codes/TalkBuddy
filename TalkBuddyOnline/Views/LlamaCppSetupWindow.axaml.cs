@@ -528,6 +528,9 @@ public partial class LlamaCppSetupWindow : Window
                 }
             }
 
+            // Canonical destination root for the zip-slip check below
+            var destRoot = Path.GetFullPath(destDir + Path.DirectorySeparatorChar);
+
             foreach (var entry in zip.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
@@ -535,7 +538,12 @@ public partial class LlamaCppSetupWindow : Window
                     ? entry.FullName[stripPrefix.Length..]
                     : entry.FullName;
                 if (string.IsNullOrEmpty(rel)) continue;
-                var dest = Path.Combine(destDir, rel.Replace('/', Path.DirectorySeparatorChar));
+                var dest = Path.GetFullPath(Path.Combine(destDir, rel.Replace('/', Path.DirectorySeparatorChar)));
+
+                // Zip-slip guard: an entry named "..\..\evil.exe" (or an absolute path) must
+                // never write outside the destination folder — skip it rather than extract it
+                if (!dest.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase)) continue;
+
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
                 entry.ExtractToFile(dest, overwrite: true);
             }

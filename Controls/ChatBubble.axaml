@@ -2,6 +2,21 @@
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              x:Class="TalkBuddy.Controls.ChatBubble">
 
+    <UserControl.Styles>
+        <Style Selector="Button.iconBtn">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,3"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextFaint}"/>
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontFamily" Value="Segoe UI Emoji,Segoe UI"/>
+        </Style>
+        <Style Selector="Button.iconBtn:pointerover">
+            <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+        </Style>
+    </UserControl.Styles>
+
     <Grid Margin="8,4">
         <!-- Tool activity pill: centered, shown when IsToolActivity == true -->
         <Border x:Name="ToolPill"
@@ -33,87 +48,99 @@
                                  SelectionBrush="{DynamicResource SelectionColor}"/>
         </Border>
 
-        <!-- Assistant bubble: left-aligned -->
-        <Border x:Name="AssistantBubble" Background="{DynamicResource AsstBubbleBg}"
-                BorderBrush="{DynamicResource AsstBubbleBorder}" BorderThickness="1"
-                BoxShadow="0 2 10 0 #60000000"
-                CornerRadius="12,12,12,2"
-                Padding="12,8" MaxWidth="600" HorizontalAlignment="Left"
-                IsVisible="False">
-            <Border.ContextMenu>
-                <ContextMenu FontFamily="Segoe UI" FontSize="13">
-                    <MenuItem Header="📋 Copy message" Click="CopyBubble_Click"/>
-                </ContextMenu>
-            </Border.ContextMenu>
-            <StackPanel>
-                <!-- ThinkPill (collapsible) -->
-                <Border x:Name="ThinkPill" Background="{DynamicResource ThinkPillBg}"
-                        BorderBrush="{DynamicResource ThinkPillBorder}"
-                        BorderThickness="1" CornerRadius="6" Margin="0,0,0,6"
-                        IsVisible="False">
-                    <StackPanel>
-                        <!-- Toggle header -->
-                        <Button x:Name="ThinkToggle"
-                                Background="Transparent" BorderThickness="0"
-                                Padding="8,5" HorizontalContentAlignment="Left"
-                                Cursor="Hand" Focusable="False"
-                                Click="ThinkToggle_Click">
-                            <StackPanel Orientation="Horizontal">
-                                <TextBlock Text="🧠" FontSize="11" Margin="0,0,5,0"
-                                           FontFamily="Segoe UI Emoji, Segoe UI"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock Text="Thinking" FontSize="11"
-                                           Foreground="{DynamicResource ThinkText}" FontFamily="Segoe UI"
-                                           VerticalAlignment="Center"/>
-                                <TextBlock x:Name="ThinkArrow" Text=" ▸" FontSize="10"
-                                           Foreground="{DynamicResource ThinkText}" FontFamily="Segoe UI"
-                                           VerticalAlignment="Center"/>
-                            </StackPanel>
-                        </Button>
-                        <!-- Expanded content -->
-                        <Border x:Name="ThinkContent"
-                                BorderBrush="{DynamicResource ThinkPillBorder}" BorderThickness="0,1,0,0"
-                                Padding="8,6" IsVisible="False">
-                            <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto"
-                                          HorizontalScrollBarVisibility="Disabled">
-                                <SelectableTextBlock x:Name="ThinkBlock"
-                                                     Foreground="{DynamicResource ThinkText}" FontSize="12"
-                                                     FontFamily="Segoe UI Emoji,Segoe UI"
-                                                     SelectionBrush="{DynamicResource SelectionColor}"
-                                                     TextWrapping="Wrap"/>
-                            </ScrollViewer>
-                        </Border>
+        <!-- Assistant bubble + inline action row: left-aligned -->
+        <StackPanel x:Name="AssistantContainer" HorizontalAlignment="Left" IsVisible="False">
+            <Border x:Name="AssistantBubble" Background="{DynamicResource AsstBubbleBg}"
+                    BorderBrush="{DynamicResource AsstBubbleBorder}" BorderThickness="1"
+                    BoxShadow="0 2 10 0 #60000000"
+                    CornerRadius="12,12,12,2"
+                    Padding="12,8" MaxWidth="600" HorizontalAlignment="Left">
+                <Border.ContextMenu>
+                    <ContextMenu FontFamily="Segoe UI" FontSize="13">
+                        <MenuItem Header="📋 Copy message" Click="CopyBubble_Click"/>
+                    </ContextMenu>
+                </Border.ContextMenu>
+                <StackPanel>
+                    <!-- ThinkPill (collapsible) -->
+                    <Border x:Name="ThinkPill" Background="{DynamicResource ThinkPillBg}"
+                            BorderBrush="{DynamicResource ThinkPillBorder}"
+                            BorderThickness="1" CornerRadius="6" Margin="0,0,0,6"
+                            IsVisible="False">
+                        <StackPanel>
+                            <!-- Toggle header -->
+                            <Button x:Name="ThinkToggle"
+                                    Background="Transparent" BorderThickness="0"
+                                    Padding="8,5" HorizontalContentAlignment="Left"
+                                    Cursor="Hand" Focusable="False"
+                                    Click="ThinkToggle_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="🧠" FontSize="11" Margin="0,0,5,0"
+                                               FontFamily="Segoe UI Emoji, Segoe UI"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock Text="Thinking" FontSize="11"
+                                               Foreground="{DynamicResource ThinkText}" FontFamily="Segoe UI"
+                                               VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="ThinkArrow" Text=" ▸" FontSize="10"
+                                               Foreground="{DynamicResource ThinkText}" FontFamily="Segoe UI"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <!-- Expanded content -->
+                            <Border x:Name="ThinkContent"
+                                    BorderBrush="{DynamicResource ThinkPillBorder}" BorderThickness="0,1,0,0"
+                                    Padding="8,6" IsVisible="False">
+                                <ScrollViewer MaxHeight="200" VerticalScrollBarVisibility="Auto"
+                                              HorizontalScrollBarVisibility="Disabled">
+                                    <SelectableTextBlock x:Name="ThinkBlock"
+                                                         Foreground="{DynamicResource ThinkText}" FontSize="12"
+                                                         FontFamily="Segoe UI Emoji,Segoe UI"
+                                                         SelectionBrush="{DynamicResource SelectionColor}"
+                                                         TextWrapping="Wrap"/>
+                                </ScrollViewer>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <SelectableTextBlock x:Name="AssistantText"
+                                         Foreground="{DynamicResource AsstBubbleFg}" TextWrapping="Wrap"
+                                         FontFamily="Segoe UI Emoji,Segoe UI,Segoe UI Symbol"
+                                         FontSize="{DynamicResource ChatFontSize}"
+                                         SelectionBrush="{DynamicResource SelectionColor}"/>
+
+                    <!-- Blinking cursor -->
+                    <Rectangle x:Name="BlinkRect" Width="8" Height="14"
+                               Fill="{DynamicResource CursorColor}"
+                               Margin="0,2,0,0" HorizontalAlignment="Left" IsVisible="False"/>
+
+                    <!-- Thinking dots -->
+                    <StackPanel x:Name="ThinkingDots" Orientation="Horizontal"
+                                Margin="2,4,0,2" IsVisible="False">
+                        <Ellipse x:Name="Dot1" Width="7" Height="7" Fill="{DynamicResource CursorColor}"
+                                 Opacity="0.25" Margin="0,0,5,0"/>
+                        <Ellipse x:Name="Dot2" Width="7" Height="7" Fill="{DynamicResource CursorColor}"
+                                 Opacity="0.25" Margin="0,0,5,0"/>
+                        <Ellipse x:Name="Dot3" Width="7" Height="7" Fill="{DynamicResource CursorColor}" Opacity="0.25"/>
                     </StackPanel>
-                </Border>
 
-                <SelectableTextBlock x:Name="AssistantText"
-                                     Foreground="{DynamicResource AsstBubbleFg}" TextWrapping="Wrap"
-                                     FontFamily="Segoe UI Emoji,Segoe UI,Segoe UI Symbol"
-                                     FontSize="{DynamicResource ChatFontSize}"
-                                     SelectionBrush="{DynamicResource SelectionColor}"/>
-
-                <!-- Blinking cursor -->
-                <Rectangle x:Name="BlinkRect" Width="8" Height="14"
-                           Fill="{DynamicResource CursorColor}"
-                           Margin="0,2,0,0" HorizontalAlignment="Left" IsVisible="False"/>
-
-                <!-- Thinking dots -->
-                <StackPanel x:Name="ThinkingDots" Orientation="Horizontal"
-                            Margin="2,4,0,2" IsVisible="False">
-                    <Ellipse x:Name="Dot1" Width="7" Height="7" Fill="{DynamicResource CursorColor}"
-                             Opacity="0.25" Margin="0,0,5,0"/>
-                    <Ellipse x:Name="Dot2" Width="7" Height="7" Fill="{DynamicResource CursorColor}"
-                             Opacity="0.25" Margin="0,0,5,0"/>
-                    <Ellipse x:Name="Dot3" Width="7" Height="7" Fill="{DynamicResource CursorColor}" Opacity="0.25"/>
+                    <!-- Stopped tag -->
+                    <Border x:Name="StoppedTag" Background="#1A0E06" BorderBrush="#5C3318"
+                            BorderThickness="1" CornerRadius="4" Padding="7,3" Margin="0,5,0,0"
+                            HorizontalAlignment="Left" IsVisible="False">
+                        <TextBlock Text="⚠ Generation stopped" Foreground="#B87040" FontSize="11"/>
+                    </Border>
                 </StackPanel>
+            </Border>
 
-                <!-- Stopped tag -->
-                <Border x:Name="StoppedTag" Background="#1A0E06" BorderBrush="#5C3318"
-                        BorderThickness="1" CornerRadius="4" Padding="7,3" Margin="0,5,0,0"
-                        HorizontalAlignment="Left" IsVisible="False">
-                    <TextBlock Text="⚠ Generation stopped" Foreground="#B87040" FontSize="11"/>
-                </Border>
+            <!-- Inline action row — Copy always available once done streaming; Regenerate only
+                 on the single most recent assistant reply (mirrors ChatGPT / Claude.ai / Grok). -->
+            <StackPanel x:Name="ActionRow" Orientation="Horizontal"
+                        Margin="4,3,0,0" IsVisible="False">
+                <Button x:Name="CopyActionBtn" Classes="iconBtn" Content="📋"
+                        Click="CopyBubble_Click" ToolTip.Tip="Copy message"/>
+                <Button x:Name="RegenerateActionBtn" Classes="iconBtn" Content="↺"
+                        Margin="2,0,0,0" IsVisible="False"
+                        Click="RegenerateActionBtn_Click" ToolTip.Tip="Regenerate this response"/>
             </StackPanel>
-        </Border>
+        </StackPanel>
     </Grid>
 </UserControl>

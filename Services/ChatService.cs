@@ -33,13 +33,16 @@ public class ChatService
     public void AddAssistantMessage(string content)
         => _history.Add(new ConversationMessage(MessageRole.Assistant, content));
 
-    public string? RemoveLastAssistantMessage()
+    public string? RemoveLastExchange()
     {
-        // Remove the last assistant entry; return the last user entry so caller can re-send it.
-        var lastAssistant = _history.FindLastIndex(m => m.Role == MessageRole.Assistant);
-        if (lastAssistant >= 0) _history.RemoveAt(lastAssistant);
-        var lastUser = _history.FindLast(m => m.Role == MessageRole.User);
-        return lastUser?.Content;
+        // Remove the last user message AND everything after it (the assistant reply,
+        // tool results). The caller re-sends the returned text, which re-adds the user
+        // message — removing only the assistant reply would duplicate the user turn.
+        var lastUser = _history.FindLastIndex(m => m.Role == MessageRole.User);
+        if (lastUser < 0) return null;
+        var text = _history[lastUser].Content;
+        _history.RemoveRange(lastUser, _history.Count - lastUser);
+        return text;
     }
 
     public void LoadHistory(IEnumerable<ConversationMessage> messages)

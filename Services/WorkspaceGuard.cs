@@ -11,7 +11,10 @@ public static class WorkspaceGuard
             throw new InvalidOperationException(
                 "No workspace folder configured. Set one in Settings → Agent Tools.");
 
-        var workspace = Path.GetFullPath(settings.WorkspaceFolder);
+        // TrimEnd: a workspace stored with a trailing slash ("D:\Work\") would otherwise
+        // make the prefix check below ("D:\Work\\" + separator) reject every valid path
+        var workspace = Path.GetFullPath(settings.WorkspaceFolder)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
         var full      = Path.GetFullPath(Path.Combine(workspace, rawPath));
 
         // Reject paths that escape the workspace root
