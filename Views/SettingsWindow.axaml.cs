@@ -36,6 +36,7 @@ public partial class SettingsWindow : Window
         RepeatSlider.Value       = Math.Round(_settings.RepeatPenalty / 0.05) * 0.05;
         RepeatLabel.Text         = $"{_settings.RepeatPenalty:F2}";
 
+        GentleAnimChk.IsChecked = _settings.GentleAnimations;
         AutoGpuChk.IsChecked  = _settings.GpuModeAuto;
         AutoGpuStatus.Text    = BuildAutoGpuStatus();
         AutoGpuStatus.IsVisible = _settings.GpuModeAuto;
@@ -89,6 +90,28 @@ public partial class SettingsWindow : Window
         ToolTieringDisableChk.IsChecked = !_settings.ToolTieringEnabled;
 
         UpdatePanels();
+    }
+
+    // ── Sections ──────────────────────────────────────────────────────────
+
+    private void Nav_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string section }) return;
+        ShowSection(section);
+    }
+
+    /// <summary>Shows one section ("ChatSection", "PicturesSection", ...) and highlights its entry.</summary>
+    public void ShowSection(string section)
+    {
+        foreach (var (panel, nav) in new (Control Panel, Button Nav)[]
+                 { (ChatSection, NavChat), (PicturesSection, NavPictures), (LookSection, NavLook),
+                   (ToolsSection, NavTools), (PrivacySection, NavPrivacy) })
+        {
+            bool on = panel.Name == section;
+            panel.IsVisible = on;
+            nav.Classes.Set("on", on);
+        }
+        SectionScroll.Offset = default;
     }
 
     // ── Panel visibility ──────────────────────────────────────────────────
@@ -170,11 +193,11 @@ public partial class SettingsWindow : Window
     private static string BuildAutoGpuStatus()
     {
         var gpus = GpuInfo.DiscreteGpus;
-        if (gpus.Count == 0) return "No discrete GPU detected — will use CPU";
-        if (gpus.Count == 1) return $"{gpus[0].Name}  ·  {gpus[0].VramBytes / 1_073_741_824.0:F1} GB VRAM — strategy chosen at model load time";
+        if (gpus.Count == 0) return "No discrete GPU detected, so the processor will be used";
+        if (gpus.Count == 1) return $"{gpus[0].Name}  ·  {gpus[0].VramBytes / 1_073_741_824.0:F1} GB graphics memory. The best setup is picked when a model loads.";
         long total = 0;
         foreach (var g in gpus) total += g.VramBytes;
-        return $"{gpus.Count} GPUs detected  ·  {total / 1_073_741_824.0:F1} GB total — can split large models across GPUs";
+        return $"{gpus.Count} GPUs detected  ·  {total / 1_073_741_824.0:F1} GB total. Large models can be split across them.";
     }
 
     private static readonly string[] _themeNames = ["Hearth", "Dark", "Banana", "Boujee", "Cyberpunk", "Opulent", "HighContrast", "Obsidian"];
@@ -196,7 +219,7 @@ public partial class SettingsWindow : Window
     {
         ToolSetDesc.Text = SelectedToolSetMode() switch
         {
-            "Basic"    => "Only the core 8 tools — reading, writing, listing files, math, notes, and the date. Best for small models (under ~5 GB).",
+            "Basic"    => "Only the core 8 tools: reading, writing, listing files, math, notes, and the date. Best for small models (under ~5 GB).",
             "Standard" => "Adds editing, appending, folder creation, file details, and PDF/Word reading. Good for mid-size models (~5–15 GB).",
             "Full"     => "All 18 tools, including moving, renaming, copying, deleting, and opening files. Best for larger, more capable models.",
             _          => "Picks the right tool set automatically based on the size of the loaded model.",
@@ -304,6 +327,7 @@ public partial class SettingsWindow : Window
         _settings.ChatFontSize        = SelectedFontSize();
         _settings.ThemeName           = SelectedTheme();
         _settings.ShowWelcomeOnLaunch = ShowWelcomeChk.IsChecked  == true;
+        _settings.GentleAnimations    = GentleAnimChk.IsChecked   == true;
         _settings.OfflineMode         = OfflineModeChk.IsChecked  == true;
 
         // Agent tools

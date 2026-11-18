@@ -870,6 +870,17 @@ if (args.Contains("--previews"))
         Click(Find<AButton>(lightbox, "AdvancedToggleBtn"));
         SavePreview(lightbox, "lightbox-advanced.png");
         lightbox.Close();
+
+        // Settings: section list switches sections (Save is not pressed: it writes the real settings file).
+        var settingsWin = new SettingsWindow(new AppSettings { GentleAnimations = false });
+        settingsWin.Show(); Drain();
+        Require(Find<ToggleSwitch>(settingsWin, "GentleAnimChk").IsChecked == false, "Gentle animations not loaded.");
+        SavePreview(settingsWin, "settings-chat.png");
+        Click(Find<AButton>(settingsWin, "NavLook"));
+        Require(Find<StackPanel>(settingsWin, "LookSection").IsVisible && !Find<StackPanel>(settingsWin, "ChatSection").IsVisible
+            && Find<AButton>(settingsWin, "NavLook").Classes.Contains("on"), "Settings section did not switch.");
+        SavePreview(settingsWin, "settings-look.png");
+        settingsWin.Close();
     }
     finally { TalkBuddy.App.ApplyTheme("Dark"); }
 

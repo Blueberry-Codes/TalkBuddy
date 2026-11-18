@@ -278,6 +278,7 @@ public partial class SetupWindow : Window
     private async void ToolsBtn_Click(object? sender, RoutedEventArgs e)
     {
         var win = new SettingsWindow(_settings);
+        win.ShowSection("ToolsSection");
         await win.ShowDialog<bool?>(this);
         // Re-check after settings might have changed
         await RunAllChecksAsync();

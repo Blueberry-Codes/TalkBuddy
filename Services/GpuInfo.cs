@@ -80,13 +80,13 @@ public static class GpuInfo
         }
 
         if (bestSingle >= needed)
-            return ("✅", $"Fits on one GPU — model needs ~{Gb(needed)}, VRAM is {Gb(bestSingle)}");
+            return ("✅", $"Fits on one GPU: model needs ~{Gb(needed)}, VRAM is {Gb(bestSingle)}");
         if (gpus.Count > 1 && totalVram >= needed)
-            return ("✅", $"Fits across {gpus.Count} GPUs — needs ~{Gb(needed)}, total VRAM is {Gb(totalVram)}");
+            return ("✅", $"Fits across {gpus.Count} GPUs: needs ~{Gb(needed)}, total VRAM is {Gb(totalVram)}");
         double ratio = (double)bestSingle / needed;
         return ratio >= 0.5
-            ? ("⚠️", $"Tight — model needs ~{Gb(needed)}, best GPU has {Gb(bestSingle)}")
-            : ("❌",  $"May not fit — model needs ~{Gb(needed)}, best GPU has {Gb(bestSingle)}");
+            ? ("⚠️", $"Tight: model needs ~{Gb(needed)}, best GPU has {Gb(bestSingle)}")
+            : ("❌",  $"May not fit: model needs ~{Gb(needed)}, best GPU has {Gb(bestSingle)}");
     }
 
     private static string Gb(long b) => $"{b / 1_073_741_824.0:F1} GB";

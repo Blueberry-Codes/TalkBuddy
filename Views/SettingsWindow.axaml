@@ -1,478 +1,450 @@
 <Window x:Class="TalkBuddy.Views.SettingsWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Settings" Height="780" Width="520"
-        Background="{DynamicResource AppBg}" CanResize="False"
-        WindowStartupLocation="CenterOwner">
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Settings" Height="680" Width="900" MinHeight="520" MinWidth="760"
+        Background="{DynamicResource AppBg}" FontFamily="{StaticResource SansFont}"
+        CanResize="True" WindowStartupLocation="CenterOwner">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <!-- Hearth settings: a short list of plain-language sections on the left, one section's
+         glass cards on the right. Every named control from the old single-column layout is kept. -->
 
-        <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Margin="24,20,28,24">
-                <TextBlock Text="Settings" FontSize="20" FontWeight="Bold"
-                           Foreground="{DynamicResource TextAccent}"
-                           FontFamily="Segoe UI"/>
+    <Window.Resources>
+        <StreamGeometry x:Key="IconChat">M4 5h16a1 1 0 0 1 1 1v10a1 1 0 0 1 -1 1h-9l-5 4v-4h-2a1 1 0 0 1 -1 -1v-10a1 1 0 0 1 1 -1z</StreamGeometry>
+        <StreamGeometry x:Key="IconPicture">M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M3 16l5 -5l4 4l3 -3l6 6 M15 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
+        <StreamGeometry x:Key="IconLook">M12 3a9 9 0 1 0 0 18a2 2 0 0 0 1.5 -3.3a2 2 0 0 1 1.5 -3.3h2a4 4 0 0 0 4 -4a8 8 0 0 0 -9 -7.4z M7.5 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M10.5 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M15 8.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
+        <StreamGeometry x:Key="IconWrench">M14.7 6.3a4 4 0 0 0 -5.4 5.4l-6 6a1.5 1.5 0 0 0 2.1 2.1l6 -6a4 4 0 0 0 5.4 -5.4l-2.4 2.4l-2.1 -2.1z</StreamGeometry>
+        <StreamGeometry x:Key="IconShield">M12 3l8 3v6c0 5 -3.5 8 -8 9c-4.5 -1 -8 -4 -8 -9v-6z M9 12l2 2l4 -4</StreamGeometry>
+    </Window.Resources>
 
-                <!-- ══ LOCAL MODELS ═══════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,16,0,0"/>
-                <TextBlock Text="LOCAL MODELS  (LLamaSharp)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,10,0,6"/>
+    <Window.Styles>
+        <Style Selector="TextBox.field">
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextAccent}"/>
+            <Setter Property="Padding" Value="10,7"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="20,16"/>
+            <Setter Property="Margin" Value="0,0,0,14"/>
+        </Style>
+        <Style Selector="TextBlock.h">
+            <Setter Property="FontFamily" Value="{StaticResource DisplayFont}"/>
+            <Setter Property="FontSize" Value="26"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="TextBlock.sub">
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}"/>
+            <Setter Property="FontStyle" Value="Italic"/>
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,18"/>
+        </Style>
+        <Style Selector="TextBlock.title">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="TextBlock.desc">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+        </Style>
+        <Style Selector="TextBlock.value">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+        </Style>
+        <Style Selector="Rectangle.rule">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Fill" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="Margin" Value="0,14"/>
+        </Style>
+        <Style Selector="RadioButton, CheckBox">
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="ToggleSwitch">
+            <Setter Property="OnContent" Value=""/>
+            <Setter Property="OffContent" Value=""/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="16,0,0,0"/>
+        </Style>
+        <!-- Section list -->
+        <Style Selector="Button.nav">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+        <Style Selector="Button.nav.on">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+        </Style>
+    </Window.Styles>
 
-                <!-- Models folder -->
-                <TextBlock Text="Models Folder"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ModelsFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
+    <Grid ColumnDefinitions="230,*" RowDefinitions="*,Auto">
 
-                <!-- GPU Mode -->
-                <TextBlock Text="GPU Mode"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,6"/>
-
-                <!-- Auto-detect toggle -->
-                <CheckBox x:Name="AutoGpuChk" Content="Auto-detect  (recommended)"
-                          Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                          Margin="0,0,0,4"
-                          Checked="AutoGpuChk_Changed" Unchecked="AutoGpuChk_Changed"/>
-                <TextBlock x:Name="AutoGpuStatus"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="22,0,0,8" TextWrapping="Wrap" IsVisible="False"/>
-
-                <!-- Manual fallback, enabled/visible when Auto is off -->
-                <StackPanel x:Name="ManualGpuPanel">
-                    <TextBlock Text="Manual override"
-                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                               Margin="0,0,0,4"/>
-                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
-                        <RadioButton x:Name="RadioCpu"    Content="CPU Only" GroupName="GpuMode"
-                                     Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                     Margin="0,0,16,0" VerticalContentAlignment="Center"
-                                     Checked="RadioGpu_Checked"/>
-                        <RadioButton x:Name="RadioHybrid" Content="Hybrid"   GroupName="GpuMode"
-                                     Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                     Margin="0,0,16,0" VerticalContentAlignment="Center"
-                                     Checked="RadioGpu_Checked"/>
-                        <RadioButton x:Name="RadioGpu"    Content="Full GPU" GroupName="GpuMode"
-                                     Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                     Margin="0,0,16,0" VerticalContentAlignment="Center"
-                                     Checked="RadioGpu_Checked"/>
+        <!-- ══ Section list ══ -->
+        <Border Grid.RowSpan="2" Background="{DynamicResource SidebarBg}"
+                BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
+            <StackPanel Margin="14,22,14,14" Spacing="4">
+                <TextBlock Text="Settings" Classes="h" Margin="10,0,0,16"/>
+                <Button x:Name="NavChat" Classes="nav on" Theme="{StaticResource HearthRow}" Tag="ChatSection" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconChat}" Size="18"/>
+                        <TextBlock Text="Chat" FontSize="14" VerticalAlignment="Center"/>
                     </StackPanel>
+                </Button>
+                <Button x:Name="NavPictures" Classes="nav" Theme="{StaticResource HearthRow}" Tag="PicturesSection" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconPicture}" Size="18"/>
+                        <TextBlock Text="Pictures" FontSize="14" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NavLook" Classes="nav" Theme="{StaticResource HearthRow}" Tag="LookSection" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconLook}" Size="18"/>
+                        <TextBlock Text="Look and feel" FontSize="14" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NavTools" Classes="nav" Theme="{StaticResource HearthRow}" Tag="ToolsSection" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconWrench}" Size="18"/>
+                        <TextBlock Text="Tools" FontSize="14" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button x:Name="NavPrivacy" Classes="nav" Theme="{StaticResource HearthRow}" Tag="PrivacySection" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconShield}" Size="18"/>
+                        <TextBlock Text="Privacy and help" FontSize="14" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </Border>
 
-                    <!-- Hybrid: GPU layers slider -->
-                    <Border x:Name="HybridPanel" IsVisible="False"
-                            Background="{DynamicResource PanelBg}"
-                            BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                            CornerRadius="6" Padding="12,10" Margin="0,0,0,0">
+        <ScrollViewer x:Name="SectionScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <Panel Margin="34,26,34,10" MaxWidth="720">
+
+                <!-- ══ Chat ══ -->
+                <StackPanel x:Name="ChatSection">
+                    <TextBlock Text="Chat" Classes="h"/>
+                    <TextBlock Text="Where your chat models live, and how hard your computer works to run them." Classes="sub"/>
+
+                    <Border Classes="card">
                         <StackPanel>
-                            <Grid Margin="0,0,0,4">
-                                <TextBlock Text="GPU Layers"
-                                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0"/>
-                                <TextBlock x:Name="GpuLayersLabel" HorizontalAlignment="Right"
-                                           Foreground="{DynamicResource TextAccent}" FontSize="13" FontWeight="SemiBold" Margin="0"/>
+                            <TextBlock Text="Chat models folder" Classes="title"/>
+                            <TextBlock Text="The folder with your .gguf chat model files." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <TextBox x:Name="ModelsFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseFolderBtn_Click"/>
                             </Grid>
-                            <Slider x:Name="GpuLayersSlider" Minimum="1" Maximum="99" TickFrequency="1"
-                                    IsSnapToTickEnabled="True" Foreground="{DynamicResource TextAccent}"
-                                    ValueChanged="GpuLayersSlider_ValueChanged"/>
-                            <TextBlock Text="Higher = more layers on GPU (faster, uses more VRAM); lower = less VRAM"
-                                       Foreground="{DynamicResource TextFaint}" FontSize="11" Margin="0,4,0,0"/>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Choose the graphics settings for me" Classes="title"/>
+                                    <TextBlock Text="Recommended. TalkBuddy looks at your graphics card and each model, and picks the fastest setup that fits." Classes="desc"/>
+                                    <TextBlock x:Name="AutoGpuStatus" Classes="desc" Foreground="{DynamicResource TextAccent}" IsVisible="False"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="AutoGpuChk" Grid.Column="1" Checked="AutoGpuChk_Changed" Unchecked="AutoGpuChk_Changed"/>
+                            </Grid>
+                            <StackPanel x:Name="ManualGpuPanel" Margin="0,14,0,0">
+                                <TextBlock Text="Or choose yourself" Classes="desc" Margin="0,0,0,6"/>
+                                <StackPanel Orientation="Horizontal" Spacing="18">
+                                    <RadioButton x:Name="RadioCpu" Content="Processor only" GroupName="GpuMode" Checked="RadioGpu_Checked"/>
+                                    <RadioButton x:Name="RadioHybrid" Content="Shared" GroupName="GpuMode" Checked="RadioGpu_Checked"/>
+                                    <RadioButton x:Name="RadioGpu" Content="Graphics card" GroupName="GpuMode" Checked="RadioGpu_Checked"/>
+                                </StackPanel>
+                                <Border x:Name="HybridPanel" IsVisible="False" Margin="0,10,0,0" Padding="14,10" CornerRadius="12"
+                                        Background="{DynamicResource InputBg}">
+                                    <StackPanel>
+                                        <Grid>
+                                            <TextBlock Text="Layers on the graphics card" Classes="desc" Margin="0"/>
+                                            <TextBlock x:Name="GpuLayersLabel" Classes="value" HorizontalAlignment="Right"/>
+                                        </Grid>
+                                        <Slider x:Name="GpuLayersSlider" Minimum="1" Maximum="99" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                ValueChanged="GpuLayersSlider_ValueChanged"/>
+                                        <TextBlock Text="More is faster but uses more graphics memory." Classes="desc" Margin="0"/>
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Memory for a conversation" Classes="title"/>
+                            <TextBlock Text="How much of the conversation the model keeps in mind, in tokens. More remembers longer chats but uses more memory." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,60" Margin="0,6,0,0">
+                                <Slider x:Name="ContextSlider" Minimum="512" Maximum="16384" TickFrequency="512" IsSnapToTickEnabled="True"
+                                        ValueChanged="ContextSlider_ValueChanged"/>
+                                <TextBlock x:Name="ContextLabel" Grid.Column="1" Classes="value" TextAlignment="Right"/>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Avoid repeating itself" Classes="title"/>
+                            <TextBlock Text="1.00 is off, 1.10 is recommended, 1.30 and up is strong." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,60" Margin="0,6,0,0">
+                                <Slider x:Name="RepeatSlider" Minimum="1.0" Maximum="1.5" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                        ValueChanged="RepeatSlider_ValueChanged"/>
+                                <TextBlock x:Name="RepeatLabel" Grid.Column="1" Classes="value" TextAlignment="Right"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Where chat runs" Classes="title"/>
+                            <TextBlock Text="Normally right inside TalkBuddy. If you run Ollama or a llama.cpp server on this computer, TalkBuddy can talk through it instead (and use Tools)." Classes="desc"/>
+                            <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,10,0,0">
+                                <RadioButton x:Name="RadioExtNone" Content="Inside TalkBuddy" GroupName="ExtBackend" Checked="RadioExt_Checked"/>
+                                <RadioButton x:Name="RadioExtOllama" Content="Ollama" GroupName="ExtBackend" Checked="RadioExt_Checked"/>
+                                <RadioButton x:Name="RadioExtLlamaCpp" Content="llama.cpp server" GroupName="ExtBackend" Checked="RadioExt_Checked"/>
+                            </StackPanel>
+                            <StackPanel x:Name="ExtPanel" IsVisible="False" Margin="0,12,0,0">
+                                <TextBlock Text="Address" Classes="desc" Margin="0,0,0,4"/>
+                                <TextBox x:Name="ExtUrlBox" Classes="field"/>
+                                <StackPanel x:Name="ExtModelPanel" Margin="0,10,0,0">
+                                    <TextBlock Text="Ollama model name" Classes="desc" Margin="0,0,0,4"/>
+                                    <TextBox x:Name="ExtModelBox" Classes="field" Watermark="for example mistral:latest"/>
+                                </StackPanel>
+                            </StackPanel>
                         </StackPanel>
                     </Border>
                 </StackPanel>
-                <Rectangle Height="0" Margin="0,0,0,12"/>
 
-                <!-- Context size -->
-                <TextBlock Text="Context Size (tokens)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Slider x:Name="ContextSlider" Grid.Column="0"
-                            Minimum="512" Maximum="16384" TickFrequency="512"
-                            IsSnapToTickEnabled="True" Foreground="{DynamicResource TextAccent}"
-                            ValueChanged="ContextSlider_ValueChanged"/>
-                    <TextBlock x:Name="ContextLabel" Grid.Column="2" Width="55"
-                               Foreground="{DynamicResource TextAccent}" FontSize="13" FontWeight="SemiBold"
-                               VerticalAlignment="Center" TextAlignment="Right"/>
-                </Grid>
-                <TextBlock Text="Higher context = more VRAM / RAM used"
-                           Foreground="{DynamicResource TextFaint}" FontSize="11" Margin="0,0,0,12"/>
+                <!-- ══ Pictures ══ -->
+                <StackPanel x:Name="PicturesSection" IsVisible="False">
+                    <TextBlock Text="Pictures" Classes="h"/>
+                    <TextBlock Text="Folders the Lightbox uses. Only the first one is needed to start." Classes="sub"/>
 
-                <!-- Repeat penalty -->
-                <TextBlock Text="Repeat Penalty"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <Slider x:Name="RepeatSlider" Grid.Column="0"
-                            Minimum="1.0" Maximum="1.5" TickFrequency="0.05"
-                            IsSnapToTickEnabled="True" Foreground="{DynamicResource TextAccent}"
-                            ValueChanged="RepeatSlider_ValueChanged"/>
-                    <TextBlock x:Name="RepeatLabel" Grid.Column="2" Width="40"
-                               Foreground="{DynamicResource TextAccent}" FontSize="13" FontWeight="SemiBold"
-                               VerticalAlignment="Center" TextAlignment="Right"/>
-                </Grid>
-                <TextBlock Text="Discourages repeated words. 1.0 = off, 1.1 = recommended, 1.3+ = aggressive"
-                           Foreground="{DynamicResource TextFaint}" FontSize="11" Margin="0,0,0,12"/>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Picture models" Classes="title"/>
+                            <TextBlock Text="Your .safetensors, .ckpt or .gguf picture models." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <TextBox x:Name="ImageModelsFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseImageFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseImageFolderBtn_Click"/>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Album" Classes="title"/>
+                            <TextBlock Text="Every picture you make is saved here, and shown in the Lightbox album. Leave empty for TalkBuddy's own folder." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <TextBox x:Name="GenerationsFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseGenerationsFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseGenerationsFolderBtn_Click"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                <!-- ══ EXTERNAL SERVERS ═══════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,12,0,0"/>
-                <TextBlock Text="EXTERNAL SERVER  (optional)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,16,0,6"/>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <TextBlock Text="Extras (optional)" Classes="title"/>
+                            <TextBlock Text="Styles, colour helpers and the extra parts some newer models need." Classes="desc"/>
 
-                <StackPanel Orientation="Horizontal" Margin="0,0,0,10">
-                    <RadioButton x:Name="RadioExtNone"    Content="None"      GroupName="ExtBackend"
-                                 Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                 Margin="0,0,16,0" VerticalContentAlignment="Center"
-                                 Checked="RadioExt_Checked"/>
-                    <RadioButton x:Name="RadioExtOllama"  Content="Ollama"    GroupName="ExtBackend"
-                                 Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                 Margin="0,0,16,0" VerticalContentAlignment="Center"
-                                 Checked="RadioExt_Checked"/>
-                    <RadioButton x:Name="RadioExtLlamaCpp" Content="llama.cpp" GroupName="ExtBackend"
-                                 Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                 Margin="0,0,16,0" VerticalContentAlignment="Center"
-                                 Checked="RadioExt_Checked"/>
+                            <TextBlock Text="Styles (LoRA)" Classes="desc" Foreground="{DynamicResource TextSecondary}" Margin="0,14,0,4"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="LoraFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseLoraFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseLoraFolderBtn_Click"/>
+                            </Grid>
+
+                            <TextBlock Text="Colour and detail (VAE)" Classes="desc" Foreground="{DynamicResource TextSecondary}" Margin="0,12,0,4"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="VaeFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseVaeFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseVaeFolderBtn_Click"/>
+                            </Grid>
+
+                            <TextBlock Text="Text encoders (FLUX, SD3, Qwen-Image, Z-Image)" Classes="desc" Foreground="{DynamicResource TextSecondary}" Margin="0,12,0,4"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="TextEncodersFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseTextEncodersFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseTextEncodersFolderBtn_Click"/>
+                            </Grid>
+
+                            <TextBlock Text="Guide pictures (ControlNet)" Classes="desc" Foreground="{DynamicResource TextSecondary}" Margin="0,12,0,4"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBox x:Name="ControlNetFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseControlNetFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseControlNetFolderBtn_Click"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
-                <StackPanel x:Name="ExtPanel" IsVisible="False">
-                    <TextBlock Text="URL"
-                               Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                    <TextBox x:Name="ExtUrlBox" Margin="0,0,0,10"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <StackPanel x:Name="ExtModelPanel">
-                        <TextBlock Text="Model name  (Ollama only)"
-                                   Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                        <TextBox x:Name="ExtModelBox" Margin="0,0,0,12"
-                                 Watermark="e.g. mistral:latest"
-                                 Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                                 BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                                 Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                                 CaretBrush="{DynamicResource TextAccent}"/>
-                    </StackPanel>
+                <!-- ══ Look and feel ══ -->
+                <StackPanel x:Name="LookSection" IsVisible="False">
+                    <TextBlock Text="Look and feel" Classes="h"/>
+                    <TextBlock Text="Changes show straight away, so you can try them." Classes="sub"/>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Theme" Classes="title"/>
+                                    <TextBlock Text="Hearth is the warm default. The others keep their own colours." Classes="desc"/>
+                                </StackPanel>
+                                <ComboBox x:Name="ThemeCombo" Grid.Column="1" Width="200" VerticalAlignment="Center"
+                                          SelectionChanged="ThemeCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Hearth"/>
+                                    <ComboBoxItem Content="Dark"/>
+                                    <ComboBoxItem Content="Banana"/>
+                                    <ComboBoxItem Content="Boujee"/>
+                                    <ComboBoxItem Content="Cyberpunk"/>
+                                    <ComboBoxItem Content="Opulent"/>
+                                    <ComboBoxItem Content="High contrast"/>
+                                    <ComboBoxItem Content="Obsidian"/>
+                                </ComboBox>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Text size" Classes="title"/>
+                            <TextBlock Text="For the conversation." Classes="desc"/>
+                            <StackPanel Orientation="Horizontal" Spacing="22" Margin="0,10,0,0">
+                                <RadioButton x:Name="RadioFontSmall" Content="Small" GroupName="FontSize" Checked="RadioFont_Checked"/>
+                                <RadioButton x:Name="RadioFontMedium" Content="Medium" GroupName="FontSize" Checked="RadioFont_Checked"/>
+                                <RadioButton x:Name="RadioFontLarge" Content="Large" GroupName="FontSize" Checked="RadioFont_Checked"/>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Gentle animations" Classes="title"/>
+                                    <TextBlock Text="The glowing orb breathes and pulses while it thinks. Turn off for a completely still screen." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="GentleAnimChk" Grid.Column="1"/>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Welcome screen" Classes="title"/>
+                                    <TextBlock Text="Show the welcome screen the next time TalkBuddy starts." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ShowWelcomeChk" Grid.Column="1"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
-                <!-- ══ IMAGE GENERATION ════════════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,12,0,0"/>
-                <TextBlock Text="IMAGE GENERATION"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,16,0,6"/>
-                <TextBlock Text="Point TalkBuddy at a folder containing .safetensors or .ckpt model files."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,8" TextWrapping="Wrap"/>
+                <!-- ══ Tools ══ -->
+                <StackPanel x:Name="ToolsSection" IsVisible="False">
+                    <TextBlock Text="Tools" Classes="h"/>
+                    <TextBlock Text="Let the model work with files in one folder you choose: read, write, search, and keep notes. It works with Ollama or a llama.cpp server, and with models made for tool use." Classes="sub"/>
 
-                <TextBlock Text="Image Models Folder"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <Grid Margin="0,0,0,10">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ImageModelsFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseImageFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseImageFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Allow tools" Classes="title"/>
+                                    <TextBlock Text="Same as the Tools pill at the top of the chat." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ToolsEnabledChk" Grid.Column="1"/>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Workspace folder" Classes="title"/>
+                            <TextBlock Text="The model can only see and change files inside this folder." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                                <TextBox x:Name="WorkspaceFolderBox" Classes="field"/>
+                                <Button x:Name="BrowseWorkspaceFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
+                                        Theme="{StaticResource HearthPill}" Click="BrowseWorkspaceFolderBtn_Click"/>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Ask me before changing files" Classes="title"/>
+                                    <TextBlock Text="Recommended. You see what it wants to write and can say no." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ConfirmWriteChk" Grid.Column="1"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
 
-                <TextBlock Text="LoRA Models Folder  (optional)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,8,0,4"/>
-                <TextBlock Text="Place .safetensors LoRA files here. LoRAs add styles, characters, or concepts on top of your base model."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,6" TextWrapping="Wrap"/>
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="LoraFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseLoraFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseLoraFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
-
-                <TextBlock Text="VAE Models Folder  (optional)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <TextBlock Text="Place .safetensors VAE files here. VAEs improve color richness and detail for older SD 1.x and SDXL models."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,6" TextWrapping="Wrap"/>
-                <Grid Margin="0,0,0,12">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="VaeFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseVaeFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseVaeFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
-
-                <TextBlock Text="Text Encoders Folder  (optional)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <TextBlock Text="Place CLIP-L, CLIP-G, and T5-XXL .safetensors files here. Required for FLUX, SD3, Qwen-Image, and Z-Image models that ship with separate encoders."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,6" TextWrapping="Wrap"/>
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="TextEncodersFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseTextEncodersFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseTextEncodersFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
-
-                <TextBlock Text="ControlNet Models Folder  (optional)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,12,0,4"/>
-                <TextBlock Text="Place ControlNet .safetensors models here. ControlNet guides image generation using a reference image, such as a sketch, depth map, or edge map. The CN model must match your base model's architecture (SD 1.5 vs SDXL)."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,6" TextWrapping="Wrap"/>
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="ControlNetFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseControlNetFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseControlNetFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
-
-                <TextBlock Text="Generated Images Folder  (optional)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,12,0,4"/>
-                <TextBlock Text="Images are auto-saved here after generation. Leave blank to save manually with the Save button in Image Studio."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,6" TextWrapping="Wrap"/>
-                <Grid Margin="0,0,0,4">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="GenerationsFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseGenerationsFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseGenerationsFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
-
-                <!-- ══ UI / ACCESSIBILITY ══════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,16,0,0"/>
-                <TextBlock Text="UI / ACCESSIBILITY"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,10,0,8"/>
-
-                <!-- Theme -->
-                <TextBlock Text="Theme"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,6"/>
-                <ComboBox x:Name="ThemeCombo" Width="220" HorizontalAlignment="Left" Margin="0,0,0,4"
-                          FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                          SelectionChanged="ThemeCombo_SelectionChanged">
-                    <ComboBoxItem Content="🔥 Hearth"/>
-                    <ComboBoxItem Content="🌑 Dark"/>
-                    <ComboBoxItem Content="🍌 Banana"/>
-                    <ComboBoxItem Content="💎 Boujee"/>
-                    <ComboBoxItem Content="⚡ Cyberpunk"/>
-                    <ComboBoxItem Content="👑 Opulent"/>
-                    <ComboBoxItem Content="🔆 High Contrast"/>
-                    <ComboBoxItem Content="🔮 Obsidian"/>
-                </ComboBox>
-                <TextBlock Text="Theme changes take effect immediately and are saved with your settings."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,12"/>
-
-                <!-- Chat font size -->
-                <TextBlock Text="Chat Text Size"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,6"/>
-                <StackPanel Orientation="Horizontal" Spacing="24" Margin="0,0,0,12">
-                    <RadioButton x:Name="RadioFontSmall"  Content="Small"  GroupName="FontSize"
-                                 Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                 VerticalContentAlignment="Center"
-                                 Checked="RadioFont_Checked"/>
-                    <RadioButton x:Name="RadioFontMedium" Content="Medium" GroupName="FontSize"
-                                 Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                 VerticalContentAlignment="Center"
-                                 Checked="RadioFont_Checked"/>
-                    <RadioButton x:Name="RadioFontLarge"  Content="Large"  GroupName="FontSize"
-                                 Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"
-                                 VerticalContentAlignment="Center"
-                                 Checked="RadioFont_Checked"/>
-                </StackPanel>
-                <TextBlock Text="Changes chat bubble text size. Takes effect immediately."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11" Margin="0,0,0,12"/>
-
-                <CheckBox x:Name="ShowWelcomeChk"
-                          Content="Show welcome screen on next startup"
-                          Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI" FontSize="13"/>
-
-                <!-- ══ ONLINE FEATURES ══════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,16,0,0"/>
-                <TextBlock Text="ONLINE FEATURES"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,10,0,8"/>
-
-                <CheckBox x:Name="OfflineModeChk"
-                          Content="Offline mode: hide the 🌐 Online Features button"
-                          Foreground="{DynamicResource TextPrimary}"
-                          FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"/>
-                <TextBlock Text="Enable this to keep TalkBuddy fully offline. The companion app button is hidden and no internet features are reachable."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           TextWrapping="Wrap" Margin="24,4,0,0"/>
-
-                <!-- ══ DIAGNOSTICS ═══════════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,20,0,0"/>
-                <TextBlock Text="DIAGNOSTICS"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,10,0,6"/>
-                <TextBlock Text="Run a dependency check to see if TalkBuddy can find everything it needs: chat models, Ollama, and other components."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           TextWrapping="Wrap" Margin="0,0,0,10"/>
-                <Button Content="⚡ Run Dependency Check" Click="DiagnosticsBtn_Click"
-                        Theme="{StaticResource DarkBtn}"
-                        Padding="14,7" HorizontalAlignment="Left"
-                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"/>
-
-                <!-- ══ AGENT TOOLS ═══════════════════════════════════════════ -->
-                <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,20,0,0"/>
-                <TextBlock Text="AGENT TOOLS  (Ollama / llama.cpp)"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
-                           FontWeight="SemiBold" Margin="0,10,0,6"/>
-                <TextBlock Text="Let a local coding model read, write, and browse files in a designated workspace folder. The model can only access files inside the workspace. Not available for LLamaSharp (GGUF direct load)."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           TextWrapping="Wrap" Margin="0,0,0,10"/>
-
-                <CheckBox x:Name="ToolsEnabledChk"
-                          Content="Enable file tools"
-                          Foreground="{DynamicResource TextPrimary}"
-                          FontFamily="Segoe UI" FontSize="13" Margin="0,0,0,12"/>
-
-                <TextBlock Text="Workspace Folder"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,4"/>
-                <TextBlock Text="The model can only read and write files inside this folder."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           Margin="0,0,0,6" TextWrapping="Wrap"/>
-                <Grid Margin="0,0,0,8">
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*"/>
-                        <ColumnDefinition Width="8"/>
-                        <ColumnDefinition Width="Auto"/>
-                    </Grid.ColumnDefinitions>
-                    <TextBox x:Name="WorkspaceFolderBox" Grid.Column="0"
-                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                             BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                             Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                             CaretBrush="{DynamicResource TextAccent}"/>
-                    <Button x:Name="BrowseWorkspaceFolderBtn" Grid.Column="2" Content="Browse…"
-                            Click="BrowseWorkspaceFolderBtn_Click"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="12,5"/>
-                </Grid>
-
-                <CheckBox x:Name="ConfirmWriteChk"
-                          Content="Ask before writing or creating files (recommended)"
-                          Foreground="{DynamicResource TextPrimary}"
-                          FontFamily="Segoe UI" FontSize="13"/>
-                <TextBlock Text="When enabled, a confirmation dialog appears before any file write or directory creation."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           TextWrapping="Wrap" Margin="24,4,0,12"/>
-
-                <CheckBox x:Name="ToolTieringDisableChk"
-                          Content="Give this model every tool, regardless of its size (advanced)"
-                          Foreground="{DynamicResource TextPrimary}"
-                          FontFamily="Segoe UI" FontSize="13"
-                          Checked="ToolTieringDisableChk_Changed" Unchecked="ToolTieringDisableChk_Changed"/>
-                <TextBlock Text="Turns off the tool-set limit below entirely — good if you're experimenting with tool calling and don't mind the extra risk of a small model picking the wrong tool."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                           TextWrapping="Wrap" Margin="24,4,0,12"/>
-
-                <StackPanel x:Name="ToolSetPanel">
-                    <TextBlock Text="Tool Set"
-                               Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,6"/>
-                    <ComboBox x:Name="ToolSetCombo" Width="220" HorizontalAlignment="Left" Margin="0,0,0,4"
-                              FontFamily="Segoe UI" FontSize="13"
-                              SelectionChanged="ToolSetCombo_SelectionChanged">
-                        <ComboBoxItem Content="Auto (recommended)"/>
-                        <ComboBoxItem Content="Basic — 8 tools"/>
-                        <ComboBoxItem Content="Standard — 13 tools"/>
-                        <ComboBoxItem Content="Full — 18 tools"/>
-                    </ComboBox>
-                    <TextBlock x:Name="ToolSetDesc"
-                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                               TextWrapping="Wrap" Margin="0,0,0,0"/>
+                    <Border Classes="card">
+                        <StackPanel>
+                            <StackPanel x:Name="ToolSetPanel">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <StackPanel>
+                                        <TextBlock Text="How many tools" Classes="title"/>
+                                        <TextBlock x:Name="ToolSetDesc" Classes="desc"/>
+                                    </StackPanel>
+                                    <ComboBox x:Name="ToolSetCombo" Grid.Column="1" Width="200" VerticalAlignment="Center" Margin="16,0,0,0"
+                                              SelectionChanged="ToolSetCombo_SelectionChanged">
+                                        <ComboBoxItem Content="Automatic"/>
+                                        <ComboBoxItem Content="Basic: 8 tools"/>
+                                        <ComboBoxItem Content="Standard: 13 tools"/>
+                                        <ComboBoxItem Content="Full: 18 tools"/>
+                                    </ComboBox>
+                                </Grid>
+                            </StackPanel>
+                            <Rectangle Classes="rule"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Every tool for every model (advanced)" Classes="title"/>
+                                    <TextBlock Text="Ignores model size. Small models are more likely to pick the wrong tool." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ToolTieringDisableChk" Grid.Column="1"
+                                              Checked="ToolTieringDisableChk_Changed" Unchecked="ToolTieringDisableChk_Changed"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
 
-            </StackPanel>
+                <!-- ══ Privacy and help ══ -->
+                <StackPanel x:Name="PrivacySection" IsVisible="False">
+                    <TextBlock Text="Privacy and help" Classes="h"/>
+                    <TextBlock Text="TalkBuddy itself never goes online. Downloads and setup live in the separate Online helper." Classes="sub"/>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Stay completely offline" Classes="title"/>
+                                <TextBlock Text="Hides the Online helper, so nothing in TalkBuddy can reach the internet." Classes="desc"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="OfflineModeChk" Grid.Column="1"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Health check" Classes="title"/>
+                                <TextBlock Text="Checks that TalkBuddy can find your models and everything else it needs, and says how to fix anything missing." Classes="desc"/>
+                            </StackPanel>
+                            <Button Grid.Column="1" Theme="{StaticResource HearthPill}" Content="Run check" Margin="16,0,0,0"
+                                    VerticalAlignment="Center" Click="DiagnosticsBtn_Click"/>
+                        </Grid>
+                    </Border>
+                </StackPanel>
+            </Panel>
         </ScrollViewer>
 
-        <!-- Save / Cancel -->
-        <Border Grid.Row="1" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0" Padding="24,12">
-            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Cancel" Click="CancelBtn_Click" Padding="18,7" Margin="0,0,8,0"
-                        Theme="{StaticResource DarkBtn}"/>
-                <Button Content="Save" Click="SaveBtn_Click" Padding="18,7"
-                        Theme="{StaticResource AccentBtn}"/>
+        <!-- ══ Save / Cancel ══ -->
+        <Border Grid.Row="1" Grid.Column="1" Padding="34,12,34,16">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <Button Content="Cancel" Click="CancelBtn_Click" Theme="{StaticResource HearthPill}" Padding="20,0"/>
+                <Button Content="Save" Click="SaveBtn_Click" Theme="{StaticResource HearthAccent}" Height="40" Padding="26,0"/>
             </StackPanel>
         </Border>
     </Grid>

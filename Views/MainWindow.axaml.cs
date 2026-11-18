@@ -1031,6 +1031,7 @@ public partial class MainWindow : Window
         if (await win.ShowDialog<bool?>(this) == true)
         {
             OnlineFeaturesBtn.IsVisible = !_settings.OfflineMode;
+            ApplyAnimationSetting();
 
             // Only tear down and rebuild the backend when its architecture actually changed
             // (LLamaSharp/Ollama/llama.cpp). Everything else — GPU mode, context size, theme,
