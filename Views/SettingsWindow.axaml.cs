@@ -17,6 +17,8 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         _settings = settings;
+        _origTheme = settings.ThemeName;
+        _origFont  = settings.ChatFontSize;
         LoadValues();
         _loading = false;
     }
@@ -48,7 +50,12 @@ public partial class SettingsWindow : Window
         RadioExtOllama.IsChecked  = extType == BackendType.Ollama;
         RadioExtLlamaCpp.IsChecked = extType == BackendType.LlamaCpp;
 
-        ExtUrlBox.Text   = extType == BackendType.Ollama ? _settings.OllamaUrl : _settings.LlamaCppUrl;
+        _ollamaUrl   = _settings.OllamaUrl;
+        _llamaCppUrl = _settings.LlamaCppUrl;
+        _urlOwner    = extType == BackendType.Ollama   ? BackendType.Ollama
+                     : extType == BackendType.LlamaCpp ? BackendType.LlamaCpp
+                     : null;
+        ExtUrlBox.Text   = extType == BackendType.Ollama ? _ollamaUrl : _llamaCppUrl;
         ExtModelBox.Text = _settings.OllamaModel;
 
         // Image gen
@@ -108,7 +115,48 @@ public partial class SettingsWindow : Window
     }
 
     private void RadioGpu_Checked(object? sender, RoutedEventArgs e)  { if (!_loading) UpdatePanels(); }
-    private void RadioExt_Checked(object? sender, RoutedEventArgs e)  { if (!_loading) UpdatePanels(); }
+    private void RadioExt_Checked(object? sender, RoutedEventArgs e)
+    {
+        if (_loading) return;
+        SyncUrlBox();
+        UpdatePanels();
+    }
+
+    // One URL box is shared by Ollama and llama.cpp. Keep each backend's text in its own field
+    // and swap the box contents when the selected radio changes.
+    private string _ollamaUrl = "";
+    private string _llamaCppUrl = "";
+    private BackendType? _urlOwner;   // which backend the box text currently belongs to (null = none shown yet)
+
+    private void SyncUrlBox()
+    {
+        BackendType? cur = RadioExtOllama.IsChecked == true   ? BackendType.Ollama
+                         : RadioExtLlamaCpp.IsChecked == true ? BackendType.LlamaCpp
+                         : null;
+        if (cur is null || cur == _urlOwner) return;
+
+        var text = ExtUrlBox.Text ?? "";
+        if (_urlOwner == BackendType.Ollama)        _ollamaUrl   = text;
+        else if (_urlOwner == BackendType.LlamaCpp) _llamaCppUrl = text;
+
+        ExtUrlBox.Text = cur == BackendType.Ollama ? _ollamaUrl : _llamaCppUrl;
+        _urlOwner = cur;
+    }
+
+    // Original appearance, restored if the dialog closes without saving
+    private string _origTheme = "Dark";
+    private int _origFont = 14;
+    private bool _saved;
+
+    protected override void OnClosing(WindowClosingEventArgs e)
+    {
+        base.OnClosing(e);
+        if (!_saved && !e.Cancel)
+        {
+            App.ApplyTheme(_origTheme);
+            App.ApplyFontSize(_origFont);
+        }
+    }
 
     private void AutoGpuChk_Changed(object? sender, RoutedEventArgs e)
     {
@@ -227,7 +275,8 @@ public partial class SettingsWindow : Window
         _settings.ContextSize  = (uint)ContextSlider.Value;
         _settings.RepeatPenalty = (float)RepeatSlider.Value;
 
-        // External server
+        // External server (the shared URL box belongs to whichever backend is selected)
+        SyncUrlBox();
         if (RadioExtOllama.IsChecked == true)
         {
             _settings.BackendType = BackendType.Ollama;
@@ -267,6 +316,7 @@ public partial class SettingsWindow : Window
         App.ApplyFontSize(_settings.ChatFontSize);
         App.ApplyTheme(_settings.ThemeName);
         _settings.Save();
+        _saved = true;
         Close(true);
     }
 

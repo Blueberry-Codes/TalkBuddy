@@ -31,11 +31,73 @@ public class SoulManager
     public void SetActive(SoulPreset preset)
         => Active = preset;
 
+    // Stems of the souls shipped in the repo's Souls/ folder. Treated as built-in (edits save as a copy).
+    private static readonly HashSet<string> _builtInStems = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "default", "clyde", "gentle_guide", "miss-fae", "dungeon_gm",
+        "code_buddy", "creative_writer", "blank_slate"
+    };
+
+    public static bool IsBuiltInStem(string stem) => _builtInStems.Contains(stem);
+
+    // Quotes a frontmatter value. Escapes backslash and double quote, and flattens line breaks
+    // (the parser is line based). Read back with Unquote.
+    public static string Quote(string? value)
+    {
+        var v = (value ?? "").Replace("\r\n", " ").Replace('\n', ' ').Replace('\r', ' ');
+        return "\"" + v.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
+    }
+
+    // Backward compatible: values quoted by older builds (no escapes) parse as before.
+    private static string Unquote(string raw)
+    {
+        raw = raw.Trim();
+        if (raw.Length >= 2 && raw[0] == '"' && raw[^1] == '"')
+        {
+            var inner = raw[1..^1];
+            if (inner.Contains('\\'))
+            {
+                var sb = new System.Text.StringBuilder(inner.Length);
+                for (var i = 0; i < inner.Length; i++)
+                {
+                    if (inner[i] == '\\' && i + 1 < inner.Length && (inner[i + 1] == '"' || inner[i + 1] == '\\'))
+                        sb.Append(inner[++i]);
+                    else
+                        sb.Append(inner[i]);
+                }
+                return sb.ToString();
+            }
+            return inner;
+        }
+        return raw.Trim('"');
+    }
+
+    // Single writer for soul files so every window escapes values the same way.
+    public static string BuildFileText(string name, string desc, string author, string version, string body)
+    {
+        var sb = new System.Text.StringBuilder();
+        sb.AppendLine("---");
+        sb.AppendLine($"name: {Quote(name)}");
+        if (!string.IsNullOrEmpty(desc))   sb.AppendLine($"description: {Quote(desc)}");
+        if (!string.IsNullOrEmpty(author)) sb.AppendLine($"author: {Quote(author)}");
+        sb.AppendLine($"version: {Quote(version)}");
+        sb.AppendLine("---");
+        sb.AppendLine(body);
+        return sb.ToString();
+    }
+
     private static SoulPreset? ParseSoulFile(string path)
+    {
+        try { return ParseText(File.ReadAllText(path), path); }
+        catch { return null; }
+    }
+
+    // The one parser used by the loader, Soul Manager import, and Forge preview.
+    // Returns null if the text is not a valid soul file.
+    public static SoulPreset? ParseText(string text, string path = "")
     {
         try
         {
-            var text = File.ReadAllText(path);
             if (!text.StartsWith("---")) return null;
 
             // Find closing ---
@@ -51,8 +113,7 @@ public class SoulManager
                 var colon = line.IndexOf(':');
                 if (colon < 0) continue;
                 var key = line[..colon].Trim();
-                var val = line[(colon + 1)..].Trim().Trim('"');
-                fields[key] = val;
+                fields[key] = Unquote(line[(colon + 1)..]);
             }
 
             return new SoulPreset

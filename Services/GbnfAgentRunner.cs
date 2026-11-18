@@ -120,6 +120,8 @@ public class GbnfAgentRunner
                 {
                     "edit_file" => $"Find: {TryGetArg(turn.ArgsJson, "find")}\n\nReplace with: {TryGetArg(turn.ArgsJson, "replace")}",
                     "move_file" => $"Move to: {TryGetArg(turn.ArgsJson, "dst")}",
+                    "copy_file" => $"Copy to: {TryGetArg(turn.ArgsJson, "dst")}",
+                    "rename_file" => $"Rename to: {TryGetArg(turn.ArgsJson, "new_name")}",
                     _           => TryGetArg(turn.ArgsJson, "content") ?? "",
                 };
                 if (!await ConfirmWrite(turn.Name, path, content))
@@ -253,8 +255,18 @@ public class GbnfAgentRunner
         }
     }
 
+    private static readonly System.Text.RegularExpressions.Regex _thinkRx = new(
+        @"<think>[\s\S]*?</think>|<\|channel>[\s\S]*?<channel\|>",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+    private static readonly System.Text.RegularExpressions.Regex _unclosedThinkRx = new(
+        @"<think>[\s\S]*$|<\|channel>[\s\S]*$",
+        System.Text.RegularExpressions.RegexOptions.Compiled);
+
     private static string ExtractJson(string raw)
     {
+        // Strip reasoning blocks first: braces inside <think> text would break the first-'{' to last-'}' scan
+        raw = _thinkRx.Replace(raw, "");
+        raw = _unclosedThinkRx.Replace(raw, "");
         // Grammar produces clean JSON, but strip any stray leading/trailing tokens just in case
         var start = raw.IndexOf('{');
         var end   = raw.LastIndexOf('}');
@@ -293,7 +305,8 @@ public class GbnfAgentRunner
     }
 
     private static bool IsWriteOp(string tool) =>
-        tool is "write_file" or "append_file" or "create_directory" or "move_file" or "edit_file";
+        tool is "write_file" or "append_file" or "create_directory" or "move_file" or "edit_file"
+            or "rename_file" or "copy_file";
 
     private static string? TryGetArg(string argsJson, string key)
     {

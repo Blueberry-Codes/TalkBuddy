@@ -109,8 +109,14 @@ public partial class ImageGenWindow
     private bool SelectedModelCannotFollowInstructions()
     {
         var path = SelectedImageModelPath();
-        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.AllInOne;
+        // All-in-one Kontext/Qwen-Edit checkpoints also classify as AllInOne, so only refuse when the name
+        // doesn't say it's an edit model either.
+        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.AllInOne
+            && !LooksLikeEditModel(Path.GetFileName(path));
     }
+
+    private static bool LooksLikeEditModel(string name) =>
+        name.Contains("edit", StringComparison.OrdinalIgnoreCase) || name.Contains("kontext", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Tool hint, plus a model-fit note for 💬 Describe a Change. Also called when the model changes.</summary>
     private void UpdateEditHint()
@@ -265,10 +271,16 @@ public partial class ImageGenWindow
             try
             {
                 // Decode a screen-sized copy for display; the full-size file is read again at generate time.
+                // Decoded upright (EXIF rotation applied), so it matches the size, mask and result.
                 display = await Task.Run(() =>
                 {
-                    using var fs = File.OpenRead(path);
-                    return Bitmap.DecodeToWidth(fs, Math.Min(s.Width, 1600));
+                    using var upright = ImageGenService.DecodeOriented(path)
+                        ?? throw new InvalidDataException("unreadable image");
+                    using var small = upright.Width > 1600
+                        ? upright.Resize(new SkiaSharp.SKImageInfo(1600, Math.Max(1, (int)Math.Round(upright.Height * 1600.0 / upright.Width))), SkiaSharp.SKFilterQuality.Medium)
+                        : null;
+                    using var data = (small ?? upright).Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+                    return new Bitmap(new MemoryStream(data.ToArray()));
                 });
             }
             catch { display = null; }

@@ -12,6 +12,7 @@ internal static class RecycleBin
     private const uint   FO_DELETE          = 0x0003;
     private const ushort FOF_ALLOWUNDO      = 0x0040; // send to Recycle Bin instead of permanent delete
     private const ushort FOF_NOCONFIRMATION = 0x0010; // TalkBuddy shows its own confirm dialog
+    private const ushort FOF_WANTNUKEWARNING = 0x4000; // warn instead of silently deleting permanently when a file can't be recycled
     private const ushort FOF_SILENT         = 0x0004;
     private const ushort FOF_NOERRORUI      = 0x0400;
 
@@ -43,7 +44,7 @@ internal static class RecycleBin
             // pFrom is a double-null-terminated list; the marshaler adds the second null
             pFrom  = fullPath + "\0",
             pTo    = "",
-            fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI,
+            fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING | FOF_SILENT | FOF_NOERRORUI,
             lpszProgressTitle = "",
         };
         return SHFileOperation(ref op) == 0 && !op.fAnyOperationsAborted;

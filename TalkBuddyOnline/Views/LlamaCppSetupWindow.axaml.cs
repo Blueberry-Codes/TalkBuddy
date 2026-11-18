@@ -29,17 +29,79 @@ public partial class LlamaCppSetupWindow : Window
     private static Process? _serverProcess;
     private static string   _binaryPath = "";
 
-    private CancellationTokenSource? _streamCts;
+    // Server output is drained for the lifetime of the PROCESS (not the window) into this
+    // bounded buffer, so llama-server can never block on a full pipe. Windows just display it.
+    private static readonly System.Text.StringBuilder _serverLog = new();
+    private static readonly object _logLock = new();
+    private static int _logVersion;
+    private const int MaxLogChars = 64_000;
+
     private readonly SharedSettings _settings;
+    private DispatcherTimer? _logTimer;
+    private int _shownLogVersion = -1;
 
     public LlamaCppSetupWindow()
     {
         InitializeComponent();
         _settings = SharedSettings.Load();
 
-        Opened  += async (_, _) => await RefreshAsync();
-        Closing += (_, _) => _streamCts?.Cancel(); // stop log streaming on close, but don't kill server
+        Opened  += async (_, _) =>
+        {
+            // Flush the shared log at most every 300ms so rapid output can't jam the UI thread
+            _logTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(300) };
+            _logTimer.Tick += (_, _) => RenderLog();
+            _logTimer.Start();
+            RenderLog();
+            await RefreshAsync();
+        };
+        Closing += (_, _) => { _logTimer?.Stop(); _logTimer = null; }; // server and its drain keep running
     }
+
+    /// <summary>Called when the app exits: the server was started by this app, so stop it.</summary>
+    public static void StopServerOnExit()
+    {
+        try
+        {
+            if (_serverProcess is not null && !_serverProcess.HasExited)
+                _serverProcess.Kill(entireProcessTree: true);
+        }
+        catch { }
+    }
+
+    private static void AppendLogStatic(string text)
+    {
+        lock (_logLock)
+        {
+            _serverLog.Append(text).Append('\n');
+            if (_serverLog.Length > MaxLogChars)
+                _serverLog.Remove(0, _serverLog.Length - MaxLogChars);
+            _logVersion++;
+        }
+    }
+
+    private static void ClearLogStatic()
+    {
+        lock (_logLock) { _serverLog.Clear(); _logVersion++; }
+    }
+
+    private void RenderLog()
+    {
+        string snapshot;
+        lock (_logLock)
+        {
+            if (_logVersion == _shownLogVersion) return;
+            _shownLogVersion = _logVersion;
+            snapshot = _serverLog.ToString();
+        }
+        if (snapshot.Length == 0) return;
+        LogSectionLabel.IsVisible = true;
+        LogBorder.IsVisible       = true;
+        LogText.Text = snapshot;
+        LogScroll.Offset = new Vector(LogScroll.Offset.X, double.MaxValue);
+    }
+
+    private int CurrentPort() =>
+        int.TryParse(PortBox.Text?.Trim(), out var p) && p is >= 1 and <= 65535 ? p : 8080;
 
     // ── Status refresh ────────────────────────────────────────────────────────
 
@@ -97,7 +159,7 @@ public partial class LlamaCppSetupWindow : Window
         if (running)
         {
             SetDot(ServerDot, "ok");
-            var port = PortBox.Text?.Trim() ?? "8080";
+            var port = CurrentPort();
             ServerLabel.Text   = $"Server running at localhost:{port}";
             StartBtn.IsVisible = false;
             StopBtn.IsVisible  = _serverProcess is not null && !_serverProcess.HasExited;
@@ -117,7 +179,7 @@ public partial class LlamaCppSetupWindow : Window
 
     private async Task<bool> IsServerRunningAsync()
     {
-        var port = PortBox.Text?.Trim() ?? "8080";
+        var port = CurrentPort();
         try
         {
             using var cts  = new CancellationTokenSource(TimeSpan.FromSeconds(2));
@@ -195,16 +257,25 @@ public partial class LlamaCppSetupWindow : Window
             return;
         }
 
-        var port      = PortBox.Text?.Trim()      ?? "8080";
-        var gpuLayers = GpuLayersBox.Text?.Trim() ?? "99";
-        var args      = $"-m \"{modelPath}\" --port {port} -ngl {gpuLayers} --log-disable";
+        if (!int.TryParse(PortBox.Text?.Trim(), out var port) || port is < 1024 or > 65535)
+        {
+            SetStatus("Port must be a number between 1024 and 65535");
+            return;
+        }
+        if (!int.TryParse(GpuLayersBox.Text?.Trim(), out var gpuLayers) || gpuLayers is < 0 or > 999)
+        {
+            SetStatus("GPU layers must be a number between 0 and 999");
+            return;
+        }
+        var args = $"-m \"{modelPath}\" --port {port} -ngl {gpuLayers} --log-disable";
 
         StartBtn.IsEnabled = false;
         SetDot(ServerDot, "wait");
         ServerLabel.Text = "Starting…";
         LogSectionLabel.IsVisible = true;
         LogBorder.IsVisible       = true;
-        LogText.Text = $"$ llama-server {args}\n";
+        ClearLogStatic();
+        AppendLogStatic($"$ llama-server {args}");
 
         try
         {
@@ -217,22 +288,22 @@ public partial class LlamaCppSetupWindow : Window
             var psi = new ProcessStartInfo
             {
                 FileName               = _binaryPath,
-                Arguments              = args,
                 RedirectStandardOutput = true,
                 RedirectStandardError  = true,
                 UseShellExecute        = false,
                 CreateNoWindow         = true,
             };
+            foreach (var a in new[] { "-m", modelPath, "--port", port.ToString(), "-ngl", gpuLayers.ToString(), "--log-disable" })
+                psi.ArgumentList.Add(a);
 
             _serverProcess = Process.Start(psi)
                 ?? throw new InvalidOperationException("Failed to start llama-server process.");
 
-            _streamCts = new CancellationTokenSource();
-            var ct = _streamCts.Token;
-
-            // Stream logs without blocking the UI
-            _ = StreamToLogAsync(_serverProcess.StandardOutput, ct);
-            _ = StreamToLogAsync(_serverProcess.StandardError,  ct);
+            // Drain both pipes for the life of the process, off the UI thread
+            var outReader = _serverProcess.StandardOutput;
+            var errReader = _serverProcess.StandardError;
+            _ = Task.Run(() => DrainServerOutputAsync(outReader));
+            _ = Task.Run(() => DrainServerOutputAsync(errReader));
 
             // Poll until the server responds — model loading can take several minutes for large GGUF files
             SetStatus("Loading model… this can take several minutes for large files");
@@ -259,7 +330,6 @@ public partial class LlamaCppSetupWindow : Window
 
     private void StopBtn_Click(object? sender, RoutedEventArgs e)
     {
-        _streamCts?.Cancel();
         if (_serverProcess is not null && !_serverProcess.HasExited)
         {
             try { _serverProcess.Kill(entireProcessTree: true); } catch { }
@@ -276,48 +346,23 @@ public partial class LlamaCppSetupWindow : Window
 
     // ── Log streaming ─────────────────────────────────────────────────────────
 
-    private async Task StreamToLogAsync(StreamReader reader, CancellationToken ct)
+    // Reads until the pipe closes (process exit). No EndOfStream check: it is a synchronous read.
+    private static async Task DrainServerOutputAsync(StreamReader reader)
     {
-        // Buffer lines and flush at most every 300ms so rapid log output can't jam the UI thread.
-        var buffer = new System.Text.StringBuilder();
-        var sw     = System.Diagnostics.Stopwatch.StartNew();
-
-        void Flush()
-        {
-            if (buffer.Length == 0) return;
-            var chunk = buffer.ToString().TrimEnd();
-            buffer.Clear();
-            Dispatcher.UIThread.Post(() => AppendLog(chunk));
-        }
-
         try
         {
-            while (!reader.EndOfStream && !ct.IsCancellationRequested)
+            string? line;
+            while ((line = await reader.ReadLineAsync()) is not null)
             {
-                var line = await reader.ReadLineAsync(ct);
-                if (line is null) break;
                 var clean = _ansiRx.Replace(line, "").Trim();
-                if (string.IsNullOrEmpty(clean)) continue;
-                buffer.AppendLine(clean);
-                if (sw.ElapsedMilliseconds >= 300) { sw.Restart(); Flush(); }
+                if (!string.IsNullOrEmpty(clean)) AppendLogStatic(clean);
             }
         }
-        catch (OperationCanceledException) { }
         catch { }
-
-        Flush();
     }
 
-    private void AppendLog(string line)
-    {
-        void Do()
-        {
-            LogText.Text += line + "\n";
-            LogScroll.Offset = new Vector(LogScroll.Offset.X, double.MaxValue);
-        }
-        if (Dispatcher.UIThread.CheckAccess()) Do();
-        else Dispatcher.UIThread.Post(Do);
-    }
+    // Goes into the shared buffer; the window's 300 ms timer renders it
+    private void AppendLog(string line) => AppendLogStatic(line);
 
     // ── Button handlers ───────────────────────────────────────────────────────
 
@@ -358,7 +403,7 @@ public partial class LlamaCppSetupWindow : Window
         BrowseBinaryBtn.IsEnabled = false;
         LogSectionLabel.IsVisible = true;
         LogBorder.IsVisible       = true;
-        LogText.Text              = "";
+        ClearLogStatic();
         SetStatus("Querying GitHub for the latest release…");
 
         try
@@ -393,10 +438,13 @@ public partial class LlamaCppSetupWindow : Window
         string? binaryUrl = null, binaryName = null;
         string? cudartUrl = null, cudartName = null;
 
+        var cudartCandidates = new List<(string Url, string Name)>();
+
         foreach (var asset in assets.EnumerateArray())
         {
-            var name = asset.GetProperty("name").GetString() ?? "";
+            var name = Path.GetFileName(asset.GetProperty("name").GetString() ?? "");
             var url  = asset.GetProperty("browser_download_url").GetString() ?? "";
+            if (name.Length == 0 || !IsTrustedDownloadUrl(url)) continue;
 
             // Main binary zip: llama-bXXXX-bin-win-cuda-*.zip  (NOT cudart-)
             if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
@@ -412,9 +460,19 @@ public partial class LlamaCppSetupWindow : Window
                      && name.Contains("win", StringComparison.OrdinalIgnoreCase)
                      && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
             {
-                cudartUrl  ??= url;
-                cudartName ??= name;
+                cudartCandidates.Add((url, name));
             }
+        }
+
+        // Pair the CUDA runtime with the binary's CUDA version (e.g. 12.4 vs 13.1)
+        if (binaryName is not null)
+        {
+            var binVer = CudaVersionOf(binaryName);
+            foreach (var c in cudartCandidates)
+                if (binVer is not null && CudaVersionOf(c.Name) == binVer)
+                { cudartUrl = c.Url; cudartName = c.Name; break; }
+            if (cudartUrl is null && cudartCandidates.Count > 0)
+                AppendLog($"Note: no CUDA runtime matching CUDA {binVer ?? "?"} was published; continuing without it.");
         }
 
         if (binaryUrl is null)
@@ -434,20 +492,26 @@ public partial class LlamaCppSetupWindow : Window
         if (cudartUrl is not null)
         {
             AppendLog($"\n[1/2] CUDA runtime: {cudartName}");
-            var cudartZip = Path.Combine(installDir, cudartName!);
-            await DownloadFileAsync(cudartUrl, cudartZip);
-            AppendLog("Extracting…");
-            await ExtractZipFlatAsync(cudartZip, installDir);
-            File.Delete(cudartZip);
+            var cudartZip = Path.Combine(installDir, cudartName! + ".download");
+            try
+            {
+                await DownloadFileAsync(cudartUrl, cudartZip);
+                AppendLog("Extracting…");
+                await ExtractZipFlatAsync(cudartZip, installDir);
+            }
+            finally { TryDelete(cudartZip); }
         }
 
         // ── 4. Download + extract main binary ─────────────────────────────────
         AppendLog($"\n[{(cudartUrl is null ? "1" : "2")}/2] Binary: {binaryName}");
-        var binaryZip = Path.Combine(installDir, binaryName!);
-        await DownloadFileAsync(binaryUrl, binaryZip);
-        AppendLog("Extracting…");
-        await ExtractZipFlatAsync(binaryZip, installDir);
-        File.Delete(binaryZip);
+        var binaryZip = Path.Combine(installDir, binaryName! + ".download");
+        try
+        {
+            await DownloadFileAsync(binaryUrl, binaryZip);
+            AppendLog("Extracting…");
+            await ExtractZipFlatAsync(binaryZip, installDir);
+        }
+        finally { TryDelete(binaryZip); }
 
         // ── 5. Locate llama-server.exe ────────────────────────────────────────
         var serverExe = Directory.GetFiles(installDir, "llama-server.exe", SearchOption.AllDirectories)
@@ -470,6 +534,8 @@ public partial class LlamaCppSetupWindow : Window
 
     private async Task DownloadFileAsync(string url, string destPath)
     {
+        if (!IsTrustedDownloadUrl(url))
+            throw new InvalidOperationException("Refusing to download from an untrusted address.");
         using var dlClient = new HttpClient { Timeout = TimeSpan.FromMinutes(30) };
         dlClient.DefaultRequestHeaders.Add("User-Agent", "TalkBuddy/1.0");
 
@@ -482,6 +548,8 @@ public partial class LlamaCppSetupWindow : Window
         else
             AppendLog("Downloading (size unknown)…");
 
+        try
+        {
         using var src  = await resp.Content.ReadAsStreamAsync();
         using var dest = File.Create(destPath);
         var buf        = new byte[81920];
@@ -506,6 +574,32 @@ public partial class LlamaCppSetupWindow : Window
         }
 
         AppendLog($"  Done — {downloaded / 1_048_576} MB");
+        }
+        catch
+        {
+            TryDelete(destPath); // never leave a partial download behind
+            throw;
+        }
+    }
+
+    private static bool IsTrustedDownloadUrl(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var u) || u.Scheme != Uri.UriSchemeHttps) return false;
+        var h = u.Host.ToLowerInvariant();
+        return h == "github.com"
+            || h == "objects.githubusercontent.com"
+            || h == "release-assets.githubusercontent.com";
+    }
+
+    private static string? CudaVersionOf(string assetName)
+    {
+        var m = Regex.Match(assetName, @"cuda-(\d+(?:\.\d+)*)", RegexOptions.IgnoreCase);
+        return m.Success ? m.Groups[1].Value : null;
+    }
+
+    private static void TryDelete(string path)
+    {
+        try { if (File.Exists(path)) File.Delete(path); } catch { }
     }
 
     private static async Task ExtractZipFlatAsync(string zipPath, string destDir)

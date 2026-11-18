@@ -42,7 +42,19 @@ public class LLamaSharpBackend : ILLMBackend, IDisposable
         ModelParams firstParams;
         if (_settings.GpuModeAuto)
         {
-            firstParams = BuildAutoParams(ggufPath);
+            try
+            {
+                firstParams = BuildAutoParams(ggufPath);
+            }
+            catch (Exception ex)
+            {
+                // e.g. file moved/deleted. The model is already unloaded and the crash flag
+                // has not been written yet, so just surface the error like any load failure.
+                LastLoadException = ex;
+                OnLoadStatus?.Invoke($"Load failed: {ex.Message}");
+                OnError?.Invoke($"Failed to load model: {ex.Message}");
+                return;
+            }
         }
         else
         {
@@ -116,7 +128,8 @@ public class LLamaSharpBackend : ILLMBackend, IDisposable
 
     private ModelParams BuildAutoParams(string ggufPath)
     {
-        var gpus      = GpuInfo.DiscreteGpus;
+        // CUDA-only build: use NVIDIA GPUs in nvidia-smi order so list positions are CUDA device indices
+        var gpus      = GpuInfo.CudaGpus;
         long fileSize = new FileInfo(ggufPath).Length;
         long needed   = (long)(fileSize * 1.15); // 15% overhead for KV cache / activations
 
@@ -486,11 +499,15 @@ public class LLamaSharpBackend : ILLMBackend, IDisposable
     private static readonly Regex _thinkRx   = new(
         @"<think>[\s\S]*?</think>\s*|<\|channel>[\s\S]*?<channel\|>\s*",
         RegexOptions.Compiled);
+    // Unclosed block (stopped or token-capped mid-think): strip from the opener to the end
+    private static readonly Regex _unclosedThinkRx = new(
+        @"<think>[\s\S]*$|<\|channel>[\s\S]*$", RegexOptions.Compiled);
     private static readonly Regex _metricRx  = new(@"\|\d+\.\d+\|", RegexOptions.Compiled);
 
     private static string CleanResponse(string text)
     {
         text = _thinkRx.Replace(text, "");
+        text = _unclosedThinkRx.Replace(text, "");
         text = _metricRx.Replace(text, "");
         text = _prefixRx.Replace(text, "");
         text = _suffixRx.Replace(text, "");

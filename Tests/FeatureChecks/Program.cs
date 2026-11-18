@@ -477,6 +477,24 @@ Check("A deliberately stopped question stays out of model context, but a failed 
     partial.AddUserMessage("Q2");
     Require(partial.GetInferenceHistory().Count == 3, "A stopped reply with partial text should keep its exchange.");
 });
+Check("Agent file tools refuse paths that go through a junction out of the workspace", () =>
+{
+    using var f = new Fixture();
+    var workspace = System.IO.Path.Combine(f.Root, "workspace");
+    var outside = System.IO.Path.Combine(f.Root, "outside");
+    Directory.CreateDirectory(workspace); Directory.CreateDirectory(outside);
+    File.WriteAllText(System.IO.Path.Combine(outside, "secret.txt"), "private");
+    var link = System.IO.Path.Combine(workspace, "linked");
+    using (var mk = Process.Start(new ProcessStartInfo("cmd.exe", $"/c mklink /J \"{link}\" \"{outside}\"") { CreateNoWindow = true, UseShellExecute = false })!)
+        mk.WaitForExit();
+    Require(Directory.Exists(link), "Test setup: junction was not created.");
+    var settings = new AppSettings { WorkspaceFolder = workspace };
+    Expect<UnauthorizedAccessException>(() => WorkspaceGuard.Validate("linked/secret.txt", settings));
+    Expect<UnauthorizedAccessException>(() => WorkspaceGuard.Validate("linked", settings));
+    Expect<UnauthorizedAccessException>(() => WorkspaceGuard.Validate("../outside/secret.txt", settings));
+    Require(WorkspaceGuard.Validate("notes/new-file.txt", settings).StartsWith(workspace, StringComparison.OrdinalIgnoreCase), "Normal new path was refused.");
+    Directory.Delete(link);   // remove the junction itself before the fixture cleans up
+});
 Check("Edit Photo sizing keeps the photo's shape in multiples of 16", () =>
 {
     Require(ImageGenService.FitEditSize(1920, 1080, 768) == (768, 432), "Landscape size wrong.");
@@ -484,7 +502,8 @@ Check("Edit Photo sizing keeps the photo's shape in multiples of 16", () =>
     Require(ImageGenService.FitEditSize(1000, 1000, 1024) == (1024, 1024), "Square size wrong.");
     var (w, h) = ImageGenService.FitEditSize(1366, 768, 768);
     Require(w % 16 == 0 && h % 16 == 0 && w == 768, $"Rounding wrong: {w}x{h}.");
-    Require(ImageGenService.FitEditSize(4000, 100, 512).Height >= 256, "Very wide photos must keep a usable height.");
+    Require(ImageGenService.FitEditSize(3000, 400, 768) == (1920, 256), "Wide photos must keep their shape with a usable height.");
+    Require(ImageGenService.FitEditSize(4000, 100, 512).Width == 2048, "Extreme panoramas cap at 2048 instead of squashing.");
 });
 Check("Edit Photo source images are resized to the requested output size", () =>
 {
@@ -536,6 +555,75 @@ Check("Paint an Area masks binarize, fill from surroundings, and composite only 
     Require(merged.GetPixel(20, 20) == original.GetPixel(20, 20) && merged.GetPixel(780, 780) == original.GetPixel(780, 780), "Unpainted pixels changed.");
     var inside = merged.GetPixel(400, 400);
     Require(inside.Red > 240 && inside.Blue < 30, $"Painted area not replaced: {inside}.");
+});
+Check("Paint an Area edits only a padded region around the paint and blends it back in place", () =>
+{
+    // A small dab in a big snapshot: the region hugs the paint (with context), not the whole photo.
+    var bytes = new byte[2000 * 1000];
+    for (int y = 480; y < 520; y++) for (int x = 1500; x < 1540; x++) bytes[y * 2000 + x] = 255;
+    using var mask = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(2000, 1000, SkiaSharp.SKColorType.Gray8, SkiaSharp.SKAlphaType.Opaque));
+    System.Runtime.InteropServices.Marshal.Copy(bytes, 0, mask.GetPixels(), bytes.Length);
+    var region = PhotoMask.ContextRegion(mask)!.Value;
+    Require(region.Width >= 256 && region.Height >= 256 && region.Width < 600 && region.Height < 600, $"Region not tight: {region}.");
+    Require(region.Left <= 1500 && region.Right >= 1540 && region.Top <= 480 && region.Bottom >= 520, $"Region misses the paint: {region}.");
+    using var empty = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(50, 50, SkiaSharp.SKColorType.Gray8, SkiaSharp.SKAlphaType.Opaque));
+    empty.Erase(SkiaSharp.SKColors.Black);
+    Require(PhotoMask.ContextRegion(empty) is null, "Empty mask produced a region.");
+
+    // Paint at the image corner: region is clamped inside the photo.
+    var corner = new byte[400 * 300];
+    for (int y = 0; y < 10; y++) for (int x = 0; x < 10; x++) corner[y * 400 + x] = 255;
+    using var cmask = new SkiaSharp.SKBitmap(new SkiaSharp.SKImageInfo(400, 300, SkiaSharp.SKColorType.Gray8, SkiaSharp.SKAlphaType.Opaque));
+    System.Runtime.InteropServices.Marshal.Copy(corner, 0, cmask.GetPixels(), corner.Length);
+    var cr = PhotoMask.ContextRegion(cmask)!.Value;
+    Require(cr.Left == 0 && cr.Top == 0 && cr.Right <= 400 && cr.Bottom <= 300 && cr.Width >= 256, $"Corner region wrong: {cr}.");
+
+    // Region composite: only pixels inside the region can change; the output keeps full size.
+    using var original = new SkiaSharp.SKBitmap(2000, 1000);
+    using (var c = new SkiaSharp.SKCanvas(original)) c.Clear(new SkiaSharp.SKColor(30, 90, 200));
+    var (gw, gh) = ImageGenService.FitEditSize(region.Width, region.Height, 768);
+    using var regionMask = PhotoMask.CropMask(mask, region, gw, gh);
+    using var generated = new SkiaSharp.SKBitmap(gw, gh);
+    using (var c = new SkiaSharp.SKCanvas(generated)) c.Clear(new SkiaSharp.SKColor(250, 200, 10));
+    using var merged = PhotoMask.Composite(original, generated, regionMask, region);
+    Require(merged.Width == 2000 && merged.Height == 1000, "Composite lost the full size.");
+    var inside = merged.GetPixel(1520, 500);
+    Require(inside.Red > 240 && inside.Blue < 30, $"Painted spot not replaced: {inside}.");
+    Require(merged.GetPixel(100, 100) == original.GetPixel(100, 100) && merged.GetPixel(region.Left + 2, region.Top + 2) == original.GetPixel(region.Left + 2, region.Top + 2),
+        "Pixels outside the paint changed.");
+});
+Check("Soul files round-trip quotes, parse old files the same way, and get safe filenames", () =>
+{
+    var text = SoulManager.BuildFileText("The \"Great\" Gatsby", "Says \"hi\" \\ waves", "Blueberry", "1.0", "You are helpful.");
+    var soul = SoulManager.ParseText(text)!;
+    Require(soul.Name == "The \"Great\" Gatsby" && soul.Description == "Says \"hi\" \\ waves" && soul.SystemPrompt.Trim() == "You are helpful.",
+        $"Round trip changed values: {soul.Name} | {soul.Description} | {soul.SystemPrompt}");
+    var old = SoulManager.ParseText("---\nname: \"Old Soul\"\ndescription: plain: with colon\n---\nBody text")!;
+    Require(old.Name == "Old Soul" && old.Description == "plain: with colon" && old.SystemPrompt.Trim() == "Body text", "Existing soul format parsed differently.");
+    Require(SoulManager.ParseText("no frontmatter here") is null, "Text without frontmatter was accepted.");
+    var stem = typeof(TalkBuddy.App).Assembly.GetType("TalkBuddy.Helpers.AppHelpers")!
+        .GetMethod("ToSafeStem", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static)!;
+    string Stem(string n) => (string)stem.Invoke(null, [n])!;
+    Require(!Stem("Con").Equals("con", StringComparison.OrdinalIgnoreCase) && !Stem("nul").Equals("nul", StringComparison.OrdinalIgnoreCase), "Reserved device names not guarded.");
+    Require(Stem("???") == "soul" && Stem(new string('a', 200)).Length <= 60, "Empty/long names not guarded.");
+    Require(SoulManager.IsBuiltInStem("default") && SoulManager.IsBuiltInStem("clyde") && !SoulManager.IsBuiltInStem("my_soul"), "Built-in soul list wrong.");
+});
+Check("Smart defaults pick each model family's sweet spot", () =>
+{
+    ModelArchInfo AllInOne(bool sdxl) => new(ModelArch.AllInOne, false, false, false, false, false, false, "x", "y") { IsSdxl = sdxl };
+    ModelArchInfo Of(ModelArch a) => new(a, true, true, false, false, false, false, "x", "y");
+    Require(ImageRecipes.For(AllInOne(false), "dreamshaper_8.safetensors") is { LongSide: 512, Family: "SD 1.5" }, "SD 1.5 recipe wrong.");
+    Require(ImageRecipes.For(AllInOne(true), "juggernautXL.safetensors") is { LongSide: 1024, Karras: true } r && r.Cfg < 7, "SDXL recipe wrong.");
+    Require(ImageRecipes.For(AllInOne(true), "sdxl_lightning_4step.safetensors") is { Steps: < 10 }, "Lightning should use few steps.");
+    Require(ImageRecipes.For(Of(ModelArch.Flux), "flux1-dev.safetensors") is { Cfg: 1.0 }, "FLUX must use CFG 1.");
+    Require(ImageRecipes.For(Of(ModelArch.Flux), "flux1-schnell.safetensors") is { Steps: 4 }, "Schnell uses 4 steps.");
+    Require(ImageRecipes.For(Of(ModelArch.Unknown), "mystery.safetensors") is null, "Unknown models must keep the user's settings.");
+    foreach (var arch in new[] { AllInOne(false), AllInOne(true), Of(ModelArch.Flux), Of(ModelArch.Sd3), Of(ModelArch.ZImage), Of(ModelArch.QwenImage) })
+    {
+        var recipe = ImageRecipes.For(arch, "model.safetensors")!;
+        Require(ImageGenService.SamplerNames.Contains(recipe.Sampler), $"Recipe sampler '{recipe.Sampler}' isn't a real sampler choice.");
+    }
+    Require(ImageRecipes.ScaleToLongSide(768, 512, 1024) == (1024, 688), "Shape not kept when scaling to the native size.");
 });
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {

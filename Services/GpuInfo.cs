@@ -18,6 +18,22 @@ public static class GpuInfo
     public static IReadOnlyList<DiscreteGpu> DiscreteGpus =>
         _detected ??= DetectAll();
 
+    /// <summary>
+    /// NVIDIA GPUs only, ordered by nvidia-smi DeviceIndex. The app ships only the CUDA backend,
+    /// so these list positions match CUDA device ordinals (unlike DiscreteGpus, which is sorted by VRAM).
+    /// </summary>
+    public static IReadOnlyList<DiscreteGpu> CudaGpus
+    {
+        get
+        {
+            var list = new List<DiscreteGpu>();
+            foreach (var g in DiscreteGpus)
+                if (g.Vendor == GpuVendor.Nvidia) list.Add(g);
+            list.Sort((a, b) => a.DeviceIndex.CompareTo(b.DeviceIndex));
+            return list;
+        }
+    }
+
     // Force re-detection (e.g. after hardware change)
     public static void Invalidate() => _detected = null;
 
@@ -121,8 +137,15 @@ public static class GpuInfo
                 }
             };
             proc.Start();
-            string output = proc.StandardOutput.ReadToEnd();
-            proc.WaitForExit(5000);
+            // Read asynchronously so the 5 s timeout actually applies to a hung nvidia-smi
+            var readTask = proc.StandardOutput.ReadToEndAsync();
+            if (!proc.WaitForExit(5000))
+            {
+                try { proc.Kill(entireProcessTree: true); } catch { }
+                return result; // treat as no NVIDIA info
+            }
+            if (!readTask.Wait(2000)) return result;
+            string output = readTask.Result;
 
             int idx = 0;
             foreach (var line in output.Split('\n', StringSplitOptions.RemoveEmptyEntries))

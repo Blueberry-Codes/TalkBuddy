@@ -111,14 +111,16 @@ public partial class MainWindow : Window
             _cts?.Cancel();
             _stopStreaming?.Invoke();
             Documents.Cancel();
-            AutoSaveConversation();
+            SaveChatTurn();   // guarded: a failed save must not stop the window closing
             _settings.WindowWidth       = Width;
             _settings.WindowHeight      = Height;
             _settings.HasWindowPosition = true;
             _settings.WindowX           = Position.X;
             _settings.WindowY           = Position.Y;
-            _saveSettings();
+            try { _saveSettings(); } catch { /* closing anyway; settings are best-effort here */ }
             DisposeImageStudioWhenIdle();
+            // A deliberate quit may end a native image call midway; that is not a crash to report.
+            ImageGenService.ClearCrashFlag();
             _howToWin?.Close();
         };
 
@@ -309,8 +311,18 @@ public partial class MainWindow : Window
             ApplySoul(selected);
     }
 
+    private SoulForgeWindow? _forgeWindow;
+
     private void SoulForgeBtn_Click(object? sender, RoutedEventArgs e)
     {
+        // One Forge at a time: a second one would have its own independent preview state.
+        if (_forgeWindow is not null)
+        {
+            if (_forgeWindow.WindowState == WindowState.Minimized) _forgeWindow.WindowState = WindowState.Normal;
+            _forgeWindow.Activate();
+            return;
+        }
+
         var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
         var forge = new SoulForgeWindow(soulsDir, onPreview: previewSoul =>
         {
@@ -326,16 +338,36 @@ public partial class MainWindow : Window
                 UpdateStatus();
             }
         });
+        _forgeWindow = forge;
+        forge.Closed += (_, _) => { _forgeWindow = null; LoadSouls(); UpdateStatus(); };
         forge.Show(this);
-        forge.Closed += (_, _) => { LoadSouls(); UpdateStatus(); };
+    }
+
+    // Keeps name-keyed settings in step when Soul Manager renames (newName set) or deletes (null) a soul.
+    private void OnSoulRenamed(string oldName, string? newName)
+    {
+        var key = _settings.SoulModelBindings.Keys
+            .FirstOrDefault(k => k.Equals(oldName, StringComparison.OrdinalIgnoreCase));
+        if (key is not null)
+        {
+            var model = _settings.SoulModelBindings[key];
+            _settings.SoulModelBindings.Remove(key);
+            if (newName is not null) _settings.SoulModelBindings[newName] = model;
+        }
+
+        var activeWasOld = _souls.Active?.Name.Equals(oldName, StringComparison.OrdinalIgnoreCase) == true;
+        if (_settings.LastSoulName.Equals(oldName, StringComparison.OrdinalIgnoreCase) || activeWasOld)
+            _settings.LastSoulName = newName ?? "";
+
+        _saveSettings();
     }
 
     private async void SoulManagerBtn_Click(object? sender, RoutedEventArgs e)
     {
         var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
-        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings);
+        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings, OnSoulRenamed);
         var selected = await dlg.ShowDialog<SoulPreset?>(this);
-        LoadSouls();
+        LoadSouls();   // re-resolves the active soul via LastSoulName, which OnSoulRenamed keeps current
         if (selected is not null)
             ApplySoul(selected);
     }
@@ -414,7 +446,7 @@ public partial class MainWindow : Window
     {
         if (_backend is not LLamaSharpBackend llm) return;
 
-        AutoSaveConversation();
+        SaveChatTurn();
         if (!preserveConversation)
         {
             bool keepUnsentDocuments = (Documents.Items.Count > 0 || Documents.IsBusy)
@@ -568,9 +600,11 @@ public partial class MainWindow : Window
     private void NewChatBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (!_isIdle) return;
-        AutoSaveConversation();
+        SaveChatTurn();
         _currentConvo = null;
         _chat.ClearHistory();
+        // A loaded chat may have left an older persona (deleted/renamed soul) as the system prompt.
+        if (_souls.Active is { } activeSoul) _chat.SetSystemPrompt(activeSoul.SystemPrompt);
         _bobbles.Clear();
         RestoreDocuments([]);
         RefreshBubbleActions();
@@ -660,7 +694,7 @@ public partial class MainWindow : Window
         _loadingConversation = true;
         try
         {
-            AutoSaveConversation();
+            SaveChatTurn();
 
             var records = _store.LoadAll();
             var record = records.FirstOrDefault(r => r.Id == vm.Id);
@@ -677,6 +711,12 @@ public partial class MainWindow : Window
                 _settings.LastSoulName = soul.Name;
                 _saveSettings();
                 UpdateCurrentSoulLabel(soul);
+            }
+            else if (!record.Messages.Any(m => m.Role == MessageRole.System) && _souls.Active is { } current)
+            {
+                // The saved chat has no persona of its own and its soul is gone: use the one the
+                // header shows, instead of whatever the previous chat left behind.
+                _chat.SetSystemPrompt(current.SystemPrompt);
             }
 
             _bobbles.Clear();

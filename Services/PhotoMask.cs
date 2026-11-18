@@ -79,9 +79,11 @@ public static class PhotoMask
     /// Pastes <paramref name="generated"/> into <paramref name="original"/> only where the mask is painted,
     /// with a soft edge, at the original's full resolution. Unpainted areas come back pixel-perfect.
     /// </summary>
-    public static SKBitmap Composite(SKBitmap original, SKBitmap generated, SKBitmap mask, float featherFraction = 0.006f)
+    public static SKBitmap Composite(SKBitmap original, SKBitmap generated, SKBitmap mask, SKRectI region = default, float featherFraction = 0.006f)
     {
-        int W = original.Width, H = original.Height;
+        // The generated image covers `region` of the original (the whole photo when region is empty).
+        if (region.IsEmpty) region = new SKRectI(0, 0, original.Width, original.Height);
+        int W = region.Width, H = region.Height, ox = region.Left, oy = region.Top;
         var feather = Math.Max(1f, Math.Max(W, H) * featherFraction);
 
         using var smallAlpha = FromBytes(mask.GetPixelSpan().ToArray(), mask.Width, mask.Height, SKColorType.Alpha8);
@@ -106,7 +108,7 @@ public static class PhotoMask
             c.DrawBitmap(generated, new SKRect(0, 0, W, H), scale);
         }
 
-        var output = new SKBitmap(new SKImageInfo(W, H, SKColorType.Rgba8888, SKAlphaType.Premul));
+        var output = new SKBitmap(new SKImageInfo(original.Width, original.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
         using (var c = new SKCanvas(output)) c.DrawBitmap(original, 0, 0);
 
         // Per-pixel blend. (Skia draws alpha-only A8 images as *coverage*, so a DstIn draw would
@@ -121,13 +123,72 @@ public static class PhotoMask
             {
                 int m = a[y * aRow + x];
                 if (m == 0) continue;
-                int oi = y * cRow + x * 4, gi = y * gRow + x * 4;
+                int oi = (y + oy) * cRow + (x + ox) * 4, gi = y * gRow + x * 4;
                 for (int k = 0; k < 4; k++)
                     o[oi + k] = (byte)((o[oi + k] * (255 - m) + g[gi + k] * m + 127) / 255);
             }
         }
         Marshal.Copy(o, 0, output.GetPixels(), o.Length);
         return output;
+    }
+
+    /// <summary>
+    /// The part of the photo to actually edit: the painted area's bounding box plus surrounding
+    /// context (so the model sees what the fill must blend with), at least 256 px per side where
+    /// the photo allows, clamped to the photo. Null when nothing is painted.
+    /// </summary>
+    public static SKRectI? ContextRegion(SKBitmap mask)
+    {
+        int w = mask.Width, h = mask.Height, row = mask.RowBytes;
+        var m = mask.GetPixelSpan();
+        int minX = w, minY = h, maxX = -1, maxY = -1;
+        for (int y = 0; y < h; y++)
+        {
+            int rowStart = y * row;
+            for (int x = 0; x < w; x++)
+            {
+                if (m[rowStart + x] == 0) continue;
+                if (x < minX) minX = x;
+                if (x > maxX) maxX = x;
+                if (y < minY) minY = y;
+                if (y > maxY) maxY = y;
+            }
+        }
+        if (maxX < 0) return null;
+
+        int bw = maxX - minX + 1, bh = maxY - minY + 1;
+        int pad = Math.Max(64, (int)(Math.Max(bw, bh) * 0.35));
+        int left = minX - pad, top = minY - pad, right = maxX + 1 + pad, bottom = maxY + 1 + pad;
+
+        // Grow tiny regions to a usable minimum, centred on the paint.
+        static (int a, int b) Grow(int a, int b, int min, int limit)
+        {
+            int need = Math.Min(min, limit) - (b - a);
+            if (need > 0) { a -= need / 2; b += need - need / 2; }
+            if (a < 0) { b -= a; a = 0; }
+            if (b > limit) { a -= b - limit; b = limit; }
+            return (Math.Max(0, a), Math.Min(limit, b));
+        }
+        (left, right) = Grow(left, right, 256, w);
+        (top, bottom) = Grow(top, bottom, 256, h);
+        return new SKRectI(left, top, right, bottom);
+    }
+
+    /// <summary>Crops a Gray8 mask to <paramref name="region"/> and resizes it to the generation size, kept strictly 0/255.</summary>
+    public static SKBitmap CropMask(SKBitmap fullMask, SKRectI region, int width, int height)
+    {
+        using var sub = new SKBitmap();
+        if (!fullMask.ExtractSubset(sub, region)) throw new InvalidOperationException("Couldn't crop the painted area.");
+        using var copy = sub.Copy() ?? throw new InvalidOperationException("Couldn't crop the painted area.");
+        using var sized = copy.Resize(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque), SKFilterQuality.Medium)
+            ?? throw new InvalidOperationException("Couldn't resize the painted area.");
+        var src = sized.GetPixelSpan();
+        int row = sized.RowBytes;
+        var bytes = new byte[width * height];
+        for (int y = 0; y < height; y++)
+            for (int x = 0; x < width; x++)
+                bytes[y * width + x] = src[y * row + x] > 0 ? (byte)255 : (byte)0;
+        return FromBytes(bytes, width, height, SKColorType.Gray8);
     }
 
     private static SKBitmap FromBytes(byte[] bytes, int width, int height, SKColorType type)

@@ -13,7 +13,7 @@ public partial class MainWindow
     {
         Documents.Changed += () =>
         {
-            if (!_restoringAttachments) AutoSaveConversation();
+            if (!_restoringAttachments) SaveChatTurn();
         };
         Documents.BusyChanged += () =>
         {

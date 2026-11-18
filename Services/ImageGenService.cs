@@ -259,7 +259,8 @@ public class ImageGenService : IDisposable
     {
         try
         {
-            long vram = GpuInfo.DiscreteGpus.Select(g => g.VramBytes).DefaultIfEmpty(0).Max();
+            // The image engine runs on CUDA, so only NVIDIA cards count; subtract what the chat model holds.
+            long vram = GpuInfo.DiscreteGpus.Where(g => g.Vendor == GpuVendor.Nvidia).Select(g => g.VramBytes).DefaultIfEmpty(0).Max() - OtherGpuUsageBytes;
             if (vram <= 0) return false;
             static long Size(string? path) => !string.IsNullOrEmpty(path) && File.Exists(path) ? new FileInfo(path).Length : 0;
             long total = Size(modelPath) + Size(LlmPath) + Size(T5xxlPath);
@@ -278,7 +279,6 @@ public class ImageGenService : IDisposable
 
     private async Task LoadModelCoreAsync(string fullPath, CancellationToken ct)
     {
-        await Task.Run(EnsureNativeEvents, ct);
         // Reload if model, VAE, any text encoder, the LLM encoder, or ControlNet model changed
         if (_loadedModelPath == fullPath && _loadedVaePath == VaePath
             && _loadedClipLPath == ClipLPath && _loadedClipGPath == ClipGPath
@@ -376,7 +376,7 @@ public class ImageGenService : IDisposable
             }
         }
 
-        if (ct.IsCancellationRequested) return;
+        if (ct.IsCancellationRequested) { loaded?.Dispose(); return; }   // don't strand GBs of native memory
         WeightsOffloaded      = offload;
         _model                = loaded;
         _loadedModelPath      = fullPath;
@@ -420,32 +420,43 @@ public class ImageGenService : IDisposable
 
         ImageGenerationParameter param;
         SKBitmap? inpaintOriginal = null, inpaintMask = null;   // kept for the full-res composite
+        SKRectI inpaintRegion = default;                         // part of the original that was edited
+        int outW = p.Width, outH = p.Height;                     // generation size (inpainting picks its own)
         try
         {
             if (!string.IsNullOrEmpty(p.InitImagePath) && p.MaskPng is { Length: > 0 } maskPng)
             {
                 var initPath = p.InitImagePath;
-                var (init, mask, original, maskBmp) = await Task.Run(() =>
+                int longSide = Math.Max(p.Width, p.Height);
+                var (init, mask, original, maskBmp, region, genW, genH) = await Task.Run(() =>
                 {
-                    var original = SKBitmap.Decode(initPath)
+                    var original = DecodeOriented(initPath)
                         ?? throw new InvalidOperationException("Couldn't open the photo to edit. It may be damaged or in an unsupported format.");
                     SKBitmap? maskBmp = null;
                     try
                     {
-                        using var sized = (original.Width == p.Width && original.Height == p.Height
-                            ? original.Copy()
-                            : original.Resize(new SKImageInfo(p.Width, p.Height), SKFilterQuality.High))
+                        // Work on just the painted area (plus surrounding context) at full detail,
+                        // instead of shrinking the whole photo: small edits come out much sharper.
+                        using var fullMask = PhotoMask.LoadBinaryMask(maskPng, original.Width, original.Height);
+                        var region = PhotoMask.ContextRegion(fullMask)
+                            ?? throw new InvalidOperationException("Paint over the part of the photo you want to change first.");
+                        var (genW, genH) = FitEditSize(region.Width, region.Height, longSide);
+
+                        using var crop = new SKBitmap();
+                        if (!original.ExtractSubset(crop, region))
+                            throw new InvalidOperationException("Couldn't prepare the painted area for editing.");
+                        using var sized = crop.Resize(new SKImageInfo(genW, genH), SKFilterQuality.High)
                             ?? throw new InvalidOperationException("Couldn't resize the photo for editing. Try a smaller edit size or a PNG/JPG copy of it.");
-                        maskBmp = PhotoMask.LoadBinaryMask(maskPng, p.Width, p.Height);
-                        if (!PhotoMask.HasAnyPaint(maskBmp))
-                            throw new InvalidOperationException("Paint over the part of the photo you want to change first.");
+                        maskBmp = PhotoMask.CropMask(fullMask, region, genW, genH);
                         using var start = p.FillMasked ? PhotoMask.Prefill(sized, maskBmp) : sized.Copy();
-                        return (FromSkia(start), FromSkia(maskBmp), original, maskBmp);
+                        return (FromSkia(start), FromSkia(maskBmp), original, maskBmp, region, genW, genH);
                     }
                     catch { maskBmp?.Dispose(); original.Dispose(); throw; }
                 }, ct);
                 inpaintOriginal = original;
                 inpaintMask     = maskBmp;
+                inpaintRegion   = region;
+                outW = genW; outH = genH;
                 param = ImageGenerationParameter.ImageToImage(p.Prompt, init)
                     .WithMaskImage(mask)
                     .WithStrength(Math.Clamp(p.Strength, 0.05f, 1f));
@@ -473,7 +484,7 @@ public class ImageGenService : IDisposable
 
             param = param
                 .WithNegativePrompt(p.NegativePrompt)
-                .WithSize(p.Width, p.Height)
+                .WithSize(outW, outH)
                 .WithCfg((float)p.CfgScale)
                 .WithSampler(MapSampler(p.SamplerName))
                 .WithSteps(p.Steps)
@@ -484,6 +495,7 @@ public class ImageGenService : IDisposable
 
             if (p.HiresFix)
             {
+                param.Hires.Enabled           = true;   // without this SD.NET silently skips the hires pass
                 param.Hires.DenoisingStrength = p.HiresDenoising;
                 param.Hires.Upscaler          = HiresUpscaler.Latent;
                 param.Hires.Scale             = p.HiresScale;
@@ -525,7 +537,7 @@ public class ImageGenService : IDisposable
                 {
                     using var generated = SKBitmap.Decode(generatedPng)
                         ?? throw new InvalidOperationException("The edited image couldn't be read back for blending.");
-                    using var merged = PhotoMask.Composite(orig, generated, maskSmall);
+                    using var merged = PhotoMask.Composite(orig, generated, maskSmall, inpaintRegion);
                     using var data = merged.Encode(SKEncodedImageFormat.Png, 100);
                     return data.ToArray();
                 });
@@ -610,7 +622,7 @@ public class ImageGenService : IDisposable
     {
         try
         {
-            using var decoded = SKBitmap.Decode(path);
+            using var decoded = DecodeOriented(path);
             if (decoded == null) return null;
             SKBitmap? resized = null;
             if (width is int w && height is int h && w > 0 && h > 0 && (w != decoded.Width || h != decoded.Height))
@@ -639,26 +651,77 @@ public class ImageGenService : IDisposable
             using var codec = SKCodec.Create(path);
             if (codec == null) return null;
             var info = codec.Info;
-            return info.Width > 0 && info.Height > 0 ? (info.Width, info.Height) : null;
+            if (info.Width <= 0 || info.Height <= 0) return null;
+            // Phone photos are often stored sideways with an EXIF rotation; report the upright size.
+            return IsQuarterTurn(codec.EncodedOrigin) ? (info.Height, info.Width) : (info.Width, info.Height);
         }
         catch { return null; }
+    }
+
+    private static bool IsQuarterTurn(SKEncodedOrigin o) =>
+        o is SKEncodedOrigin.LeftTop or SKEncodedOrigin.RightTop or SKEncodedOrigin.RightBottom or SKEncodedOrigin.LeftBottom;
+
+    /// <summary>Decodes an image upright, applying its EXIF orientation (phone photos). Null if unreadable.</summary>
+    public static SKBitmap? DecodeOriented(string path)
+    {
+        using var codec = SKCodec.Create(path);
+        if (codec == null) return null;
+        var raw = SKBitmap.Decode(codec);
+        if (raw == null) return null;
+        var origin = codec.EncodedOrigin;
+        if (origin == SKEncodedOrigin.TopLeft) return raw;
+
+        int w = raw.Width, h = raw.Height;
+        bool quarter = IsQuarterTurn(origin);
+        var upright = new SKBitmap(new SKImageInfo(quarter ? h : w, quarter ? w : h, raw.ColorType, raw.AlphaType));
+        using (var c = new SKCanvas(upright))
+        {
+            switch (origin)
+            {
+                case SKEncodedOrigin.TopRight:    c.Scale(-1, 1, w / 2f, 0); break;
+                case SKEncodedOrigin.BottomRight: c.RotateDegrees(180, w / 2f, h / 2f); break;
+                case SKEncodedOrigin.BottomLeft:  c.Scale(1, -1, 0, h / 2f); break;
+                case SKEncodedOrigin.LeftTop:     c.Translate(h, 0); c.RotateDegrees(90); c.Scale(1, -1); c.Translate(0, -h); break;
+                case SKEncodedOrigin.RightTop:    c.Translate(h, 0); c.RotateDegrees(90); break;
+                case SKEncodedOrigin.RightBottom: c.Translate(0, w); c.RotateDegrees(-90); c.Scale(1, -1); c.Translate(0, -h); break;
+                case SKEncodedOrigin.LeftBottom:  c.Translate(0, w); c.RotateDegrees(-90); break;
+            }
+            c.DrawBitmap(raw, 0, 0);
+        }
+        raw.Dispose();
+        return upright;
     }
 
     /// <summary>
     /// Picks an output size for editing a photo of <paramref name="srcW"/> x <paramref name="srcH"/>:
     /// the longer side becomes <paramref name="longSide"/>, the shorter keeps the photo's shape, and
-    /// both are rounded to multiples of 16 (every supported model family accepts that).
+    /// both are rounded to multiples of 16 (every supported model family accepts that). Very wide or
+    /// tall photos are scaled up so the short side is at least 256 (models need that), still keeping
+    /// the shape, up to a 2048 long side.
     /// </summary>
     public static (int Width, int Height) FitEditSize(int srcW, int srcH, int longSide)
     {
         longSide = Math.Clamp(longSide, 256, 2048);
         if (srcW <= 0 || srcH <= 0) return (longSide, longSide);
-        static int Round16(double v) => Math.Max(256, (int)Math.Round(v / 16.0) * 16);
-        var longR = Round16(longSide);
-        return srcW >= srcH
-            ? (longR, Round16(longSide * (double)srcH / srcW))
-            : (Round16(longSide * (double)srcW / srcH), longR);
+        double longSrc = Math.Max(srcW, srcH), shortSrc = Math.Min(srcW, srcH);
+        double scale = longSide / longSrc;
+        if (shortSrc * scale < 256) scale = Math.Min(256 / shortSrc, 2048 / longSrc);
+        static int Round16(double v) => Math.Max(16, (int)Math.Round(v / 16.0) * 16);
+        return (Round16(srcW * scale), Round16(srcH * scale));
     }
+
+    /// <summary>Bytes of GPU memory already used by something else (the resident chat model), for the fit test.</summary>
+    public long OtherGpuUsageBytes { get; set; }
+
+    /// <summary>True if <see cref="LoadModelAsync"/> would actually (re)load: model, VAE, any encoder or ControlNet changed.</summary>
+    public bool NeedsLoad(string fullPath) =>
+        _model == null || _loadedModelPath != fullPath || _loadedVaePath != VaePath
+        || _loadedClipLPath != ClipLPath || _loadedClipGPath != ClipGPath
+        || _loadedT5xxlPath != T5xxlPath || _loadedLlmPath != LlmPath
+        || _loadedControlNetPath != ControlNetModelPath;
+
+    /// <summary>Clears the crash flag on a deliberate app exit (a native call may still be running then).</summary>
+    public static void ClearCrashFlag() => DeleteCrashFlag();
 
     public void Dispose()
     {

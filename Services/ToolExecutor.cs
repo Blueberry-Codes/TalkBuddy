@@ -192,7 +192,14 @@ public class ToolExecutor
 
         var results = new List<string>();
 
-        foreach (var file in Directory.EnumerateFiles(baseDir, "*", SearchOption.AllDirectories))
+        var enumOptions = new EnumerationOptions
+        {
+            RecurseSubdirectories = true,
+            IgnoreInaccessible    = true,
+            AttributesToSkip      = FileAttributes.ReparsePoint | FileAttributes.System,
+        };
+
+        foreach (var file in Directory.EnumerateFiles(baseDir, "*", enumOptions))
         {
             if (results.Count >= 100) break;
 
@@ -241,6 +248,11 @@ public class ToolExecutor
         ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
         ".cpl", ".jar", ".lnk", ".url", ".reg", ".inf", ".application", ".appref-ms",
         ".gadget", ".sh", ".py",
+        ".pyw", ".psd1", ".ps1xml", ".wsc", ".xll", ".scf", ".rdp",
+        ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".diagcab",
+        ".html", ".htm", ".xhtml", ".mht", ".mhtml", ".svg",
+        ".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm", ".ppam", ".xlam",
+        ".settingcontent-ms", ".library-ms", ".chm", ".ws",
     };
 
     private string OpenFile(JsonElement args)
@@ -281,7 +293,7 @@ public class ToolExecutor
         {
             return RecycleBin.TryDelete(full)
                 ? $"Sent to Recycle Bin: {path} (recoverable from the Recycle Bin)"
-                : $"Could not delete: {path} — the file may be open in another program.";
+                : $"Could not delete {path}. The file was not deleted (it may be open in another program, or could not be moved to the Recycle Bin and the permanent delete was declined).";
         }
         File.Delete(full);
         return $"Deleted permanently (no Recycle Bin on this OS): {path}";

@@ -32,10 +32,26 @@ public partial class ImageGenWindow : Window
     public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); }
     public void SetChatBackend(LLamaSharpBackend? backend)
     {
-        if (IsUsingInference) return;
+        if (IsUsingInference)
+        {
+            // Busy right now: remember it and switch as soon as the current work ends, so the
+            // studio never keeps (or later reloads into) a backend MainWindow already disposed.
+            _pendingBackend = backend;
+            _hasPendingBackend = true;
+            return;
+        }
+        _hasPendingBackend = false;
+        _pendingBackend = null;
         _llmBackend = backend;
         _llmWasUnloadedThisSession = false;
         RefreshChatAvailability();
+    }
+    private LLamaSharpBackend? _pendingBackend;
+    private bool _hasPendingBackend;
+
+    private void ApplyPendingBackend()
+    {
+        if (_hasPendingBackend && !IsUsingInference) SetChatBackend(_pendingBackend);
     }
 
     private bool _busy;
@@ -62,7 +78,8 @@ public partial class ImageGenWindow : Window
     {
         ["Speed"]   = new("512",  "512",  "15", 7.0, "Euler a",    Karras: false),
         ["Quality"] = new("768",  "768",  "30", 7.5, "DPM++ 2M",   Karras: true),
-        ["LowVram"] = new("512",  "512",  "20", 7.0, "LCM",        Karras: false),
+        // Sampler choice doesn't change memory use; LCM only suits LCM-distilled models and makes others mushy.
+        ["LowVram"] = new("512",  "512",  "20", 7.0, "Euler a",    Karras: false),
     };
 
     // Parameterless constructor required by Avalonia AXAML compiler
@@ -82,6 +99,7 @@ public partial class ImageGenWindow : Window
         _imgGen     = imgGen ?? new ImageGenService();
         _imgGen.ProgressUpdated += OnProgressUpdated;
         InitEditPhoto();
+        InferenceStateChanged += ApplyPendingBackend;
         Opened  += OnOpened;
         Closing += OnWindowClosing;
         Closed += (_, _) => { IsClosed = true; };
@@ -100,7 +118,10 @@ public partial class ImageGenWindow : Window
         // the next open reloads settings from disk.
         try { _saveSettings(); } catch { }
 
-        if (_llmWasUnloadedThisSession && _llmBackend != null
+        // When the whole app is quitting (main window closing), don't reload the chat model just to
+        // throw it away, and don't cancel this close: that would cancel the app's exit too.
+        bool appClosing = e.CloseReason is WindowCloseReason.OwnerWindowClosing or WindowCloseReason.ApplicationShutdown;
+        if (!appClosing && _llmWasUnloadedThisSession && _llmBackend != null
             && !_llmBackend.IsModelLoaded && !string.IsNullOrEmpty(_settings.LastModelPath)
             && !_busy && !_chatBusy())
         {
@@ -268,6 +289,7 @@ public partial class ImageGenWindow : Window
         var result = await win.ShowDialog<ModelInfo?>(this);
         if (result == null) return;
 
+        var previousModel            = _selectedModelFile;
         _selectedModelFile           = result.Id;
         _settings.LastImageModelName = result.Id;
         _saveSettings();
@@ -278,6 +300,8 @@ public partial class ImageGenWindow : Window
             _imgGen.ForceReloadOnNext();
         ImgStatus.Text = $"Model selected: {result.Id}";
         UpdateModelRequirements();
+        // A different model usually needs different settings (size, steps, CFG, sampler).
+        if (previousModel != result.Id) ApplyRecommendedSettings(announceUnknown: false);
     }
 
     // ── Mode / visibility ─────────────────────────────────────────────────
@@ -1250,9 +1274,13 @@ public partial class ImageGenWindow : Window
                 _llmWasUnloadedThisSession = true;
             }
 
-            // Load image model if needed (lazy — only on first Generate or model switch)
-            if (_imgGen.LoadedModelPath != modelPath)
+            // Load image model if needed: first Generate, model switch, or a changed VAE/encoder/ControlNet.
+            if (_imgGen.NeedsLoad(modelPath))
             {
+                // Tell the fit test how much VRAM the chat model is still holding (it stays resident
+                // unless Low VRAM paused it), so a model that only fits an empty GPU gets offloaded.
+                _imgGen.OtherGpuUsageBytes = _llmBackend?.IsModelLoaded == true && File.Exists(_settings.LastModelPath)
+                    ? new FileInfo(_settings.LastModelPath!).Length : 0;
                 ImgStatus.Text = $"Loading model: {selectedFile}…";
                 if (SwapPanel.IsVisible) SwapStatus.Text = "Loading image model…";
                 StartLoadAnim();

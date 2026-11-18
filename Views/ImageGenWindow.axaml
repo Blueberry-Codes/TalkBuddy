@@ -288,8 +288,13 @@
                                 Theme="{StaticResource DarkBtn}" Padding="10,5" FontSize="12"
                                 Click="ProfileBtn_Click" Tag="LowVram"
                                 FontFamily="Segoe UI Emoji,Segoe UI"
-                                ToolTip.Tip="512×512 · 20 steps · LCM — minimal GPU memory"/>
+                                ToolTip.Tip="512×512 · 20 steps · Euler a: smallest size, least GPU memory"/>
                     </StackPanel>
+                    <Button x:Name="BestForModelBtn" Content="🎯 Best Settings for This Model"
+                            Theme="{StaticResource DarkBtn}" Padding="10,5" FontSize="12" Margin="0,6,0,0"
+                            Click="BestForModelBtn_Click"
+                            FontFamily="Segoe UI Emoji,Segoe UI"
+                            ToolTip.Tip="Sets the size, steps, CFG and sampler that work best for the selected model's type (SD 1.5, SDXL, FLUX, and so on). This also happens automatically when you pick a different model."/>
                 </StackPanel>
                 </StackPanel>
 

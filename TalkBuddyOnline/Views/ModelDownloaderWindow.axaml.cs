@@ -18,7 +18,7 @@ public partial class ModelDownloaderWindow : Window
 {
     // Long timeout for headers only; content is streamed with CancellationToken
     private static readonly HttpClient _http = new(
-        new HttpClientHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 10 })
+        new HttpClientHandler { AllowAutoRedirect = false })  // redirects are followed manually and validated per hop
     {
         Timeout    = Timeout.InfiniteTimeSpan,
         DefaultRequestHeaders = { { "User-Agent", "TalkBuddy/1.0" } },
@@ -30,6 +30,8 @@ public partial class ModelDownloaderWindow : Window
         ".exe", ".dll", ".bat", ".cmd", ".ps1", ".msi", ".sh", ".py",
         ".vbs", ".js", ".jar", ".com", ".scr", ".reg", ".inf", ".hta",
         ".zip", ".tar", ".gz", ".7z", ".rar",
+        ".lnk", ".url", ".scf", ".vbe", ".wsf", ".jse", ".msc", ".appx", ".msix",
+        ".chm", ".cpl", ".iso", ".psm1",
     };
 
     private static readonly HashSet<string> _modelExtensions = new(StringComparer.OrdinalIgnoreCase)
@@ -232,6 +234,32 @@ public partial class ModelDownloaderWindow : Window
         return false;
     }
 
+    /// <summary>Sends the GET and follows redirects manually (max 10), validating every hop:
+    /// https only, and the host must not resolve to an internal address. Each hop is checked
+    /// BEFORE it is requested.</summary>
+    private static async Task<HttpResponseMessage> SendValidatedAsync(Uri start, CancellationToken ct)
+    {
+        var current = start;
+        for (int hop = 0; hop <= 10; hop++)
+        {
+            if (!current.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException(
+                    "The download URL redirected to an insecure (non-HTTPS) address. Aborting to protect your download.");
+            await EnsureNotInternalHostAsync(current, ct);
+
+            var response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, ct);
+            var code = (int)response.StatusCode;
+            if (code is >= 300 and < 400 && response.Headers.Location is { } loc)
+            {
+                response.Dispose();
+                current = loc.IsAbsoluteUri ? loc : new Uri(current, loc);
+                continue;
+            }
+            return response;
+        }
+        throw new InvalidOperationException("The download URL redirected too many times.");
+    }
+
     // Ensures the resolved path is inside folder (guards against Content-Disposition path traversal)
     private static bool PathIsUnderFolder(string filePath, string folder)
     {
@@ -304,23 +332,15 @@ public partial class ModelDownloaderWindow : Window
         string? destPath = null;
         try
         {
-            // Refuse URLs that resolve to this machine or the local network up front
-            await EnsureNotInternalHostAsync(new Uri(url), ct);
-
-            using var response = await _http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+            // Every hop (including the first) is validated before it is requested
+            using var response = await SendValidatedAsync(new Uri(url), ct);
             response.EnsureSuccessStatusCode();
 
-            // If the server redirected us to HTTP, abort — download could be MITM'd
-            var finalScheme = response.RequestMessage?.RequestUri?.Scheme ?? "https";
-            if (!finalScheme.Equals("https", StringComparison.OrdinalIgnoreCase))
+            // A login/landing page saved as a "model" is a common silent failure
+            var mediaType = response.Content.Headers.ContentType?.MediaType;
+            if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException(
-                    "The download URL redirected to an insecure HTTP address. Aborting to protect your download.");
-
-            // Re-check after redirects — a public URL redirecting to an internal address
-            // is the classic way around a pre-flight-only check
-            if (response.RequestMessage?.RequestUri is { } finalUri
-                && !finalUri.Host.Equals(new Uri(url).Host, StringComparison.OrdinalIgnoreCase))
-                await EnsureNotInternalHostAsync(finalUri, ct);
+                    "The site returned a web page instead of a file (you may need to log in on the site first).");
 
             var filename = ExtractFilename(response, url);
 
@@ -333,20 +353,27 @@ public partial class ModelDownloaderWindow : Window
             if (!_modelExtensions.Contains(ext) && !string.IsNullOrEmpty(ext))
                 ShowLog($"⚠ Note: '{ext}' is an unusual extension for a model file. Continuing anyway.");
 
-            destPath = Path.Combine(folder, filename);
+            var finalPath = Path.Combine(folder, filename);
 
             // Abort if Content-Disposition tried to escape the destination folder
-            if (!PathIsUnderFolder(destPath, folder))
+            if (!PathIsUnderFolder(finalPath, folder))
                 throw new InvalidOperationException(
                     "The server specified a path that would save the file outside your models folder. Download cancelled for your safety.");
 
+            // Never overwrite an existing file (a failed download used to delete the user's model)
+            if (File.Exists(finalPath))
+                throw new InvalidOperationException(
+                    $"A file named \"{filename}\" already exists in your models folder. Rename or move it first, then download again.");
+
             Directory.CreateDirectory(folder);
+            destPath = finalPath + ".part"; // only the .part file is ever deleted on failure
 
             var totalBytes = response.Content.Headers.ContentLength ?? -1L;
             ShowLog($"File: {filename}");
             ShowLog(totalBytes > 0 ? $"Size: {FormatBytes(totalBytes)}" : "Size: unknown");
 
-            // Disk space check
+            // Disk space check (aborts when free space is below the known size)
+            string? lowSpace = null;
             if (totalBytes > 0)
             {
                 try
@@ -355,25 +382,26 @@ public partial class ModelDownloaderWindow : Window
                     if (!string.IsNullOrEmpty(root))
                     {
                         var drive = new DriveInfo(root);
-                        var needed = totalBytes + 1_073_741_824L; // file + 1GB buffer
-                        if (drive.AvailableFreeSpace < needed)
-                            ShowLog($"⚠ Low disk space: {FormatBytes(drive.AvailableFreeSpace)} free, need ~{FormatBytes(needed)}. Download may fail.");
+                        if (drive.AvailableFreeSpace < totalBytes)
+                            lowSpace = $"Not enough disk space: {FormatBytes(drive.AvailableFreeSpace)} free, but the file is {FormatBytes(totalBytes)}.";
                     }
                 }
-                catch { /* DriveInfo unavailable — non-fatal */ }
+                catch { /* DriveInfo unavailable, non-fatal */ }
+                if (lowSpace != null) throw new InvalidOperationException(lowSpace);
             }
 
             if (totalBytes > 25_000_000_000L)
                 ShowLog($"⚠ Large file: {FormatBytes(totalBytes)}. This will take a while.");
 
-            ShowLog($"Saving to: {destPath}");
+            ShowLog($"Saving to: {finalPath}");
             SetStatus($"Downloading {filename}…");
 
-            using var contentStream = await response.Content.ReadAsStreamAsync(ct);
-            using var fileStream    = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true);
+            long downloaded = 0;
+            using (var contentStream = await response.Content.ReadAsStreamAsync(ct))
+            using (var fileStream    = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+            {
 
             var  buffer     = new byte[81920];
-            long downloaded = 0;
             var  startTime  = DateTime.UtcNow;
             int  read;
 
@@ -406,7 +434,17 @@ public partial class ModelDownloaderWindow : Window
             if (!headerChecked)
                 ValidateFirstBytes(ext, headerBytes, headerFilled);
 
-            ShowLog($"✓ Done!  →  {destPath}");
+            await fileStream.FlushAsync(ct);
+            } // streams closed here so the .part file can be renamed
+
+            if (totalBytes > 0 && downloaded != totalBytes)
+                throw new IOException(
+                    $"Download incomplete: received {FormatBytes(downloaded)} of {FormatBytes(totalBytes)}.");
+
+            File.Move(destPath, finalPath); // throws if something appeared at the target meanwhile
+            destPath = null;                // nothing left to clean up
+
+            ShowLog($"✓ Done!  →  {finalPath}");
             SetStatus($"Downloaded to {folder}");
             DownloadProgress.Value = 100;
         }
@@ -517,8 +555,12 @@ public partial class ModelDownloaderWindow : Window
         else raw = "downloaded_model.bin";
 
         // Path.GetFileName strips any directory component, blocking ../../ traversal from Content-Disposition
-        var name = Path.GetFileName(Sanitize(raw));
-        return string.IsNullOrEmpty(name) ? "downloaded_model.bin" : name;
+        // Windows silently drops trailing dots/spaces ("run.bat." becomes run.bat), so trim them
+        // BEFORE the extension checks run
+        var name = Path.GetFileName(Sanitize(raw)).TrimEnd('.', ' ');
+        if (string.IsNullOrEmpty(name))
+            throw new InvalidOperationException("The server gave an unusable file name. Download cancelled.");
+        return name;
     }
 
     // Unicode bidi-override characters (RTLO U+202E being the classic) are valid Windows

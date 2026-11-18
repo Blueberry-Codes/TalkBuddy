@@ -181,22 +181,17 @@ public partial class SetupWindow : Window
         var enabled   = _settings.ToolsEnabled;
         var workspace = _settings.WorkspaceFolder;
         var backend   = _settings.BackendType;
-        var backendOk = backend == BackendType.Ollama || backend == BackendType.LlamaCpp;
+        // All three backends support tools: Ollama/llama.cpp via AgentRunner, LLamaSharp via GbnfAgentRunner
         var wsExists  = !string.IsNullOrWhiteSpace(workspace) && Directory.Exists(workspace);
 
-        _toolsReady = enabled && backendOk && wsExists;
+        _toolsReady = enabled && wsExists;
         var shortWs = Truncate(workspace, 48);
 
         Dispatcher.UIThread.Post(() =>
         {
             ToolsWorkspaceLabel.Text = $"Workspace: {shortWs}";
 
-            if (!backendOk)
-            {
-                SetCard(ToolsCard, ToolsStatus, BrushText,
-                    $"Agent Tools require Ollama or llama.cpp — current backend is {backend}. Switch in Settings → External Server.");
-            }
-            else if (!enabled)
+            if (!enabled)
             {
                 SetCard(ToolsCard, ToolsStatus, BrushText,
                     "Agent Tools are disabled. Enable them in Settings → Agent Tools.");

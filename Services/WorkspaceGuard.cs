@@ -25,6 +25,30 @@ public static class WorkspaceGuard
                 $"Path is outside the workspace.\n  Workspace: {workspace}\n  Requested: {full}");
         }
 
+        // Lexical checks don't see symlinks/junctions: reject any existing reparse point between
+        // the workspace root (exclusive) and the target (inclusive). Missing components are fine.
+        var current = full;
+        while (current.Length > workspace.Length
+               && !current.Equals(workspace, StringComparison.OrdinalIgnoreCase))
+        {
+            try
+            {
+                if ((File.Exists(current) || Directory.Exists(current))
+                    && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                {
+                    throw new UnauthorizedAccessException(
+                        "That path goes through a shortcut or linked folder (symlink/junction), " +
+                        "which could lead outside the workspace, so it isn't allowed.");
+                }
+            }
+            catch (UnauthorizedAccessException) { throw; }
+            catch (IOException) { /* can't inspect: treat as not a link; the operation itself will fail */ }
+
+            var parent = Path.GetDirectoryName(current);
+            if (string.IsNullOrEmpty(parent) || parent.Length >= current.Length) break;
+            current = parent;
+        }
+
         return full;
     }
 }

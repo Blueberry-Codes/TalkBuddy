@@ -59,11 +59,11 @@ public static class GgufReader
                 }
                 else if ((key.EndsWith(".block_count") || key.EndsWith(".n_layer")) && IsIntLike(valueType))
                 {
-                    blockCount = (int)ReadAsUint(br, valueType);
+                    blockCount = ClampToInt(ReadAsUint(br, valueType));
                 }
                 else if (key.EndsWith(".context_length") && IsIntLike(valueType))
                 {
-                    contextLength = (int)ReadAsUint(br, valueType);
+                    contextLength = ClampToInt(ReadAsUint(br, valueType));
                 }
                 else
                 {
@@ -97,26 +97,32 @@ public static class GgufReader
         _  => throw new InvalidOperationException($"Not an int-like type: {t}")
     };
 
-    private static void SkipValue(BinaryReader br, uint type)
+    private const int MaxArrayDepth = 8;
+
+    private static int ClampToInt(uint v) => v > int.MaxValue ? int.MaxValue : (int)v;
+
+    private static void SkipValue(BinaryReader br, uint type, int depth = 0)
     {
+        if (depth > MaxArrayDepth) throw new InvalidDataException("GGUF arrays nested too deeply");
         switch (type)
         {
             case 0: case 1: case 7: br.ReadByte();   break; // UINT8, INT8, BOOL
             case 2: case 3:         br.ReadUInt16();  break; // UINT16, INT16
             case 4: case 5: case 6: br.ReadUInt32();  break; // UINT32, INT32, FLOAT32
             case 8:                 ReadStr(br);       break; // STRING
-            case 9:                 SkipArray(br);     break; // ARRAY
+            case 9:                 SkipArray(br, depth + 1); break; // ARRAY
             case 10: case 11: case 12: br.ReadUInt64(); break; // UINT64, INT64, FLOAT64
             default: throw new InvalidDataException($"Unknown GGUF value type {type}");
         }
     }
 
-    private static void SkipArray(BinaryReader br)
+    private static void SkipArray(BinaryReader br, int depth)
     {
+        if (depth > MaxArrayDepth) throw new InvalidDataException("GGUF arrays nested too deeply");
         uint  elemType = br.ReadUInt32();
         ulong count    = br.ReadUInt64();
         if (count > 1_000_000) throw new InvalidDataException("Array exceeds 1 M elements sanity limit");
         for (ulong i = 0; i < count; i++)
-            SkipValue(br, elemType);
+            SkipValue(br, elemType, depth);
     }
 }

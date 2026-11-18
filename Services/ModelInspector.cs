@@ -35,6 +35,9 @@ public sealed record ModelArchInfo(
     /// <summary>VAE family this model needs, for validating the selected VAE. Unknown = don't check.</summary>
     public VaeKind RequiredVae { get; init; } = VaeKind.Unknown;
 
+    /// <summary>All-in-one checkpoint with SDXL's dual text encoders (conditioner.embedders), vs. SD 1.x.</summary>
+    public bool IsSdxl { get; init; }
+
     public static readonly ModelArchInfo Unknown =
         new(ModelArch.Unknown, false, false, false, false, false, false,
             "Unknown model", "could not read model header — will try standard loading");
@@ -63,7 +66,7 @@ public static class ModelInspector
 
     private struct Signals
     {
-        public bool FirstStage, Conditioner, TextEncoders;
+        public bool FirstStage, Conditioner, TextEncoders, Sdxl;
         public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage;
     }
 
@@ -96,7 +99,7 @@ public static class ModelInspector
         // (VAE type + encoder) which is what the user acts on.
         if (hasVae && hasTe)
             return new ModelArchInfo(ModelArch.AllInOne, false, false, false, false, false, false,
-                "All-in-one checkpoint", "nothing — VAE and text encoder are built in");
+                "All-in-one checkpoint", "nothing: VAE and text encoder are built in") { IsSdxl = s.Sdxl };
 
         // Diffusion-only file (or partial). Pick the family from the diffusion tensors
         // so we can name the exact companion files required. Order matters: test the
@@ -239,7 +242,7 @@ public static class ModelInspector
         // Case-insensitive: real files mix casing (adaln_modulation vs adaLN_modulation).
         const StringComparison ci = StringComparison.OrdinalIgnoreCase;
         if (key.Contains(SigFirstStage,   ci)) s.FirstStage   = true;
-        if (key.Contains(SigConditioner,  ci)) s.Conditioner  = true;
+        if (key.Contains(SigConditioner,  ci)) { s.Conditioner = true; s.Sdxl = true; }
         if (key.Contains(SigCondStage,    ci)) s.Conditioner  = true;
         if (key.Contains(SigTextEncoders, ci)) s.TextEncoders = true;
         if (key.Contains(SigAdaln,        ci)) s.Adaln        = true;

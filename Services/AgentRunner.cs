@@ -146,20 +146,22 @@ public class AgentRunner
                 }
 
                 var argsJson = call.Args.ToString();
-                var isWrite  = call.Name is "write_file" or "append_file" or "create_directory" or "edit_file" or "move_file";
+                var isWrite  = call.Name is "write_file" or "append_file" or "create_directory" or "edit_file" or "move_file" or "rename_file" or "copy_file";
                 // open_file and delete_file confirm regardless of the RequireConfirmationOnWrite setting
                 var alwaysConfirm = call.Name is "open_file" or "delete_file";
 
                 if ((alwaysConfirm || (isWrite && _settings.RequireConfirmationOnWrite)) && ConfirmWrite is not null)
                 {
                     // move_file has src/dst args, not path/content — show both in the dialog
-                    var path    = call.Name == "move_file"
+                    var path    = call.Name is "move_file" or "copy_file"
                         ? ExtractStringArg(argsJson, "src")
                         : ExtractStringArg(argsJson, "path");
                     var preview = call.Name switch
                     {
                         "edit_file" => $"Find: {ExtractStringArg(argsJson, "find")}\n\nReplace with: {ExtractStringArg(argsJson, "replace")}",
                         "move_file" => $"Move to: {ExtractStringArg(argsJson, "dst")}",
+                        "copy_file" => $"Copy to: {ExtractStringArg(argsJson, "dst")}",
+                        "rename_file" => $"Rename to: {ExtractStringArg(argsJson, "new_name")}",
                         _           => ExtractStringArg(argsJson, "content"),
                     };
                     var allowed = await ConfirmWrite(call.Name, path, preview);

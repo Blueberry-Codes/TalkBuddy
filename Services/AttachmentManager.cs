@@ -47,7 +47,8 @@ public sealed class AttachmentManager
                 {
                     Status?.Invoke($"Reading {Path.GetFileName(path)}…");
                     var extracted = await Task.Run(() => _read(path, remaining, reading.Token), reading.Token);
-                    if (generation != _generation || reading.IsCancellationRequested) return;
+                    if (generation != _generation) return;
+                    if (reading.IsCancellationRequested) { Status?.Invoke("Document reading cancelled."); return; }   // finished just as Cancel was clicked
                     var name = Path.GetFileName(path);
                     if (_items.Any(item => item.FileName == name && item.Text == extracted.Text))
                     {

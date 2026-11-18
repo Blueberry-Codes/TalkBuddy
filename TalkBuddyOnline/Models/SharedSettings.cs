@@ -40,15 +40,23 @@ public class SharedSettings
             var dir = Path.GetDirectoryName(FilePath)!;
             Directory.CreateDirectory(dir);
 
-            JsonNode root = File.Exists(FilePath)
-                ? JsonNode.Parse(File.ReadAllText(FilePath)) ?? new JsonObject()
-                : new JsonObject();
+            JsonObject root;
+            if (File.Exists(FilePath))
+            {
+                // Refuse to write if the existing file isn't a JSON object (null, array, corrupt):
+                // overwriting it would wipe TalkBuddy's settings.
+                if (JsonNode.Parse(File.ReadAllText(FilePath)) is not JsonObject existing) return;
+                root = existing;
+            }
+            else root = new JsonObject();
 
             root["ModelsFolder"] = ModelsFolder;
             root["ThemeName"]    = ThemeName;
             root["OfflineMode"]  = OfflineMode;
 
-            File.WriteAllText(FilePath, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            var tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, FilePath, overwrite: true);
         }
         catch { }
     }

@@ -9,6 +9,7 @@ using Avalonia.Controls;
 using Avalonia.Interactivity;
 using TalkBuddy.Helpers;
 using TalkBuddy.Models;
+using TalkBuddy.Services;
 
 namespace TalkBuddy.Views;
 
@@ -420,10 +421,10 @@ public partial class SoulForgeWindow : Window
 
         var sb = new StringBuilder();
         sb.AppendLine("---");
-        sb.AppendLine($"name: \"{name}\"");
-        sb.AppendLine($"description: \"{desc}\"");
-        sb.AppendLine("author: \"SoulForge\"");
-        sb.AppendLine("version: \"1.0\"");
+        sb.AppendLine($"name: {SoulManager.Quote(name)}");
+        sb.AppendLine($"description: {SoulManager.Quote(desc)}");
+        sb.AppendLine($"author: {SoulManager.Quote("SoulForge")}");
+        sb.AppendLine($"version: {SoulManager.Quote("1.0")}");
         sb.AppendLine("---");
         sb.Append(prompt);
 
@@ -672,11 +673,9 @@ public partial class SoulForgeWindow : Window
         var markdown = PreviewBox.Text ?? "";
         if (string.IsNullOrEmpty(markdown)) return null;
 
-        var descMatch = Regex.Match(markdown, @"^description:\s*""?(.+?)""?\s*$", RegexOptions.Multiline);
-        var desc      = descMatch.Success ? descMatch.Groups[1].Value : "";
-
-        var bodyStart = markdown.IndexOf("\n---", 3);
-        var body      = bodyStart >= 0 ? markdown[(bodyStart + 4)..].TrimStart('\r', '\n') : "";
+        var parsed = SoulManager.ParseText(markdown);
+        var desc   = parsed?.Description ?? "";
+        var body   = parsed?.SystemPrompt ?? "";
 
         return new SoulPreset
         {
@@ -716,33 +715,51 @@ public partial class SoulForgeWindow : Window
         var markdown = PreviewBox.Text ?? "";
         if (string.IsNullOrEmpty(markdown)) return;
 
-        Directory.CreateDirectory(_soulsDir);
-        var safeStem  = AppHelpers.ToSafeStem(name);
-        var destPath  = Path.Combine(_soulsDir, safeStem + ".md");
-
-        if (File.Exists(destPath))
-            destPath = Path.Combine(_soulsDir, safeStem + $"_{DateTime.Now:yyyyMMddHHmmss}.md");
-
-        if (!markdown.EndsWith('\n')) markdown += "\n";
-        File.WriteAllText(destPath, markdown, Encoding.UTF8);
-
-        if (_previewActive) { _previewActive = false; _onPreview(null); }
-
-        SaveToHistory(new HistoryEntry
+        try
         {
-            Name           = name,
-            Description    = $"{ArchetypeCombo.SelectedItem} · {ToneCombo.SelectedItem} · {DomainCombo.SelectedItem}",
-            Archetype      = ArchetypeCombo.SelectedItem as string ?? "",
-            Tone           = ToneCombo.SelectedItem as string ?? "",
-            Domain         = DomainCombo.SelectedItem as string ?? "",
-            Quirk1         = Quirk1Combo.SelectedItem as string ?? "",
-            Quirk2         = Quirk2Combo.SelectedItem as string ?? "",
-            Speech         = SpeechCombo.SelectedItem as string ?? "",
-            ResponseLength = _responseLength,
-            Relationship   = _relationship,
-            Markdown       = markdown
-        });
+            // Names must stay unique (case-insensitive) or the manager and pickers get ambiguous.
+            var existing = new SoulManager();
+            existing.LoadFromDirectory(_soulsDir);
+            if (existing.FindByName(name) is not null)
+            {
+                SaveStatus.Text = $"A soul named '{name}' already exists. Pick a different name.";
+                return;
+            }
 
+            Directory.CreateDirectory(_soulsDir);
+            var safeStem  = AppHelpers.ToSafeStem(name);
+            var destPath  = Path.Combine(_soulsDir, safeStem + ".md");
+
+            if (File.Exists(destPath) || SoulManager.IsBuiltInStem(safeStem))
+                destPath = Path.Combine(_soulsDir, safeStem + $"_{DateTime.Now:yyyyMMddHHmmss}.md");
+
+            if (!markdown.EndsWith('\n')) markdown += "\n";
+            File.WriteAllText(destPath, markdown, Encoding.UTF8);
+
+            if (_previewActive) { _previewActive = false; _onPreview(null); }
+
+            SaveToHistory(new HistoryEntry
+            {
+                Name           = name,
+                Description    = $"{ArchetypeCombo.SelectedItem} · {ToneCombo.SelectedItem} · {DomainCombo.SelectedItem}",
+                Archetype      = ArchetypeCombo.SelectedItem as string ?? "",
+                Tone           = ToneCombo.SelectedItem as string ?? "",
+                Domain         = DomainCombo.SelectedItem as string ?? "",
+                Quirk1         = Quirk1Combo.SelectedItem as string ?? "",
+                Quirk2         = Quirk2Combo.SelectedItem as string ?? "",
+                Speech         = SpeechCombo.SelectedItem as string ?? "",
+                ResponseLength = _responseLength,
+                Relationship   = _relationship,
+                Markdown       = markdown
+            });
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            SaveStatus.Text = $"Could not save: {ex.Message}";
+            return;
+        }
+
+        SaveStatus.Text = $"✅ Saved: {name}";
         RollAll();
         NameBox.Text = "";
     }

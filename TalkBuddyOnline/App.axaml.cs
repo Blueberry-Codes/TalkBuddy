@@ -19,7 +19,11 @@ public class App : Application
         ApplyTheme(settings.ThemeName);
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
+        {
             desktop.MainWindow = new MainWindow();
+            // llama-server was started by this app, so stop it when the app exits
+            desktop.Exit += (_, _) => LlamaCppSetupWindow.StopServerOnExit();
+        }
 
         base.OnFrameworkInitializationCompleted();
     }

@@ -68,6 +68,7 @@ public class WebView2Host : NativeControlHost
             _controller.CoreWebView2.DocumentTitleChanged -= OnTitleChanged;
             _controller.CoreWebView2.NavigationCompleted  -= OnNavigationCompleted;
             _controller.CoreWebView2.DownloadStarting     -= OnDownloadStarting;
+            _controller.CoreWebView2.NewWindowRequested   -= OnNewWindowRequested;
             _controller.Close();
             _controller = null;
         }
@@ -96,6 +97,7 @@ public class WebView2Host : NativeControlHost
             _controller.CoreWebView2.DocumentTitleChanged += OnTitleChanged;
             _controller.CoreWebView2.NavigationCompleted  += OnNavigationCompleted;
             _controller.CoreWebView2.DownloadStarting     += OnDownloadStarting;
+            _controller.CoreWebView2.NewWindowRequested   += OnNewWindowRequested;
 
             ApplyBounds(Bounds.Width, Bounds.Height);
             _controller.IsVisible = true;
@@ -132,6 +134,16 @@ public class WebView2Host : NativeControlHost
         UrlChanged?.Invoke(this, e.Uri);
     }
 
+    private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
+    {
+        // Never open a second window (it would bypass the allowlist); reuse this view if allowed
+        e.Handled = true;
+        if (IsAllowedHost(e.Uri))
+            _controller?.CoreWebView2.Navigate(e.Uri);
+        else
+            NavigationBlocked?.Invoke(this, e.Uri);
+    }
+
     private void OnTitleChanged(object? sender, object? e)
         => TitleChanged?.Invoke(this, _controller?.CoreWebView2.DocumentTitle ?? "");
 
@@ -152,8 +164,9 @@ public class WebView2Host : NativeControlHost
 
     private static bool IsAllowedHost(string url)
     {
-        if (url.StartsWith("about:", StringComparison.OrdinalIgnoreCase)) return true;
+        if (string.Equals(url, "about:blank", StringComparison.OrdinalIgnoreCase)) return true;
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return false;
+        if (uri.Scheme != Uri.UriSchemeHttps) return false;
         var host = uri.Host.ToLowerInvariant();
         foreach (var allowed in AllowedHosts)
             if (host == allowed || host.EndsWith("." + allowed, StringComparison.Ordinal))

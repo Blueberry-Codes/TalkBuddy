@@ -253,8 +253,9 @@ public partial class OllamaSetupWindow : Window
                 ?? throw new InvalidOperationException("Could not start ollama process.");
 
             // Read stdout and stderr concurrently — Ollama sends progress to stderr
-            var t1 = StreamToLogAsync(proc.StandardOutput, ct);
-            var t2 = StreamToLogAsync(proc.StandardError,  ct);
+            // Task.Run so no synchronous work can ever run on the UI thread
+            var t1 = Task.Run(() => StreamToLogAsync(proc.StandardOutput, ct));
+            var t2 = Task.Run(() => StreamToLogAsync(proc.StandardError,  ct));
             try
             {
                 await Task.WhenAll(t1, t2);
@@ -306,7 +307,8 @@ public partial class OllamaSetupWindow : Window
 
     private async Task StreamToLogAsync(System.IO.StreamReader reader, CancellationToken ct)
     {
-        while (!reader.EndOfStream && !ct.IsCancellationRequested)
+        // No EndOfStream check: it is a synchronous read that blocks until data or exit.
+        while (!ct.IsCancellationRequested)
         {
             var line = await reader.ReadLineAsync(ct);
             if (line is null) break;
