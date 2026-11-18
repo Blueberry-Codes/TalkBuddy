@@ -35,14 +35,14 @@ public partial class ImageGenWindow
 
     private bool PaintTool => _editTool == "Paint";
     private bool DescribeTool => _editTool == "Describe";
-    private string GenerateIdleLabel => _editMode ? "🖌 Apply Edit" : "✨ Generate";
+    private string GenerateIdleLabel => _editMode ? "Apply edit" : "Develop";
 
     private const string WholeHint =
         "Describe how the whole picture should look afterwards, for example: \"the same scene at night, moonlight, glowing windows\". Faces and small details can shift a little.";
     private const string DescribeHint =
         "Type the change as an instruction, for example: \"remove the man in the blue shirt\" or \"make it night with glowing lanterns\". "
         + "This needs an edit model such as Qwen-Image-Edit or FLUX Kontext, which are large: expect it to be slow on most computers. "
-        + "Edit models usually work best with a CFG around 2.5 (Advanced Settings).";
+        + "Edit models usually work best with a CFG around 2.5 (Advanced).";
     private const string PaintHint =
         "Paint over what you want to change, then describe what should be there instead. To remove someone, paint over them (and their shadow) and describe the background, for example: \"empty wooden dock, calm water\".";
 
@@ -69,23 +69,27 @@ public partial class ImageGenWindow
 
     private void EditToolBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (_busy || sender is not Button { Tag: string tool } || tool == _editTool) return;
+        if (_busy || sender is not Button { Tag: string tool }) return;
+        bool wasEditing = _editMode;
+        if (!_editMode) SetEditMode(true);   // the Restyle / Erase / Instruct tabs are the edit tools
+        if (!_editMode || (wasEditing && tool == _editTool)) return;
         _editTool = tool;
         _settings.ImageEditTool = tool;
         _saveSettings();
         ApplyEditToolUi();
         RefreshImageView();
         if (PaintTool && _editPhotoPath is not null)
-            ImgStatus.Text = "Paint over the part to change. Right-click (or 🧽 Eraser) removes paint.";
+            ImgStatus.Text = "Paint over the part to change. Right-click (or Eraser) removes paint.";
         else if (DescribeTool)
-            ImgStatus.Text = "Type your instruction in the Prompt box, then press 🖌 Apply Edit.";
+            ImgStatus.Text = "Type your instruction below, then press Apply edit.";
     }
 
     private void ApplyEditToolUi()
     {
-        WholePhotoToolBtn.Theme   = ButtonTheme(_editTool == "Whole");
-        PaintToolBtn.Theme        = ButtonTheme(PaintTool);
-        DescribeToolBtn.Theme     = ButtonTheme(DescribeTool);
+        CreateModeBtn.Theme       = TabTheme(!_editMode);
+        WholePhotoToolBtn.Theme   = TabTheme(_editMode && _editTool == "Whole");
+        PaintToolBtn.Theme        = TabTheme(_editMode && PaintTool);
+        DescribeToolBtn.Theme     = TabTheme(_editMode && DescribeTool);
         PaintToolsPanel.IsVisible = PaintTool;
         StrengthPanel.IsVisible   = !DescribeTool;   // instruction edits redraw from the photo; no strength
         StrengthTitle.Text        = PaintTool ? "How much to change the painted area" : "How much to change";
@@ -118,7 +122,7 @@ public partial class ImageGenWindow
     private static bool LooksLikeEditModel(string name) =>
         name.Contains("edit", StringComparison.OrdinalIgnoreCase) || name.Contains("kontext", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>Tool hint, plus a model-fit note for 💬 Describe a Change. Also called when the model changes.</summary>
+    /// <summary>Tool hint, plus a model-fit note for Instruct. Also called when the model changes.</summary>
     private void UpdateEditHint()
     {
         if (EditHintText is null) return;
@@ -126,7 +130,7 @@ public partial class ImageGenWindow
         if (DescribeTool && _selectedModelFile is { } name)
         {
             if (SelectedModelCannotFollowInstructions())
-                hint += $"\n\n⚠ {name} is a classic SD/SDXL model and can't follow edit instructions. Use 🌅 Whole Photo or 🖌 Paint an Area with it, or pick an edit model.";
+                hint += $"\n\n⚠ {name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!name.Contains("edit", StringComparison.OrdinalIgnoreCase) && !name.Contains("kontext", StringComparison.OrdinalIgnoreCase))
                 hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name). It may ignore your instruction.";
         }
@@ -147,7 +151,7 @@ public partial class ImageGenWindow
     {
         MaskLayer.EraseMode = !MaskLayer.EraseMode;
         EraserBtn.Theme = ButtonTheme(MaskLayer.EraseMode);
-        EraserBtn.Content = MaskLayer.EraseMode ? "🧽 Erasing" : "🧽 Eraser";
+        EraserBtn.Content = MaskLayer.EraseMode ? "Erasing" : "Eraser";
     }
 
     private void UndoMaskBtn_Click(object? sender, RoutedEventArgs e) => MaskLayer.Undo();
@@ -187,8 +191,7 @@ public partial class ImageGenWindow
             if (_createHeight is not null) HeightBox.Text = _createHeight;
         }
 
-        CreateModeBtn.Theme = ButtonTheme(!on);
-        EditModeBtn.Theme   = ButtonTheme(on);
+        ApplyEditToolUi();
         EditPanel.IsVisible     = on;
         EditSizePanel.IsVisible = on;
         AspectPanel.IsVisible   = !on;
@@ -199,14 +202,17 @@ public partial class ImageGenWindow
         LastSeedLabel.IsVisible = false;
         ImgStatus.Text = on
             ? _editPhotoPath is null
-                ? "Edit Photo: choose a picture, describe how it should look, then press 🖌 Apply Edit."
-                : "Edit Photo: describe the change, then press 🖌 Apply Edit."
+                ? "Choose a photo (or drop one on the frame), describe how it should look, then press Apply edit."
+                : "Describe the change, then press Apply edit."
             : "";
         RefreshImageView();
     }
 
-    private static ControlTheme ButtonTheme(bool accent) =>
-        (ControlTheme)Application.Current!.Resources[accent ? "AccentBtn" : "DarkBtn"]!;
+    private static ControlTheme ButtonTheme(bool on) =>
+        (ControlTheme)Application.Current!.Resources[on ? "HearthChipOn" : "HearthPill"]!;
+
+    private static ControlTheme TabTheme(bool on) =>
+        (ControlTheme)Application.Current!.Resources[on ? "HearthTabOn" : "HearthTab"]!;
 
     // ── Choosing the photo ────────────────────────────────────────────────
 
@@ -316,8 +322,8 @@ public partial class ImageGenWindow
         MaskLayer.Reset(size.Value.Width, size.Value.Height);   // a new photo always starts unpainted
         FitSizeToPhoto();
         ImgStatus.Text = PaintTool
-            ? "Photo ready. Paint over the part to change, describe it, then press 🖌 Apply Edit."
-            : "Photo ready. Describe how it should look, then press 🖌 Apply Edit.";
+            ? "Photo ready. Paint over the part to change, describe it, then press Apply edit."
+            : "Photo ready. Describe how it should look, then press Apply edit.";
         RefreshImageView();
         ReleaseUnused(oldPhoto);
         ReleaseUnused(oldEdit);
@@ -476,7 +482,7 @@ public partial class ImageGenWindow
             SourceImage.IsVisible      = hasPhoto;
             SourceImage.Opacity        = hasPhoto ? 0.45 : 0;
             ImagePlaceholder.IsVisible = !hasPhoto;
-            ImagePlaceholder.Text      = _editMode ? "Editing your photo…" : "Generated image will appear here";
+            ImagePlaceholder.Text      = _editMode ? "Editing your photo…" : "Your picture will appear here";
             BeforeAfterBadge.IsVisible = false;
             ResultActionBar.IsVisible  = false;
             MaskLayer.IsVisible        = false;
@@ -498,12 +504,12 @@ public partial class ImageGenWindow
             ResultImage.IsVisible = hasResult;
             ResultImage.Opacity   = showBefore ? 0 : 1;
             ImagePlaceholder.IsVisible = !hasPhoto && !hasResult;
-            ImagePlaceholder.Text = "🖌 Drag a picture here, or click 📂 Choose Photo.\n\nSnapshots, screenshots and photos all work.";
+            ImagePlaceholder.Text = "Drop a photo here, or press Choose photo.\n\nSnapshots, screenshots and photos all work.";
             BeforeAfterBadge.IsVisible = hasPhoto && hasResult;
             BeforeAfterText.Text       = showBefore ? "BEFORE" : "AFTER";
             ResultActionBar.IsVisible  = hasResult;
             CompareBtn.IsVisible       = hasPhoto && hasResult;
-            CompareBtn.Content         = _showingBefore ? "👁 Show After" : "👁 Show Before";
+            CompareBtn.Content         = _showingBefore ? "Show after" : "Show before";
             KeepEditingBtn.IsVisible   = hasResult;
             EditCreatedBtn.IsVisible   = false;
             // The brush layer only makes sense over the original; showing "Before" lets you refine it.
@@ -515,7 +521,7 @@ public partial class ImageGenWindow
             ResultImage.IsVisible      = hasResult;
             ResultImage.Opacity        = 1;
             ImagePlaceholder.IsVisible = !hasResult;
-            ImagePlaceholder.Text      = "Generated image will appear here";
+            ImagePlaceholder.Text      = "Your picture will appear here";
             BeforeAfterBadge.IsVisible = false;
             ResultActionBar.IsVisible  = hasResult;
             CompareBtn.IsVisible       = false;

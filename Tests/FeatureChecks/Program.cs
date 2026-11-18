@@ -788,7 +788,7 @@ Check("Edit Photo mode loads a photo, fits its size, compares, and restores Crea
     studio.Show(); Drain();
     Click(Find<AButton>(studio, "EditModeBtn"));
     Require(Find<Avalonia.Controls.Border>(studio, "EditPanel").IsVisible && !Find<StackPanel>(studio, "AspectPanel").IsVisible
-        && Find<AButton>(studio, "GenerateBtn").Content as string == "🖌 Apply Edit", "Edit mode controls not shown.");
+        && Find<AButton>(studio, "GenerateBtn").Content as string == "Apply edit", "Edit mode controls not shown.");
     var rejected = (Task<bool>)Invoke(studio, "LoadEditPhotoAsync", f.Write("notes.txt", "hello"))!;
     Pump(rejected); Require(!rejected.Result, "A text file was accepted as a photo.");
     var loaded = (Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "sl-snapshot.png", 1920, 1080))!;
@@ -804,7 +804,7 @@ Check("Edit Photo mode loads a photo, fits its size, compares, and restores Crea
     Invoke(studio, "RefreshImageView");
     Require(Find<TextBlock>(studio, "BeforeAfterText").Text == "AFTER" && Find<AButton>(studio, "SaveBtn").IsVisible, "Result view wrong.");
     Click(Find<AButton>(studio, "CompareBtn"));
-    Require(Find<TextBlock>(studio, "BeforeAfterText").Text == "BEFORE" && Find<AButton>(studio, "CompareBtn").Content as string == "👁 Show After", "Compare did not show the original.");
+    Require(Find<TextBlock>(studio, "BeforeAfterText").Text == "BEFORE" && Find<AButton>(studio, "CompareBtn").Content as string == "Show after", "Compare did not show the original.");
     if (args.Contains("--previews")) { studio.Width = 900; studio.Height = 860; SavePreview(studio, "edit-photo.png"); }
 
     Click(Find<AButton>(studio, "CreateModeBtn"));
@@ -843,6 +843,33 @@ if (args.Contains("--previews"))
         Invoke(hearth, "JournalHideBtn_Click", null, new RoutedEventArgs());
         SavePreview(hearth, "hearth-chat-rail.png");
         hearth.Close();
+
+        // Lightbox: an album of three pictures (one with a recipe), Create view, then Advanced open.
+        var album = Path.Combine(hf.Root, "Album");
+        Directory.CreateDirectory(album);
+        for (int i = 0; i < 3; i++)
+        {
+            var pic = WritePng(hf, $"talkbuddy_2026111{i}_120000_lantern.png", 768, 512);
+            var dest = Path.Combine(album, Path.GetFileName(pic));
+            File.Move(pic, dest);
+            File.SetLastWriteTime(dest, DateTime.Now.AddMinutes(-i));
+        }
+        ImageGenWindow.WriteRecipe(Path.Combine(album, "talkbuddy_20261110_120000_lantern.png"),
+            new ImageGenWindow.PictureRecipe("lantern market at dusk, warm light", "blurry", "dreamshaper_8.safetensors",
+                1234, 768, 512, 25, 6.5f, "DPM++ 2M", "Create", null, DateTime.Now));
+        var lightbox = new ImageGenWindow(new AppSettings { GenerationsFolder = album }, imgGen: new ImageGenService(),
+            saveSettings: () => { }, reloadSettings: () => { });
+        lightbox.Width = 1180; lightbox.Height = 860;
+        lightbox.Show(); Drain(); Thread.Sleep(300); Drain();
+        Require(Find<ItemsControl>(lightbox, "AlbumThumbs").Items.Count == 3, "Album thumbnails missing.");
+        var first = (AButton)Find<ItemsControl>(lightbox, "AlbumThumbs").Items[0]!;
+        Click(first);
+        Require(Find<ATextBox>(lightbox, "PromptBox").Text == "lantern market at dusk, warm light"
+            && Find<AButton>(lightbox, "SaveBtn").IsVisible, "Album picture or its recipe did not come back.");
+        SavePreview(lightbox, "lightbox-create.png");
+        Click(Find<AButton>(lightbox, "AdvancedToggleBtn"));
+        SavePreview(lightbox, "lightbox-advanced.png");
+        lightbox.Close();
     }
     finally { TalkBuddy.App.ApplyTheme("Dark"); }
 

@@ -19,7 +19,7 @@ public partial class ImageGenWindow
         var path = SelectedImageModelPath();
         if (path is null || !File.Exists(path))
         {
-            if (announceUnknown) ImgStatus.Text = "Pick a model first, then 🎯 Best for Model sets it up.";
+            if (announceUnknown) ImgStatus.Text = "Pick a model first, then Best settings for this model (in Advanced) sets it up.";
             return false;
         }
         var recipe = ImageRecipes.For(_imgGen.InspectModel(path), Path.GetFileName(path));
@@ -57,7 +57,7 @@ public partial class ImageGenWindow
             size = $"{w}×{h}";
         }
 
-        ImgStatus.Text = $"🎯 Using {recipe.Family} settings: {size}, {recipe.Steps} steps, CFG {recipe.Cfg:0.#}, "
+        ImgStatus.Text = $"Using {recipe.Family} settings: {size}, {recipe.Steps} steps, CFG {recipe.Cfg:0.#}, "
                        + $"{recipe.Sampler}{(recipe.Karras ? " + Karras" : "")}. You can still change any of them.";
         return true;
     }

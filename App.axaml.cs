@@ -351,6 +351,28 @@ public class App : Application
             r["AccentSoftBg"]  = new SolidColorBrush(WithAlpha(C(r, "AccentBg", "#3A6FCC"), 0x1F));
         }
 
+        // Fluent's own controls (sliders, toggles, check boxes, progress) default to Windows blue;
+        // point their accent resources at the theme's accent so every window matches.
+        var accent = C(r, "AccentBg", "#3A6FCC");
+        var accentHover = C(r, "AccentBgHover", accent.ToString());
+        var onAccent = C(r, "AccentFg", "#FFFFFF");
+        foreach (var key in new[] { "SliderThumbBackground", "SliderTrackValueFill", "ToggleSwitchFillOn",
+                                    "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked",
+                                    "RadioButtonOuterEllipseCheckedStroke", "RadioButtonOuterEllipseCheckedFill",
+                                    "ProgressBarForeground", "SystemControlHighlightAccentBrush" })
+            r[key] = new SolidColorBrush(accent);
+        foreach (var key in new[] { "SliderThumbBackgroundPointerOver", "SliderThumbBackgroundPressed",
+                                    "SliderTrackValueFillPointerOver", "SliderTrackValueFillPressed",
+                                    "ToggleSwitchFillOnPointerOver", "ToggleSwitchFillOnPressed",
+                                    "CheckBoxCheckBackgroundFillCheckedPointerOver", "CheckBoxCheckBackgroundFillCheckedPressed",
+                                    "CheckBoxCheckBackgroundStrokeCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPressed",
+                                    "RadioButtonOuterEllipseCheckedStrokePointerOver", "RadioButtonOuterEllipseCheckedFillPointerOver" })
+            r[key] = new SolidColorBrush(accentHover);
+        foreach (var key in new[] { "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed",
+                                    "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver",
+                                    "CheckBoxCheckGlyphForegroundCheckedPressed" })
+            r[key] = new SolidColorBrush(onAccent);
+
         // Presence orb colours for the app's default personality, per theme.
         var (core, edge, deep) = theme switch
         {

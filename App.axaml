@@ -175,6 +175,49 @@
             </Style>
         </ControlTheme>
 
+        <!-- A selected chip (sizes, eraser on, etc.) -->
+        <ControlTheme x:Key="HearthChipOn" TargetType="Button" BasedOn="{StaticResource HearthPill}">
+            <Setter Property="Background"  Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+            <Setter Property="Foreground"  Value="{DynamicResource TextAccent}"/>
+        </ControlTheme>
+
+        <!-- Italic serif tab with a glowing underline when active (Lightbox modes) -->
+        <ControlTheme x:Key="HearthTab" TargetType="Button">
+            <Setter Property="Background"      Value="Transparent"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TextMuted}"/>
+            <Setter Property="BorderBrush"     Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0,0,0,2"/>
+            <Setter Property="Padding"         Value="12,4,12,6"/>
+            <Setter Property="Cursor"          Value="Hand"/>
+            <Setter Property="FontFamily"      Value="{StaticResource SerifFont}"/>
+            <Setter Property="FontStyle"       Value="Italic"/>
+            <Setter Property="FontSize"        Value="18"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Bg" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.4"/>
+            </Style>
+        </ControlTheme>
+        <ControlTheme x:Key="HearthTabOn" TargetType="Button" BasedOn="{StaticResource HearthTab}">
+            <Setter Property="Foreground"  Value="{DynamicResource TextAccent}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBg}"/>
+            <Style Selector="^:pointerover">
+                <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+            </Style>
+        </ControlTheme>
+
         <!-- Plain row button (command palette, menus): left-aligned, no border -->
         <ControlTheme x:Key="HearthRow" TargetType="Button" BasedOn="{StaticResource HearthGhost}">
             <Setter Property="Width"           Value="NaN"/>

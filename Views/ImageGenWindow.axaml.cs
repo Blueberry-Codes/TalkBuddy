@@ -164,6 +164,14 @@ public partial class ImageGenWindow : Window
         Opened -= OnOpened;
         _reloadSettings();
         LoadControls();
+        RefreshAlbum();
+        // Choosing a model or adding one opens another window; close the card first.
+        if (PaintingPopup.Child is Control painting)
+            painting.AddHandler(Button.ClickEvent, (_, ev) =>
+            {
+                if (ev.Source is Avalonia.Visual v && (IsWithin(v, ModelPickerBtn) || IsWithin(v, AddModelBtn)))
+                    PaintingPopup.IsOpen = false;
+            }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
         ScanModels();
         // Restore last selected image model
         if (!string.IsNullOrEmpty(_settings.LastImageModelName) &&
@@ -248,15 +256,18 @@ public partial class ImageGenWindow : Window
         ImgStatus.Text = _availableModels.Count == 0
             ? string.IsNullOrEmpty(folder)
                 ? "Set your Image Models Folder in Settings to get started."
-                : "No models found — add one with '+ Add Model'."
+                : "No models found yet. Add one with 'Add model' under Painting with."
             : "";
     }
 
     private void UpdateModelBtn()
     {
         ModelPickerBtn.Content = _selectedModelFile != null
-            ? AppHelpers.TruncateName(_selectedModelFile) + " ▼"
-            : "Select Model ▼";
+            ? AppHelpers.TruncateName(_selectedModelFile, 40)
+            : "Choose a picture model";
+        PaintingText.Text = _selectedModelFile != null
+            ? AppHelpers.TruncateName(Path.GetFileNameWithoutExtension(_selectedModelFile), 26)
+            : "no model yet";
     }
 
     private async void ModelPickerBtn_Click(object? sender, RoutedEventArgs e)
@@ -441,7 +452,7 @@ public partial class ImageGenWindow : Window
 
         if (!info.IsDiffusionOnly)
         {
-            ModelReqLabel.Text       = $"✅ {info.Label} — ready to use (VAE & text encoder are built in).";
+            ModelReqLabel.Text       = $"✅ {info.Label}: ready to use (VAE and text encoder are built in).";
             ModelReqBorder.IsVisible = true;
             return;
         }
@@ -498,7 +509,7 @@ public partial class ImageGenWindow : Window
 
         // GGUF image models are only experimentally supported by the engine.
         if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
-            lines.Add("⚗ GGUF image support is experimental — if it won't load, use the model's .safetensors version.");
+            lines.Add("⚗ GGUF image support is experimental. If it won't load, use the model's .safetensors version.");
 
         ModelReqLabel.Text       = string.Join("\n", lines);
         ModelReqBorder.IsVisible = true;
@@ -746,7 +757,7 @@ public partial class ImageGenWindow : Window
     {
         if (_settings.PromptLibrary.Count == 0)
         {
-            ImgStatus.Text = "Prompt Library is empty — use '📌 Save' to add prompts.";
+            ImgStatus.Text = "Prompt Library is empty. Use keep prompt under the prompt to add one.";
             return;
         }
         var win    = new PromptLibraryWindow(_settings);
@@ -780,14 +791,14 @@ public partial class ImageGenWindow : Window
         if (active.Count == 0)
         {
             ActiveLorasHint.IsVisible = false;
-            LoraPickerBtn.Content     = "🎭 LoRA";
+            LoraPickerBtn.Content     = "styles";
             return;
         }
         var names = string.Join(", ", active.Select(l =>
             $"{Path.GetFileNameWithoutExtension(l.FileName)} ({l.Multiplier:F1})"));
-        ActiveLorasHint.Text      = $"🎭 Active LoRAs: {names}";
+        ActiveLorasHint.Text      = $"Styles: {names}";
         ActiveLorasHint.IsVisible = true;
-        LoraPickerBtn.Content     = $"🎭 LoRA ({active.Count})";
+        LoraPickerBtn.Content     = $"styles ({active.Count})";
     }
 
     // ── Aspect ratio presets ─────────────────────────────────────────────
@@ -816,9 +827,8 @@ public partial class ImageGenWindow : Window
     private void AdvancedToggleBtn_Click(object? sender, RoutedEventArgs e)
     {
         _advancedOpen = !_advancedOpen;
-        AdvancedToggleBtn.Content = _advancedOpen
-            ? "⚙  Advanced Settings ▾"
-            : "⚙  Advanced Settings ▸";
+        AdvancedToggleBtn.Classes.Set("on", _advancedOpen);
+        AdvancedText.Text = _advancedOpen ? "Close" : "Advanced";
         UpdateModeVisibility();
     }
 
@@ -967,11 +977,7 @@ public partial class ImageGenWindow : Window
 
     private void OpenGenerationsBtn_Click(object? sender, RoutedEventArgs e)
     {
-        var folder = string.IsNullOrEmpty(_settings.GenerationsFolder)
-            ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                           "TalkBuddy", "Generations")
-            : _settings.GenerationsFolder;
-
+        var folder = GenerationsFolderPath;
         Directory.CreateDirectory(folder);
         System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder)
         {
@@ -1056,13 +1062,13 @@ public partial class ImageGenWindow : Window
     }
 
     private void UpdateLoadBtn() =>
-        GenerateBtn.Content = "⏳ Loading model" + new string('.', _loadDotCount);
+        GenerateBtn.Content = "Loading" + new string('.', _loadDotCount);
 
     private void StopLoadAnim()
     {
         _loadingTimer?.Stop();
         _loadingTimer = null;
-        GenerateBtn.Content = "⏹ Stop";
+        GenerateBtn.Content = "Stop";
     }
 
     // ── Prompt enhancer ───────────────────────────────────────────────────
@@ -1098,7 +1104,7 @@ public partial class ImageGenWindow : Window
         InferenceStateChanged?.Invoke();
         RefreshChatAvailability();
         EnhanceBtn.IsEnabled = false;
-        EnhanceBtn.Content   = "✨ Enhancing…";
+        EnhanceBtn.Content   = "enhancing...";
         ImgStatus.Text       = "Enhancing prompt with chat model…";
         LastSeedLabel.IsVisible = false;
 
@@ -1137,7 +1143,7 @@ public partial class ImageGenWindow : Window
             _llmBackend.OnToken -= OnToken;
             _llmBackend.OnError -= OnErr;
             EnhanceBtn.IsEnabled = true;
-            EnhanceBtn.Content   = "✨ Enhance";
+            EnhanceBtn.Content   = "enhance";
             _enhanceCts?.Dispose();
             _enhanceCts = null;
             _enhancing = false;
@@ -1193,7 +1199,7 @@ public partial class ImageGenWindow : Window
         var editPhoto = _editPhotoPath;
         if (editing && (editPhoto is null || !File.Exists(editPhoto)))
         {
-            ImgStatus.Text = "Choose a photo to edit first: click 📂 Choose Photo, or drag one onto the picture area.";
+            ImgStatus.Text = "Choose a photo to edit first: press Choose photo, or drag one onto the frame.";
             return;
         }
         // Paint an Area: snapshot the painted mask now (the canvas stays editable after the run).
@@ -1203,7 +1209,7 @@ public partial class ImageGenWindow : Window
             maskPng = MaskLayer.ExportMaskPng();
             if (maskPng is null)
             {
-                ImgStatus.Text = "Paint over the part of the photo you want to change first (click 👁 Show Before if you're looking at a result).";
+                ImgStatus.Text = "Paint over the part of the photo you want to change first (press Show before if you're looking at a result).";
                 return;
             }
         }
@@ -1212,7 +1218,7 @@ public partial class ImageGenWindow : Window
         var describing = editing && DescribeTool;
         if (describing && SelectedModelCannotFollowInstructions())
         {
-            ImgStatus.Text = "This model can't follow edit instructions (it's a classic SD/SDXL model). Use 🌅 Whole Photo or 🖌 Paint an Area, or pick an edit model like Qwen-Image-Edit or FLUX Kontext.";
+            ImgStatus.Text = "This model can't follow edit instructions (it's a classic SD/SDXL model). Use Restyle or Erase, or pick an edit model like Qwen-Image-Edit or FLUX Kontext.";
             return;
         }
 
@@ -1249,7 +1255,7 @@ public partial class ImageGenWindow : Window
         InferenceStateChanged?.Invoke();
         _generateCts = new CancellationTokenSource();
         SetControlsLocked(true);
-        GenerateBtn.Content           = "⏹ Stop";
+        GenerateBtn.Content           = "Stop";
         ImgStatus.Text                = "";
         RefreshImageView();
         SaveBtn.IsVisible             = false;
@@ -1351,10 +1357,7 @@ public partial class ImageGenWindow : Window
             SaveBtn.IsVisible = true;   // the picture area itself is refreshed in finally, once _busy clears
 
             // Auto-save to Generations folder
-            var genFolder = string.IsNullOrEmpty(_settings.GenerationsFolder)
-                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-                               "TalkBuddy", "Generations")
-                : _settings.GenerationsFolder;
+            var genFolder = GenerationsFolderPath;
             var autoSaved = false;
             try
             {
@@ -1368,12 +1371,16 @@ public partial class ImageGenWindow : Window
                 await Task.Run(() => { using var fs = File.Create(autoPath); bmp.Save(fs); });
                 autoSaved = true;
                 if (editing) _editSavedPath = autoPath; else _createSavedPath = autoPath;
+                WriteRecipe(autoPath, new PictureRecipe(prompt, p.NegativePrompt, selectedFile ?? "", seed, width, height,
+                    steps, (float)CfgSlider.Value, sampler, editing ? _editTool : "Create",
+                    editing && !describing ? (float)EditStrengthSlider.Value : null, DateTime.Now));
+                RefreshAlbum();
             }
             catch { }
 
             if (_imgGen.LastImageLooksBlank)
             {
-                ImgStatus.Text = "⚠ The image came out blank/solid — usually a VAE mismatch or fp8 precision issue. Try the VAE this model recommends, or a non-fp8 build.";
+                ImgStatus.Text = "⚠ The image came out blank or solid. Usually a VAE mismatch or fp8 precision issue. Try the VAE this model recommends, or a non-fp8 build.";
                 LastSeedLabel.IsVisible = false;
             }
             else
@@ -1405,7 +1412,7 @@ public partial class ImageGenWindow : Window
             // MainWindow.SendMessage will reload on demand if needed.
             if (_llmWasUnloadedThisSession)
             {
-                SwapStatus.Text          = "💤 Chat model paused · reloads when Image Studio closes";
+                SwapStatus.Text          = "Chat model resting. It comes back when the Lightbox closes.";
                 SwapProgress.IsIndeterminate = false; // stop spinner — operation complete (success or fail)
                 SwapProgress.Value           = 0;
             }
