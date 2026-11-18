@@ -40,13 +40,44 @@ public class App : Application
             "Opulent"      => ApplyOpulent,
             "HighContrast" => ApplyHighContrast,
             "Obsidian"     => ApplyObsidian,
-            _              => ApplyDark,
+            "Dark"         => ApplyDark,
+            _              => ApplyHearth,   // TalkBuddy's default theme; also covers unknown names
         };
         apply(Current.Resources);
+        // Text on accent buttons: dark ink on Hearth's amber, the usual button text elsewhere.
+        Current.Resources["AccentFg"] = apply == ApplyHearth
+            ? new SolidColorBrush(Color.Parse("#1A1420"))
+            : Current.Resources.TryGetValue("BtnFg", out var fg) && fg is IBrush brush ? brush : Brushes.White;
     }
 
     private static void B(IResourceDictionary r, string key, string hex)
         => r[key] = new SolidColorBrush(Color.Parse(hex));
+
+    // Warm "Hearth" palette, matching TalkBuddy's default theme.
+    private static void ApplyHearth(IResourceDictionary r)
+    {
+        B(r, "AppBg",     "#0E0D16");
+        B(r, "ChromeBg",  "#16141F");
+        B(r, "SidebarBg", "#13111B");
+        B(r, "PanelBg",   "#181621");
+        B(r, "InputBg",   "#1D1A28");
+        B(r, "ChromeBorder", "#2E2A36");
+        B(r, "CardBorder",   "#FFC98A");
+        B(r, "TextPrimary", "#EDE6DA");
+        B(r, "TextMuted",   "#A79E92");
+        B(r, "TextFaint",   "#6E665C");
+        B(r, "TextAccent",  "#FFC98A");
+        B(r, "BtnBg",      "#1D1A28");
+        B(r, "BtnBgHover", "#26222F");
+        B(r, "BtnBorder",  "#3A3442");
+        B(r, "BtnFg",      "#CFC6B8");
+        B(r, "AccentBg",      "#FF9F45");
+        B(r, "AccentBgHover", "#FFB466");
+        B(r, "AccentBorder",  "#FFC98A");
+        B(r, "StatusWait", "#FFB466");
+        B(r, "StatusOk",   "#7BC47F");
+        B(r, "StatusBad",  "#F07A6A");
+    }
 
     private static void ApplyDark(IResourceDictionary r)
     {

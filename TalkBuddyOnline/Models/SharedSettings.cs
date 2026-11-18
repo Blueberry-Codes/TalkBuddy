@@ -7,7 +7,7 @@ namespace TalkBuddyOnline.Models;
 public class SharedSettings
 {
     public string ModelsFolder       { get; set; } = "";
-    public string ThemeName          { get; set; } = "Dark";
+    public string ThemeName          { get; set; } = "Hearth";   // TalkBuddy's default theme
     public bool   OfflineMode        { get; set; } = false;
 
     // Read from TalkBuddy's settings — TalkBuddyOnline never writes these
