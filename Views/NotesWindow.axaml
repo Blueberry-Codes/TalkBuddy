@@ -1,0 +1,104 @@
+<Window x:Class="TalkBuddy.Views.NotesWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        x:CompileBindings="False"
+        Title="What I remember" Width="760" Height="560" MinWidth="620" MinHeight="480"
+        Background="{DynamicResource AppBg}" WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="20" MinHeight="420">
+        <StackPanel Grid.Row="0" Spacing="5" Margin="0,0,0,14">
+            <TextBlock Text="📝 What I remember" FontFamily="Segoe UI Emoji,Segoe UI"
+                       FontSize="20" FontWeight="SemiBold" Foreground="{DynamicResource TextAccent}"/>
+            <TextBlock Text="These notes stay on this computer and are shared across your conversations and Souls. With Agent Tools on, ask TalkBuddy to read them when needed."
+                       TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="Deleting a note here won't remove it from earlier chat messages."
+                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+        </StackPanel>
+
+        <Grid Grid.Row="1" ColumnDefinitions="2*,16,3*">
+            <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
+                <TextBlock Text="Saved notes" FontWeight="SemiBold" FontSize="13"
+                           Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
+                <Border Grid.Row="1" Background="{DynamicResource PanelBg}" CornerRadius="6"
+                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1">
+                    <Grid>
+                        <ListBox x:Name="NotesList" Background="Transparent"
+                                 SelectionChanged="NotesList_SelectionChanged"
+                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <StackPanel Margin="3,5" Spacing="3">
+                                        <TextBlock Text="{Binding Text}" TextWrapping="Wrap" MaxLines="3"
+                                                   TextTrimming="CharacterEllipsis" FontSize="13"
+                                                   Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="{Binding DateLabel}" FontSize="11"
+                                                   Foreground="{DynamicResource TextMuted}"/>
+                                    </StackPanel>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                        <TextBlock x:Name="EmptyLabel" Text="No saved notes yet. Add something you'd like TalkBuddy to remember."
+                                   TextWrapping="Wrap" Margin="12" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="13" IsHitTestVisible="False"/>
+                    </Grid>
+                </Border>
+                <WrapPanel Grid.Row="2" Margin="0,8,0,0">
+                    <Button x:Name="NewBtn" Content="New note" Click="NewBtn_Click"
+                            Theme="{StaticResource DarkBtn}" Padding="10,6" Margin="0,0,6,6"/>
+                    <Button x:Name="ReloadBtn" Content="Reload notes" Click="ReloadBtn_Click"
+                            Theme="{StaticResource DarkBtn}" Padding="10,6" Margin="0,0,0,6"/>
+                </WrapPanel>
+            </Grid>
+
+            <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto,Auto">
+                <TextBlock x:Name="EditorHeading" Text="New note" FontWeight="SemiBold" FontSize="13"
+                           Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,7"/>
+                <TextBox x:Name="NoteText" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap"
+                         Watermark="For example: I prefer short, plain-English answers."
+                         Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                         BorderBrush="{DynamicResource ChromeBorder}" CornerRadius="6" Padding="10"
+                         FontSize="{DynamicResource ChatFontSize}" VerticalContentAlignment="Top"
+                         ScrollViewer.VerticalScrollBarVisibility="Auto"
+                         MinHeight="100"
+                         TextChanged="NoteText_TextChanged"/>
+                <TextBlock x:Name="LengthLabel" Grid.Row="2" FontSize="12" Margin="0,6,0,8"
+                           TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
+                <WrapPanel Grid.Row="3">
+                    <Button x:Name="SaveBtn" Content="Save note" Click="SaveBtn_Click"
+                            Theme="{StaticResource AccentBtn}" Padding="12,6" Margin="0,0,6,6"/>
+                    <Button x:Name="DiscardBtn" Content="Discard changes" Click="DiscardBtn_Click"
+                            Theme="{StaticResource DarkBtn}" Padding="10,6" Margin="0,0,6,6"/>
+                    <Button x:Name="DeleteBtn" Content="Delete note" Click="DeleteBtn_Click"
+                            Theme="{StaticResource DarkBtn}" Padding="10,6" Margin="0,0,0,6"/>
+                </WrapPanel>
+            </Grid>
+        </Grid>
+
+        <TextBlock x:Name="StorageLabel" Grid.Row="2" FontSize="12" Margin="0,8,0,0"
+                   Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+        <ScrollViewer Grid.Row="3" MaxHeight="64" Margin="0,8,0,0"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <TextBlock x:Name="StatusLabel" FontSize="13"
+                       Foreground="{DynamicResource TextAccent}" TextWrapping="Wrap"/>
+        </ScrollViewer>
+
+        <Button Grid.Row="4" Content="Close" HorizontalAlignment="Right" Padding="18,6" Margin="0,12,0,0"
+                Click="CloseBtn_Click" Theme="{StaticResource DarkBtn}"/>
+        <Border x:Name="UnsavedPanel" Grid.Row="0" Grid.RowSpan="5" ZIndex="1"
+                    IsVisible="False" Padding="16" CornerRadius="6" VerticalAlignment="Center"
+                    Background="{DynamicResource PanelBg}" BorderBrush="{DynamicResource ChromeBorder}"
+                    BorderThickness="1" BoxShadow="0 4 20 0 #90000000">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="You have an unsaved note. Save it before closing?" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <WrapPanel>
+                        <Button x:Name="KeepEditingBtn" Content="Keep editing" Click="KeepEditingBtn_Click" Theme="{StaticResource DarkBtn}"
+                                Margin="0,0,6,0"/>
+                        <Button x:Name="DiscardCloseBtn" Content="Discard and close" Click="DiscardCloseBtn_Click" Theme="{StaticResource DarkBtn}"
+                                Margin="0,0,6,0"/>
+                        <Button x:Name="SaveCloseBtn" Content="Save and close" Click="SaveCloseBtn_Click" Theme="{StaticResource AccentBtn}"/>
+                    </WrapPanel>
+                </StackPanel>
+        </Border>
+    </Grid>
+</Window>

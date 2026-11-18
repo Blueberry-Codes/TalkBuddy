@@ -1,0 +1,533 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Platform.Storage;
+using Avalonia.Styling;
+using TalkBuddy.Services;
+
+namespace TalkBuddy.Views;
+
+// Edit Photo mode for Image Studio (image-to-image). Kept in its own partial file so the
+// main window file doesn't keep growing. Create mode and Edit mode each remember their own
+// last result, so flipping between them never throws work away.
+public partial class ImageGenWindow
+{
+    private static readonly string[] EditPhotoExtensions = [".png", ".jpg", ".jpeg", ".webp", ".bmp"];
+
+    private bool    _editMode;
+    private string? _editPhotoPath;
+    private Bitmap? _editPhotoBitmap;
+    private Bitmap? _createBitmap;        // last Create result
+    private Bitmap? _editBitmap;          // last Edit result
+    private string? _createSavedPath;     // auto-saved copies, reused as the next edit's source
+    private string? _editSavedPath;
+    private bool    _showingBefore;
+    private string? _createWidth, _createHeight; // Create-mode size, restored when leaving Edit mode
+    private string  _editTool = "Whole";          // "Whole" (image-to-image) or "Paint" (inpainting)
+    private bool    _syncingStrength;             // slider moved by a tool switch, not the user
+    private bool    _loadingPhoto;                // a photo is decoding; Apply Edit and new loads wait
+
+    private bool PaintTool => _editTool == "Paint";
+    private bool DescribeTool => _editTool == "Describe";
+    private string GenerateIdleLabel => _editMode ? "🖌 Apply Edit" : "✨ Generate";
+
+    private const string WholeHint =
+        "Describe how the whole picture should look afterwards, for example: \"the same scene at night, moonlight, glowing windows\". Faces and small details can shift a little.";
+    private const string DescribeHint =
+        "Type the change as an instruction, for example: \"remove the man in the blue shirt\" or \"make it night with glowing lanterns\". "
+        + "This needs an edit model such as Qwen-Image-Edit or FLUX Kontext, which are large: expect it to be slow on most computers. "
+        + "Edit models usually work best with a CFG around 2.5 (Advanced Settings).";
+    private const string PaintHint =
+        "Paint over what you want to change, then describe what should be there instead. To remove someone, paint over them (and their shadow) and describe the background, for example: \"empty wooden dock, calm water\".";
+
+    private void InitEditPhoto()
+    {
+        ImageArea.AddHandler(DragDrop.DragOverEvent, ImageArea_DragOver);
+        ImageArea.AddHandler(DragDrop.DragLeaveEvent, (_, _) => DropHint.IsVisible = false);
+        ImageArea.AddHandler(DragDrop.DropEvent, ImageArea_Drop);
+        MaskLayer.MaskChanged += UpdateMaskButtons;
+    }
+
+    /// <summary>Called from LoadControls while _loading is set.</summary>
+    private void LoadEditControls()
+    {
+        _editTool = _settings.ImageEditTool is "Paint" or "Describe" ? _settings.ImageEditTool : "Whole";
+        BrushSizeSlider.Value     = Math.Clamp(_settings.ImageBrushSize, 4, 80);
+        MaskLayer.BrushRadius     = BrushSizeSlider.Value;
+        FillMaskedCheck.IsChecked = _settings.ImageInpaintFill;
+        ApplyEditToolUi();
+        HighlightEditSizeChip();
+    }
+
+    // ── Tool: Whole Photo / Paint an Area ─────────────────────────────────
+
+    private void EditToolBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || sender is not Button { Tag: string tool } || tool == _editTool) return;
+        _editTool = tool;
+        _settings.ImageEditTool = tool;
+        _saveSettings();
+        ApplyEditToolUi();
+        RefreshImageView();
+        if (PaintTool && _editPhotoPath is not null)
+            ImgStatus.Text = "Paint over the part to change. Right-click (or 🧽 Eraser) removes paint.";
+        else if (DescribeTool)
+            ImgStatus.Text = "Type your instruction in the Prompt box, then press 🖌 Apply Edit.";
+    }
+
+    private void ApplyEditToolUi()
+    {
+        WholePhotoToolBtn.Theme   = ButtonTheme(_editTool == "Whole");
+        PaintToolBtn.Theme        = ButtonTheme(PaintTool);
+        DescribeToolBtn.Theme     = ButtonTheme(DescribeTool);
+        PaintToolsPanel.IsVisible = PaintTool;
+        StrengthPanel.IsVisible   = !DescribeTool;   // instruction edits redraw from the photo; no strength
+        StrengthTitle.Text        = PaintTool ? "How much to change the painted area" : "How much to change";
+        UpdateEditHint();
+        // Each tool remembers its own strength: removals need much more freedom than restyles.
+        _syncingStrength = true;
+        EditStrengthSlider.Value = Math.Clamp(PaintTool ? _settings.ImageInpaintStrength : _settings.ImageEditStrength, 0.1, 0.95);
+        _syncingStrength = false;
+        UpdateStrengthLabel();
+    }
+
+    private string? SelectedImageModelPath() =>
+        string.IsNullOrEmpty(_selectedModelFile) ? null
+        : string.IsNullOrEmpty(_settings.ImageModelsFolder) ? _selectedModelFile
+        : Path.Combine(_settings.ImageModelsFolder, _selectedModelFile);
+
+    /// <summary>
+    /// Classic all-in-one SD/SDXL checkpoints can't take a reference photo, so an instruction
+    /// edit would just make an unrelated new picture. Read from the model header, not its name.
+    /// </summary>
+    private bool SelectedModelCannotFollowInstructions()
+    {
+        var path = SelectedImageModelPath();
+        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.AllInOne;
+    }
+
+    /// <summary>Tool hint, plus a model-fit note for 💬 Describe a Change. Also called when the model changes.</summary>
+    private void UpdateEditHint()
+    {
+        if (EditHintText is null) return;
+        var hint = DescribeTool ? DescribeHint : PaintTool ? PaintHint : WholeHint;
+        if (DescribeTool && _selectedModelFile is { } name)
+        {
+            if (SelectedModelCannotFollowInstructions())
+                hint += $"\n\n⚠ {name} is a classic SD/SDXL model and can't follow edit instructions. Use 🌅 Whole Photo or 🖌 Paint an Area with it, or pick an edit model.";
+            else if (!name.Contains("edit", StringComparison.OrdinalIgnoreCase) && !name.Contains("kontext", StringComparison.OrdinalIgnoreCase))
+                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name). It may ignore your instruction.";
+        }
+        EditHintText.Text = hint;
+    }
+
+    private void BrushSizeSlider_ValueChanged(object? sender,
+        Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (BrushSizeLabel is null || MaskLayer is null) return;
+        var size = (int)Math.Round(BrushSizeSlider.Value);
+        BrushSizeLabel.Text   = size.ToString();
+        MaskLayer.BrushRadius = size;
+        if (!_loading) _settings.ImageBrushSize = size;
+    }
+
+    private void EraserBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        MaskLayer.EraseMode = !MaskLayer.EraseMode;
+        EraserBtn.Theme = ButtonTheme(MaskLayer.EraseMode);
+        EraserBtn.Content = MaskLayer.EraseMode ? "🧽 Erasing" : "🧽 Eraser";
+    }
+
+    private void UndoMaskBtn_Click(object? sender, RoutedEventArgs e) => MaskLayer.Undo();
+    private void ClearMaskBtn_Click(object? sender, RoutedEventArgs e) => MaskLayer.Clear();
+
+    private void FillMaskedCheck_IsCheckedChanged(object? sender, RoutedEventArgs e)
+    {
+        if (!_loading) _settings.ImageInpaintFill = FillMaskedCheck.IsChecked == true;
+    }
+
+    private void UpdateMaskButtons()
+    {
+        // MaskLayer.IsEnabled is the lock flag (SetEditControlsLocked runs before _busy clears).
+        UndoMaskBtn.IsEnabled  = MaskLayer.IsEnabled && MaskLayer.CanUndo;
+        ClearMaskBtn.IsEnabled = MaskLayer.IsEnabled && MaskLayer.HasMask;
+    }
+
+    // ── Mode switch ───────────────────────────────────────────────────────
+
+    private void CreateModeBtn_Click(object? sender, RoutedEventArgs e) => SetEditMode(false);
+    private void EditModeBtn_Click(object? sender, RoutedEventArgs e) => SetEditMode(true);
+
+    private void SetEditMode(bool on)
+    {
+        if (_busy || _editMode == on) return;
+        _editMode = on;
+
+        if (on)
+        {
+            _createWidth  = WidthBox.Text;
+            _createHeight = HeightBox.Text;
+            FitSizeToPhoto();
+        }
+        else
+        {
+            if (_createWidth  is not null) WidthBox.Text  = _createWidth;
+            if (_createHeight is not null) HeightBox.Text = _createHeight;
+        }
+
+        CreateModeBtn.Theme = ButtonTheme(!on);
+        EditModeBtn.Theme   = ButtonTheme(on);
+        EditPanel.IsVisible     = on;
+        EditSizePanel.IsVisible = on;
+        AspectPanel.IsVisible   = !on;
+        GenerateBtn.Content     = GenerateIdleLabel;
+
+        _lastBitmap           = on ? _editBitmap : _createBitmap;
+        SaveBtn.IsVisible     = _lastBitmap != null;
+        LastSeedLabel.IsVisible = false;
+        ImgStatus.Text = on
+            ? _editPhotoPath is null
+                ? "Edit Photo: choose a picture, describe how it should look, then press 🖌 Apply Edit."
+                : "Edit Photo: describe the change, then press 🖌 Apply Edit."
+            : "";
+        RefreshImageView();
+    }
+
+    private static ControlTheme ButtonTheme(bool accent) =>
+        (ControlTheme)Application.Current!.Resources[accent ? "AccentBtn" : "DarkBtn"]!;
+
+    // ── Choosing the photo ────────────────────────────────────────────────
+
+    private async void PickEditPhotoBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy) return;
+        var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
+        {
+            Title = "Choose a photo to edit",
+            AllowMultiple = false,
+            FileTypeFilter =
+            [
+                new FilePickerFileType("Pictures") { Patterns = EditPhotoExtensions.Select(x => "*" + x).ToArray() },
+                new FilePickerFileType("All files") { Patterns = ["*.*"] }
+            ]
+        });
+        var path = files.FirstOrDefault()?.TryGetLocalPath();
+        if (path is not null) await LoadEditPhotoAsync(path);
+    }
+
+    private void ClearEditPhotoBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _loadingPhoto) return;
+        var oldPhoto = _editPhotoBitmap;
+        var oldEdit  = _editBitmap;
+        _editPhotoPath   = null;
+        _editPhotoBitmap = null;
+        _editBitmap      = null;
+        _editSavedPath   = null;
+        _showingBefore   = false;
+        MaskLayer.Reset(0, 0);
+        if (_editMode) { _lastBitmap = null; SaveBtn.IsVisible = false; LastSeedLabel.IsVisible = false; }
+        EditPhotoLabel.Text = "No photo yet. Choose one, or drag it onto the picture area.";
+        ClearEditPhotoBtn.IsVisible = false;
+        ImgStatus.Text = "";
+        RefreshImageView();
+        ReleaseUnused(oldPhoto);
+        ReleaseUnused(oldEdit);
+    }
+
+    private static bool IsEditablePhoto(string path) =>
+        EditPhotoExtensions.Contains(Path.GetExtension(path).ToLowerInvariant());
+
+    /// <summary>Makes <paramref name="path"/> the photo being edited. Returns false if it can't be used.</summary>
+    internal async Task<bool> LoadEditPhotoAsync(string path)
+    {
+        if (_busy || _loadingPhoto) return false;
+        if (!IsEditablePhoto(path))
+        {
+            ImgStatus.Text = "That file isn't a picture TalkBuddy can edit. Use a PNG, JPG, WEBP or BMP image.";
+            return false;
+        }
+
+        var size = ImageGenService.ReadImageSize(path);
+        Bitmap? display = null;
+        if (size is { } s)
+        {
+            // While decoding, Apply Edit must not start (and a second load must not overlap):
+            // otherwise the photo and mask could change underneath a running edit.
+            _loadingPhoto = true;
+            ImgStatus.Text = "Opening photo…";
+            try
+            {
+                // Decode a screen-sized copy for display; the full-size file is read again at generate time.
+                display = await Task.Run(() =>
+                {
+                    using var fs = File.OpenRead(path);
+                    return Bitmap.DecodeToWidth(fs, Math.Min(s.Width, 1600));
+                });
+            }
+            catch { display = null; }
+            finally { _loadingPhoto = false; }
+        }
+        if (size is null || display is null)
+        {
+            ImgStatus.Text = "Couldn't open that picture. It may be damaged or in a format TalkBuddy can't read.";
+            return false;
+        }
+        if (_busy || IsClosed)
+        {
+            // Defensive: something started while decoding. Keep the current photo.
+            display.Dispose();
+            return false;
+        }
+
+        if (!_editMode) SetEditMode(true);
+        var oldPhoto = _editPhotoBitmap;
+        var oldEdit  = _editBitmap;
+        _editPhotoPath   = path;
+        _editPhotoBitmap = display;
+        _editBitmap      = null;   // a new starting photo makes the old result stale
+        _editSavedPath   = null;
+        _showingBefore   = false;
+        _lastBitmap      = null;
+        SaveBtn.IsVisible       = false;
+        LastSeedLabel.IsVisible = false;
+
+        EditPhotoLabel.Text = $"{Path.GetFileName(path)}  ·  {size.Value.Width}×{size.Value.Height}";
+        ToolTip.SetTip(EditPhotoLabel, path);
+        ClearEditPhotoBtn.IsVisible = true;
+        MaskLayer.Reset(size.Value.Width, size.Value.Height);   // a new photo always starts unpainted
+        FitSizeToPhoto();
+        ImgStatus.Text = PaintTool
+            ? "Photo ready. Paint over the part to change, describe it, then press 🖌 Apply Edit."
+            : "Photo ready. Describe how it should look, then press 🖌 Apply Edit.";
+        RefreshImageView();
+        ReleaseUnused(oldPhoto);
+        ReleaseUnused(oldEdit);
+        return true;
+    }
+
+    /// <summary>
+    /// Frees a replaced bitmap once nothing in the window still uses it (photos can be large and
+    /// chaining edits would otherwise pile them up). Deferred so the screen has moved on first.
+    /// </summary>
+    private void ReleaseUnused(Bitmap? old)
+    {
+        if (old is null) return;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            if (ReferenceEquals(old, _editPhotoBitmap) || ReferenceEquals(old, _editBitmap)
+                || ReferenceEquals(old, _createBitmap) || ReferenceEquals(old, _lastBitmap)) return;
+            old.Dispose();
+        }, Avalonia.Threading.DispatcherPriority.Background);
+    }
+
+    // ── Drag and drop onto the picture area ───────────────────────────────
+
+    private void ImageArea_DragOver(object? sender, DragEventArgs e)
+    {
+        var ok = !_busy && DroppedPhotoPath(e) is not null;
+        e.DragEffects = ok ? DragDropEffects.Copy : DragDropEffects.None;
+        DropHint.IsVisible = ok;
+        e.Handled = true;
+    }
+
+    private async void ImageArea_Drop(object? sender, DragEventArgs e)
+    {
+        e.Handled = true;
+        DropHint.IsVisible = false;
+        if (_busy) return;
+        var path = DroppedPhotoPath(e);
+        if (path is null)
+        {
+            ImgStatus.Text = "Drop a picture file (PNG, JPG, WEBP or BMP) to edit it.";
+            return;
+        }
+        await LoadEditPhotoAsync(path);
+    }
+
+    private static string? DroppedPhotoPath(DragEventArgs e) =>
+        e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().FirstOrDefault(IsEditablePhoto);
+
+    // ── Strength + size ───────────────────────────────────────────────────
+
+    private void EditStrengthSlider_ValueChanged(object? sender,
+        Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+    {
+        if (EditStrengthLabel is null) return;
+        UpdateStrengthLabel();
+        if (_loading || _syncingStrength) return;
+        var v = Math.Round(EditStrengthSlider.Value, 2);
+        if (PaintTool) _settings.ImageInpaintStrength = v; else _settings.ImageEditStrength = v;
+    }
+
+    private void UpdateStrengthLabel()
+    {
+        var v = EditStrengthSlider.Value;
+        var word = v switch
+        {
+            < 0.3  => "Subtle",
+            < 0.5  => "Light",
+            < 0.7  => "Medium",
+            < 0.9  => "Strong",
+            _      => "Reimagine",
+        };
+        EditStrengthLabel.Text = $"{word} · {Math.Round(v * 100)}%";
+    }
+
+    private void EditSizeBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string tag } || !int.TryParse(tag, out var longSide)) return;
+        ApplyEditLongSide(longSide);
+    }
+
+    private void ApplyEditLongSide(int longSide)
+    {
+        _settings.ImageEditLongSide = longSide;
+        _saveSettings();
+        FitSizeToPhoto();
+        HighlightEditSizeChip();
+    }
+
+    private void FitSizeToPhoto()
+    {
+        if (_editPhotoPath is null || ImageGenService.ReadImageSize(_editPhotoPath) is not { } src) return;
+        var (w, h) = ImageGenService.FitEditSize(src.Width, src.Height, _settings.ImageEditLongSide);
+        WidthBox.Text  = w.ToString();
+        HeightBox.Text = h.ToString();
+    }
+
+    private void HighlightEditSizeChip()
+    {
+        foreach (var chip in new[] { EditSize512Btn, EditSize768Btn, EditSize1024Btn })
+            chip.Theme = ButtonTheme(chip.Tag as string == _settings.ImageEditLongSide.ToString());
+    }
+
+    // ── Before / After + chaining edits ───────────────────────────────────
+
+    private void CompareBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        _showingBefore = !_showingBefore;
+        RefreshImageView();
+    }
+
+    private async void KeepEditingBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _editBitmap is null) return;
+        var path = EnsureResultFile(_editBitmap, _editSavedPath);
+        if (path is null) { ImgStatus.Text = "Couldn't prepare the result for another edit."; return; }
+        if (await LoadEditPhotoAsync(path))
+            ImgStatus.Text = "Your result is now the starting photo. Describe the next change.";
+    }
+
+    private async void EditCreatedBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _createBitmap is null) return;
+        var path = EnsureResultFile(_createBitmap, _createSavedPath);
+        if (path is null) { ImgStatus.Text = "Couldn't prepare this image for editing."; return; }
+        await LoadEditPhotoAsync(path);
+    }
+
+    /// <summary>Returns a file holding <paramref name="bmp"/>: its auto-saved copy if that still exists, otherwise a temp PNG.</summary>
+    private static string? EnsureResultFile(Bitmap bmp, string? savedPath)
+    {
+        if (savedPath is not null && File.Exists(savedPath)) return savedPath;
+        try
+        {
+            var dir = Path.Combine(Path.GetTempPath(), "TalkBuddy", "PhotoEdits");
+            Directory.CreateDirectory(dir);
+            var path = Path.Combine(dir, $"edit_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..8]}.png");
+            using var fs = File.Create(path);
+            bmp.Save(fs);
+            return path;
+        }
+        catch { return null; }
+    }
+
+    // ── The picture area ──────────────────────────────────────────────────
+
+    /// <summary>Single place that decides what the right-hand picture area shows.</summary>
+    private void RefreshImageView()
+    {
+        var hasPhoto = _editMode && _editPhotoBitmap is not null;
+
+        if (_busy)
+        {
+            // While working: in Edit mode show the original, dimmed; otherwise the placeholder.
+            ResultImage.IsVisible      = false;
+            SourceImage.Source         = _editPhotoBitmap;
+            SourceImage.IsVisible      = hasPhoto;
+            SourceImage.Opacity        = hasPhoto ? 0.45 : 0;
+            ImagePlaceholder.IsVisible = !hasPhoto;
+            ImagePlaceholder.Text      = _editMode ? "Editing your photo…" : "Generated image will appear here";
+            BeforeAfterBadge.IsVisible = false;
+            ResultActionBar.IsVisible  = false;
+            MaskLayer.IsVisible        = false;
+            return;
+        }
+
+        var result = _editMode ? _editBitmap : _createBitmap;
+        var hasResult = result is not null;
+        ResultImage.Source = result;
+        _lastBitmap        = result;      // what Save writes is always what's on screen
+        SaveBtn.IsVisible  = hasResult;
+
+        if (_editMode)
+        {
+            var showBefore = hasPhoto && (!hasResult || _showingBefore);
+            SourceImage.Source    = _editPhotoBitmap;
+            SourceImage.IsVisible = hasPhoto;
+            SourceImage.Opacity   = showBefore ? 1 : 0;
+            ResultImage.IsVisible = hasResult;
+            ResultImage.Opacity   = showBefore ? 0 : 1;
+            ImagePlaceholder.IsVisible = !hasPhoto && !hasResult;
+            ImagePlaceholder.Text = "🖌 Drag a picture here, or click 📂 Choose Photo.\n\nSnapshots, screenshots and photos all work.";
+            BeforeAfterBadge.IsVisible = hasPhoto && hasResult;
+            BeforeAfterText.Text       = showBefore ? "BEFORE" : "AFTER";
+            ResultActionBar.IsVisible  = hasResult;
+            CompareBtn.IsVisible       = hasPhoto && hasResult;
+            CompareBtn.Content         = _showingBefore ? "👁 Show After" : "👁 Show Before";
+            KeepEditingBtn.IsVisible   = hasResult;
+            EditCreatedBtn.IsVisible   = false;
+            // The brush layer only makes sense over the original; showing "Before" lets you refine it.
+            MaskLayer.IsVisible        = PaintTool && hasPhoto && showBefore;
+        }
+        else
+        {
+            SourceImage.IsVisible      = false;
+            ResultImage.IsVisible      = hasResult;
+            ResultImage.Opacity        = 1;
+            ImagePlaceholder.IsVisible = !hasResult;
+            ImagePlaceholder.Text      = "Generated image will appear here";
+            BeforeAfterBadge.IsVisible = false;
+            ResultActionBar.IsVisible  = hasResult;
+            CompareBtn.IsVisible       = false;
+            KeepEditingBtn.IsVisible   = false;
+            EditCreatedBtn.IsVisible   = hasResult;
+            MaskLayer.IsVisible        = false;
+        }
+    }
+
+    private void SetEditControlsLocked(bool locked)
+    {
+        CreateModeBtn.IsEnabled     = !locked;
+        EditModeBtn.IsEnabled       = !locked;
+        PickEditPhotoBtn.IsEnabled  = !locked;
+        ClearEditPhotoBtn.IsEnabled = !locked;
+        KeepEditingBtn.IsEnabled    = !locked;
+        EditCreatedBtn.IsEnabled    = !locked;
+        WholePhotoToolBtn.IsEnabled = !locked;
+        PaintToolBtn.IsEnabled      = !locked;
+        DescribeToolBtn.IsEnabled   = !locked;
+        BrushSizeSlider.IsEnabled   = !locked;
+        EraserBtn.IsEnabled         = !locked;
+        FillMaskedCheck.IsEnabled   = !locked;
+        MaskLayer.IsEnabled         = !locked;
+        UpdateMaskButtons();
+    }
+}

@@ -11,10 +11,15 @@ namespace TalkBuddy.Services;
 public class ToolExecutor
 {
     private readonly AppSettings _settings;
+    private readonly NotesStore _notes;
 
     public static IReadOnlyList<ToolDefinition> AllTools { get; } = BuildToolList();
 
-    public ToolExecutor(AppSettings settings) => _settings = settings;
+    public ToolExecutor(AppSettings settings, NotesStore? notes = null)
+    {
+        _settings = settings;
+        _notes = notes ?? new NotesStore();
+    }
 
     /// <summary>
     /// Executes a tool call. <paramref name="maxTier"/> gates which tools may run — a defense-in-depth
@@ -291,35 +296,21 @@ public class ToolExecutor
 
     // ── Persistent notes (fixed app-owned file — not workspace-relative) ──────
 
-    private const int MaxNotesChars = 8_000;
-
-    private static string NotesPath => Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-        "TalkBuddy", "Notes.md");
-
-    private static string SaveNote(JsonElement args)
+    private string SaveNote(JsonElement args)
     {
-        var note = RequireString(args, "note").Trim().Replace('\n', ' ').Replace("\r", "");
+        var note = NotesStore.NormalizeText(RequireString(args, "note"));
         if (note.Length == 0) throw new ArgumentException("\"note\" must not be empty.");
-        if (note.Length > 500) note = note[..500];
-
-        var line        = $"- [{DateTime.Now:yyyy-MM-dd}] {note}{Environment.NewLine}";
-        var existingLen = File.Exists(NotesPath) ? new FileInfo(NotesPath).Length : 0;
-        if (existingLen + line.Length > MaxNotesChars)
-            return "The notes file is full. Tell the user their saved notes are full — " +
-                   @"old ones can be trimmed by opening %AppData%\TalkBuddy\Notes.md in any text editor.";
-
-        Directory.CreateDirectory(Path.GetDirectoryName(NotesPath)!);
-        File.AppendAllText(NotesPath, line);
+        if (note.Length > NotesStore.MaxAgentNoteChars)
+        {
+            int length = NotesStore.MaxAgentNoteChars;
+            if (char.IsHighSurrogate(note[length - 1]) && char.IsLowSurrogate(note[length])) length--;
+            note = note[..length];
+        }
+        _notes.Add(note);
         return $"Noted: {note}";
     }
 
-    private static string ReadNotes(JsonElement _)
-    {
-        if (!File.Exists(NotesPath)) return "No notes saved yet.";
-        var content = File.ReadAllText(NotesPath).Trim();
-        return content.Length == 0 ? "No notes saved yet." : content;
-    }
+    private string ReadNotes(JsonElement _) => _notes.ReadForModel();
 
     // ── Document text extraction ──────────────────────────────────────────────
 
@@ -333,47 +324,16 @@ public class ToolExecutor
         if (ext is not (".pdf" or ".docx"))
             return "read_document supports .pdf and .docx files — use read_file for plain text files.";
 
-        string text;
         try
         {
-            text = ext == ".pdf" ? ExtractPdfText(full) : ExtractDocxText(full);
+            var document = DocumentReader.Read(full, 32_000);
+            return document.Text.Trim() + (document.IsTruncated
+                ? "\n\n[First 32,000 characters shown. Ask about a shorter document for more detail.]" : "");
         }
         catch (Exception ex)
         {
-            return $"Couldn't read this document — it may be password-protected or corrupted. ({ex.Message})";
+            return ex.Message;
         }
-
-        text = text.Trim();
-        if (text.Length == 0)
-            return "No readable text found — if this is a scanned PDF (images of pages), the text can't be extracted.";
-        return text.Length > 32_000
-            ? text[..32_000] + $"\n\n[...truncated — {text.Length:N0} chars total]"
-            : text;
-    }
-
-    private static string ExtractPdfText(string full)
-    {
-        var sb = new StringBuilder();
-        using var pdf = UglyToad.PdfPig.PdfDocument.Open(full);
-        foreach (var page in pdf.GetPages())
-        {
-            sb.AppendLine($"— Page {page.Number} —");
-            sb.AppendLine(UglyToad.PdfPig.DocumentLayoutAnalysis.TextExtractor
-                .ContentOrderTextExtractor.GetText(page));
-            sb.AppendLine();
-        }
-        return sb.ToString();
-    }
-
-    private static string ExtractDocxText(string full)
-    {
-        var sb = new StringBuilder();
-        using var doc = DocumentFormat.OpenXml.Packaging.WordprocessingDocument.Open(full, isEditable: false);
-        var body = doc.MainDocumentPart?.Document?.Body;
-        if (body is null) return "";
-        foreach (var para in body.Descendants<DocumentFormat.OpenXml.Wordprocessing.Paragraph>())
-            sb.AppendLine(para.InnerText);
-        return sb.ToString();
     }
 
     private string GetFileInfo(JsonElement args)

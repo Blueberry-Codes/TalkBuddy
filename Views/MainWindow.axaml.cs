@@ -25,7 +25,12 @@ public partial class MainWindow : Window
     private readonly ChatService _chat;
     private readonly SoulManager _souls;
     private readonly ModelManager _models;
-    private readonly ConversationStore _store = new();
+    private readonly ConversationStore _store;
+    private readonly NotesStore _notes;
+    /// <summary>The saved-memory store this window uses (an isolated one in tests); shared with chat bubbles.</summary>
+    internal NotesStore Notes => _notes;
+    private readonly Action _saveSettings;
+    private readonly bool _initializeNormally;
     private ILLMBackend _backend;
     private HowToWindow? _howToWin;
     private readonly ToolExecutor    _toolExecutor;
@@ -35,7 +40,7 @@ public partial class MainWindow : Window
     private readonly ObservableCollection<ChatBubbleVM> _bobbles = [];
     private readonly ObservableCollection<ConversationItemVM> _allConvos = [];
     private readonly ObservableCollection<ConversationItemVM> _filteredConvos = [];
-    private readonly ImageGenService _imgGen = new();
+    private ImageGenService? _imgGen;
 
     private ConversationRecord? _currentConvo;
     private CancellationTokenSource? _cts;
@@ -45,18 +50,26 @@ public partial class MainWindow : Window
     private bool _loadingConversation = false;
     private bool _userScrolled = false;
     private bool _wasStopped = false;
-    private int _tokenCount;
-    private DateTime _genStart;
+    private Action? _stopStreaming;
+    private bool _openingModelPicker;
 
-    public MainWindow()
+    public MainWindow() : this(AppSettings.Load()) { }
+
+    public MainWindow(AppSettings settings, ILLMBackend? backend = null,
+        ConversationStore? conversations = null, NotesStore? notes = null,
+        Action? saveSettings = null, bool initialize = true)
     {
         InitializeComponent();
 
-        _settings     = AppSettings.Load();
+        _settings     = settings;
+        _initializeNormally = initialize;
+        _saveSettings = saveSettings ?? settings.Save;
+        _store        = conversations ?? new ConversationStore();
+        _notes        = notes ?? new NotesStore();
         _chat         = new ChatService();
         _souls        = new SoulManager();
-        _backend      = BackendFactory.Create(_settings);
-        _toolExecutor = new ToolExecutor(_settings);
+        _backend      = backend ?? BackendFactory.Create(_settings);
+        _toolExecutor = new ToolExecutor(_settings, _notes);
         _agentRunner  = new AgentRunner(_settings, _toolExecutor);
         _gbnfRunner   = new GbnfAgentRunner(_backend as LLamaSharpBackend, _toolExecutor, _settings);
         WireAgentRunner();
@@ -66,6 +79,7 @@ public partial class MainWindow : Window
             llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
 
         _models = new ModelManager(_backend);
+        InitializeDocuments();
 
         BubbleList.ItemsSource = _bobbles;
         SendBtn.IsEnabled = false;
@@ -94,19 +108,27 @@ public partial class MainWindow : Window
 
         Closing += (_, _) =>
         {
+            _cts?.Cancel();
+            _stopStreaming?.Invoke();
+            Documents.Cancel();
             AutoSaveConversation();
             _settings.WindowWidth       = Width;
             _settings.WindowHeight      = Height;
             _settings.HasWindowPosition = true;
             _settings.WindowX           = Position.X;
             _settings.WindowY           = Position.Y;
-            _settings.Save();
-            _imgGen.Dispose();
+            _saveSettings();
+            DisposeImageStudioWhenIdle();
             _howToWin?.Close();
         };
 
         LoadSouls();
-        _ = InitAsync();
+        if (initialize) _ = InitAsync();
+        else
+        {
+            _modelLoaded = _backend is not LLamaSharpBackend;
+            SetSendingState(false);
+        }
 
         ApplySimplifiedMode(_settings.SimplifiedMode);
         OnlineFeaturesBtn.IsVisible = !_settings.OfflineMode;
@@ -124,7 +146,7 @@ public partial class MainWindow : Window
         var action = await dlg.ShowDialog<WelcomeAction?>(this);
 
         _settings.ShowWelcomeOnLaunch = false;
-        _settings.Save();
+        _saveSettings();
 
         if (action == WelcomeAction.CheckSetup)
         {
@@ -204,7 +226,7 @@ public partial class MainWindow : Window
         if (_backend is not LLamaSharpBackend)
         {
             _modelLoaded = true;
-            SendBtn.IsEnabled = true;
+            UpdateChatAvailability();
         }
 
         UpdateStatus();
@@ -216,7 +238,7 @@ public partial class MainWindow : Window
     {
         _souls.SetActive(soul);
         _settings.LastSoulName = soul.Name;
-        _settings.Save();
+        _saveSettings();
         _chat.SetSystemPrompt(soul.SystemPrompt);
         UpdateCurrentSoulLabel(soul);
         UpdateStatus();
@@ -225,7 +247,13 @@ public partial class MainWindow : Window
         if (_settings.SoulModelBindings.TryGetValue(soul.Name, out var boundId))
         {
             var model = _models.Models.FirstOrDefault(m => m.Id == boundId);
-            if (model is not null && model.Id != _models.Active?.Id)
+            if (model is not null && model.Id != _models.Active?.Id && !ModelIsFree)
+            {
+                // Don't swap the displayed/active model while the old one is still busy: the load
+                // would be refused and the header would describe a model that isn't loaded.
+                SetStatus($"Soul set. Its pinned model, {model.DisplayName}, will need picking again once the current reply or image finishes.");
+            }
+            else if (model is not null && model.Id != _models.Active?.Id)
             {
                 _models.SetActive(model);
                 SetModelDisplay(model);
@@ -235,7 +263,7 @@ public partial class MainWindow : Window
                 else
                 {
                     _settings.OllamaModel = model.Id;
-                    _settings.Save();
+                    _saveSettings();
                     UpdateStatus();
                 }
             }
@@ -264,7 +292,7 @@ public partial class MainWindow : Window
         if (_models.Active is null) { SetStatus("No model loaded to bind"); return; }
 
         _settings.SoulModelBindings[soul.Name] = _models.Active.Id;
-        _settings.Save();
+        _saveSettings();
         UpdateBoundModelLabel(soul);
         SetStatus($"📌 Bound {_models.Active.DisplayName} → {soul.Name}");
     }
@@ -275,7 +303,7 @@ public partial class MainWindow : Window
             _souls.Souls,
             _settings.FavoriteSouls,
             _souls.Active?.Name,
-            () => _settings.Save());
+            _saveSettings);
         var selected = await dlg.ShowDialog<SoulPreset?>(this);
         if (selected is not null)
             ApplySoul(selected);
@@ -305,7 +333,7 @@ public partial class MainWindow : Window
     private async void SoulManagerBtn_Click(object? sender, RoutedEventArgs e)
     {
         var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
-        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, _settings.LockedSouls, () => _settings.Save());
+        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings);
         var selected = await dlg.ShowDialog<SoulPreset?>(this);
         LoadSouls();
         if (selected is not null)
@@ -319,12 +347,12 @@ public partial class MainWindow : Window
         RefreshModelsBtn.IsEnabled = false;
         await _models.RefreshAsync();
         SetModelDisplay(_models.Active);
-        RefreshModelsBtn.IsEnabled = true;
+        UpdateChatAvailability();
 
         if (_backend is not LLamaSharpBackend)
         {
             _modelLoaded = true;
-            SendBtn.IsEnabled = _isIdle;
+            UpdateChatAvailability();
         }
 
         UpdateStatus();
@@ -335,29 +363,42 @@ public partial class MainWindow : Window
 
     private async void ModelPickerBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (!_isIdle) return;
+        if (!ModelIsFree || _openingModelPicker) return;
         if (!_models.SupportsListing && _models.Models.Count == 0) { SetStatus("No models found — check your Models Folder in Settings"); return; }
 
+        HardwareProfile? hardware;
+        _openingModelPicker = true;
+        ModelPickerBtn.IsEnabled = false;
+        try
+        {
+            hardware = _settings.BackendType == BackendType.LLamaSharp
+                ? await Task.Run(HardwareProfile.Detect) : new HardwareProfile([], 0);
+        }
+        catch { hardware = null; }
+        finally { _openingModelPicker = false; UpdateChatAvailability(); }
+        if (!ModelIsFree) { SetStatus("Wait for the current model operation to finish before choosing another model."); return; }
         var win = new ModelPickerWindow(
             _models.Models,
             _settings.FavoriteChatModels,
             _models.Active?.Id,
-            () => _settings.Save(),
+            _saveSettings,
             "Select Model",
-            toolsActive: _settings.ToolsEnabled && !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder));
+            toolsActive: _settings.ToolsEnabled && !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder),
+            hardware: hardware, cpuOnly: !_settings.GpuModeAuto && _settings.GpuMode == "CPU");
 
         var result = await win.ShowDialog<ModelInfo?>(this);
         if (result == null) return;
+        if (!ModelIsFree) { SetStatus("The model is busy right now. Pick the model again once the current reply or image finishes."); return; }
 
         _models.SetActive(result);
         SetModelDisplay(result);
 
         if (_backend is LLamaSharpBackend)
-            _ = LoadModelAsync(result);
+            _ = LoadModelAsync(result, preserveConversation: true);
         else
         {
             _settings.OllamaModel = result.Id;
-            _settings.Save();
+            _saveSettings();
             UpdateStatus();
         }
     }
@@ -369,16 +410,19 @@ public partial class MainWindow : Window
             : "Select Model ▼";
     }
 
-    private async Task LoadModelAsync(ModelInfo model, bool preserveConversation = false)
+    private async Task LoadModelCoreAsync(ModelInfo model, bool preserveConversation = false)
     {
         if (_backend is not LLamaSharpBackend llm) return;
 
         AutoSaveConversation();
         if (!preserveConversation)
         {
-            _currentConvo = null;
+            bool keepUnsentDocuments = (Documents.Items.Count > 0 || Documents.IsBusy)
+                && !_chat.GetHistory().Any(message => message.Role != MessageRole.System);
+            if (!keepUnsentDocuments) _currentConvo = null;
             _chat.ClearHistory();
             _bobbles.Clear();
+            if (!keepUnsentDocuments) RestoreDocuments([]);
         }
         _modelLoaded = false;
         SendBtn.IsEnabled = false;
@@ -390,9 +434,9 @@ public partial class MainWindow : Window
         if (llm.IsModelLoaded)
         {
             _settings.LastModelPath = model.Id;
-            _settings.Save();
+            _saveSettings();
             _modelLoaded = true;
-            SendBtn.IsEnabled = true;
+            UpdateChatAvailability();
             if (llm.CpuFallbackActive)
                 SetStatus("⚠ GPU unavailable — model loaded on CPU (slower, but working)");
         }
@@ -407,15 +451,15 @@ public partial class MainWindow : Window
                 // or the retry repeats the exact same strategy that just failed.
                 _settings.GpuModeAuto = false;
                 _settings.GpuMode = "CPU";
-                _settings.Save();
+                _saveSettings();
                 SetStatus("Switching to CPU mode, retrying…");
                 await llm.LoadModelAsync(model.Id);
                 if (llm.IsModelLoaded)
                 {
                     _settings.LastModelPath = model.Id;
-                    _settings.Save();
+                    _saveSettings();
                     _modelLoaded = true;
-                    SendBtn.IsEnabled = true;
+                    UpdateChatAvailability();
                 }
             }
         }
@@ -467,241 +511,33 @@ public partial class MainWindow : Window
 
     private void SendBtn_Click(object? sender, RoutedEventArgs e) => SendMessage();
 
-    private async void SendMessage(string? textOverride = null)
-    {
-        var text = textOverride ?? InputBox.Text?.Trim();
-        if (string.IsNullOrEmpty(text) || !_isIdle || !_modelLoaded) return;
-
-        // If Image Studio borrowed the GPU memory (Low VRAM swap), reload the LLM before chatting
-        if (_backend is LLamaSharpBackend llmReload && !llmReload.IsModelLoaded
-            && !string.IsNullOrEmpty(_settings.LastModelPath))
-        {
-            _isIdle = false;
-            SetSendingState(true);
-            SetStatus("Reloading chat model…");
-            bool ok = false;
-            try
-            {
-                await llmReload.LoadModelAsync(_settings.LastModelPath);
-                ok = true;
-            }
-            catch (Exception ex)
-            {
-                SetStatus($"Failed to reload model: {ex.Message}");
-            }
-            if (!ok)
-            {
-                // Regenerated text isn't in the InputBox — put it there so it isn't lost
-                if (textOverride is not null && string.IsNullOrEmpty(InputBox.Text))
-                    InputBox.Text = textOverride;
-                _isIdle = true;
-                SetSendingState(false);
-                return; // text still in InputBox — user can try again
-            }
-            _isIdle = true;
-
-            // Sync model picker + header — this reload was triggered implicitly (not via picker)
-            // so _models.Active may be stale or null.
-            var reloaded = _models.Models.FirstOrDefault(m => m.Id == _settings.LastModelPath);
-            if (reloaded != null && _models.Active?.Id != reloaded.Id)
-            {
-                _models.SetActive(reloaded);
-                SetModelDisplay(reloaded);
-            }
-            UpdateStatus();
-        }
-
-        if (textOverride is null) InputBox.Clear();
-        _isIdle = false;
-        _userScrolled = false;
-        _wasStopped = false;
-        _tokenCount = 0;
-        _genStart = DateTime.UtcNow;
-        SetSendingState(true);
-
-        _chat.AddUserMessage(text);
-        _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text });
-
-        var streamBubble  = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true };
-        bool bubbleInList = false;
-
-        void EnsureBubbleVisible()
-        {
-            if (bubbleInList) return;
-            _bobbles.Add(streamBubble);
-            ScrollToBottom();
-            bubbleInList = true;
-        }
-
-        _cts = new CancellationTokenSource();
-        var history = _chat.GetHistory().ToList();
-        var ct = _cts.Token;
-
-        void OnThinkingComplete(string thinkText) => Dispatcher.UIThread.Post(() =>
-            streamBubble.ThinkingContent = thinkText);
-
-        void OnToken(string token) => Dispatcher.UIThread.Post(() =>
-        {
-            EnsureBubbleVisible();
-            _tokenCount++;
-            streamBubble.Content += token;
-
-            var elapsed = (DateTime.UtcNow - _genStart).TotalSeconds;
-            if (elapsed > 0.5 && _tokenCount > 3)
-                SetStatus($"Generating… {_tokenCount / elapsed:F1} tok/s");
-
-            ScrollToBottom();
-        });
-
-        void OnError(string err) => Dispatcher.UIThread.Post(() =>
-        {
-            _wasStopped = false;
-            EnsureBubbleVisible();
-            var partial = streamBubble.Content.Trim();
-            streamBubble.Content = string.IsNullOrEmpty(partial)
-                ? $"[Error: {err}]"
-                : partial + $"\n\n[Error: {err}]";
-            streamBubble.IsStreaming = false;
-            _isIdle = true;
-            _cts?.Dispose();
-            _cts = null;
-            SetSendingState(false);
-        });
-
-        void OnComplete(string finalText) => Dispatcher.UIThread.Post(() =>
-        {
-            var stopped = _wasStopped;
-            _wasStopped = false;
-
-            if (string.IsNullOrWhiteSpace(finalText))
-            {
-                _bobbles.Remove(streamBubble);
-                streamBubble.IsStreaming = false;
-                _isIdle = true;
-                _cts?.Dispose();
-                _cts = null;
-                SetSendingState(false);
-            }
-            else
-            {
-                EnsureBubbleVisible();
-                streamBubble.Content = finalText;
-                if (stopped) streamBubble.IsStopped = true;
-                FinishStream(streamBubble, finalText);
-            }
-        });
-
-        void OnToolActivity(string summary) => Dispatcher.UIThread.Post(() =>
-        {
-            _bobbles.Add(new ChatBubbleVM
-            {
-                IsToolActivity = true,
-                ToolSummary    = summary
-            });
-            ScrollToBottom();
-        });
-
-        // ── Route: GBNF (LLamaSharp in-process) → OpenAI-SDK agent (Ollama/llama.cpp) → direct inference ──
-        if (_gbnfRunner.IsActive)
-        {
-            _gbnfRunner.OnToken            += OnToken;
-            _gbnfRunner.OnError            += OnError;
-            _gbnfRunner.OnComplete         += OnComplete;
-            _gbnfRunner.OnThinkingComplete += OnThinkingComplete;
-            _gbnfRunner.OnToolActivity     += OnToolActivity;
-
-            _ = _gbnfRunner.RunAsync(history, _models.Active, ct).ContinueWith(_ =>
-            {
-                _gbnfRunner.OnToken            -= OnToken;
-                _gbnfRunner.OnError            -= OnError;
-                _gbnfRunner.OnComplete         -= OnComplete;
-                _gbnfRunner.OnThinkingComplete -= OnThinkingComplete;
-                _gbnfRunner.OnToolActivity     -= OnToolActivity;
-            });
-        }
-        else if (_agentRunner.IsActive)
-        {
-            EnsureBubbleVisible(); // streaming agent — add upfront so thinking cursor is visible
-            _agentRunner.OnToken            += OnToken;
-            _agentRunner.OnError            += OnError;
-            _agentRunner.OnComplete         += OnComplete;
-            _agentRunner.OnThinkingComplete += OnThinkingComplete;
-            _agentRunner.OnToolActivity     += OnToolActivity;
-
-            _ = _agentRunner.RunAsync(history, _models.Active, ct).ContinueWith(_ =>
-            {
-                _agentRunner.OnToken            -= OnToken;
-                _agentRunner.OnError            -= OnError;
-                _agentRunner.OnComplete         -= OnComplete;
-                _agentRunner.OnThinkingComplete -= OnThinkingComplete;
-                _agentRunner.OnToolActivity     -= OnToolActivity;
-            });
-        }
-        else
-        {
-            EnsureBubbleVisible(); // direct inference — add upfront to show thinking cursor during long waits
-            _backend.OnToken            += OnToken;
-            _backend.OnError            += OnError;
-            _backend.OnComplete         += OnComplete;
-            _backend.OnThinkingComplete += OnThinkingComplete;
-
-            _ = _backend.SendAsync(history, ct).ContinueWith(_ =>
-            {
-                _backend.OnToken            -= OnToken;
-                _backend.OnError            -= OnError;
-                _backend.OnComplete         -= OnComplete;
-                _backend.OnThinkingComplete -= OnThinkingComplete;
-            });
-        }
-    }
-
-    private void FinishStream(ChatBubbleVM bubble, string finalContent)
-    {
-        bubble.IsStreaming = false;
-        _chat.AddAssistantMessage(finalContent);
-        _isIdle = true;
-        _cts?.Dispose();
-        _cts = null;
-        SetSendingState(false);
-        AutoSaveConversation();
-        SelectCurrentInSidebar();
-    }
-
-    private void StopBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        _wasStopped = true;
-        _cts?.Cancel();
-    }
-
-    private void RegenerateResponse()
-    {
-        if (!_isIdle || !_modelLoaded) return;
-
-        // Remove the last exchange from history; returns the user text to re-send
-        var userText = _chat.RemoveLastExchange();
-        if (string.IsNullOrEmpty(userText)) return;
-
-        // Remove trailing bubbles back through that user message (assistant reply,
-        // any tool pills, and the user bubble itself) — SendMessage re-adds the user bubble
-        while (_bobbles.Count > 0)
-        {
-            var last = _bobbles[^1];
-            _bobbles.RemoveAt(_bobbles.Count - 1);
-            if (last.IsUser) break;
-        }
-
-        SendMessage(userText);
-    }
-
     // ── Inline bubble actions (Copy / Regenerate) ───────────────────────────
 
     // The one bubble currently wired for Regenerate — always the most recent finished
     // assistant reply. Tracked so its event subscription can be cleanly torn down before
     // the next bubble takes over (or when nothing should be regenerable anymore).
     private ChatBubbleVM? _regenerableBubble;
+    private ChatBubbleVM? _retryableUser;
 
     private void RefreshBubbleActions()
     {
+        if (_retryableUser is not null)
+        {
+            _retryableUser.CanRetry = false;
+            _retryableUser.IsLatestUser = false;
+            _retryableUser.RetryRequested -= RegenerateResponse;
+            _retryableUser.EditRequested -= ResendEditedPrompt;
+            _retryableUser = null;
+        }
+        var latestUser = _bobbles.LastOrDefault(bubble => bubble.IsUser);
+        if (latestUser is not null)
+        {
+            latestUser.IsLatestUser = true;
+            latestUser.CanRetry = CanStartTurn;
+            latestUser.RetryRequested += RegenerateResponse;
+            latestUser.EditRequested += ResendEditedPrompt;
+            _retryableUser = latestUser;
+        }
         if (_regenerableBubble is not null)
         {
             _regenerableBubble.CanRegenerate = false;
@@ -709,7 +545,7 @@ public partial class MainWindow : Window
             _regenerableBubble = null;
         }
 
-        if (!_isIdle || !_modelLoaded || _bobbles.Count == 0) return;
+        if (!CanStartTurn || _bobbles.Count == 0) return;
 
         // Tool activity pills can end up after the reply bubble in the list — AgentRunner
         // adds the reply bubble upfront (so the "thinking" cursor shows immediately) and
@@ -736,6 +572,7 @@ public partial class MainWindow : Window
         _currentConvo = null;
         _chat.ClearHistory();
         _bobbles.Clear();
+        RestoreDocuments([]);
         RefreshBubbleActions();
         _suppressConvoChange = true;
         ConvoList.SelectedItem = null;
@@ -759,7 +596,21 @@ public partial class MainWindow : Window
     {
         var messages = _chat.GetHistory()
             .Where(m => m.Role != MessageRole.System).ToList();
-        if (messages.Count == 0) return;
+        if (messages.Count == 0 && Documents.Items.Count == 0)
+        {
+            // Nothing left worth keeping (e.g. the only document was removed from a brand-new
+            // chat). Drop its record rather than leaving an empty entry in the sidebar forever.
+            // Safety net: never delete a record whose saved copy still holds real messages.
+            if (_currentConvo is not null && _currentConvo.Messages.All(m => m.Role == MessageRole.System))
+            {
+                var id = _currentConvo.Id;
+                _currentConvo = null;
+                _store.Delete(id);
+                foreach (var vm in _allConvos.Where(v => v.Id == id).ToList()) _allConvos.Remove(vm);
+                foreach (var vm in _filteredConvos.Where(v => v.Id == id).ToList()) _filteredConvos.Remove(vm);
+            }
+            return;
+        }
 
         if (_currentConvo is null)
         {
@@ -774,11 +625,14 @@ public partial class MainWindow : Window
                 var raw = first.Content.Replace('\n', ' ').Trim();
                 _currentConvo.Title = raw.Length > 45 ? raw[..45].TrimEnd() + "…" : raw;
             }
+            else if (Documents.Items.Count > 0)
+                _currentConvo.Title = "Documents: " + Documents.Items[0].FileName;
         }
 
         _currentConvo.ModelName = _models.Active?.DisplayName ?? _currentConvo.ModelName;
         _currentConvo.SoulName  = _souls.Active?.Name ?? _currentConvo.SoulName;
         _currentConvo.Messages  = _chat.GetHistory().ToList();
+        _currentConvo.Attachments = Documents.Items.ToList();
         _store.Save(_currentConvo);
 
         // Update existing VM in-place — same object is in both _allConvos and _filteredConvos,
@@ -814,20 +668,28 @@ public partial class MainWindow : Window
 
             _currentConvo = record;
             _chat.LoadHistory(record.Messages);
+            RestoreDocuments(record.Attachments);
 
             var soul = _souls.FindByName(record.SoulName);
             if (soul is not null)
             {
                 _souls.SetActive(soul);
                 _settings.LastSoulName = soul.Name;
-                _settings.Save();
+                _saveSettings();
                 UpdateCurrentSoulLabel(soul);
             }
 
             _bobbles.Clear();
             foreach (var msg in record.Messages.Where(m => m.Role != MessageRole.System))
             {
-                _bobbles.Add(new ChatBubbleVM { Role = msg.Role, Content = msg.Content });
+                _bobbles.Add(new ChatBubbleVM { Role = msg.Role, Content = msg.Content, Timestamp = msg.Timestamp,
+                    IsStopped = msg.IsStopped, FailureMessage = msg.Failure ?? "" });
+            }
+            if (_chat.GetHistory().LastOrDefault()?.Role == MessageRole.User)
+            {
+                const string missing = "This question has no saved reply. Use Retry below your message to try again.";
+                _chat.AddAssistantMessage("", failure: missing);
+                _bobbles.Add(new ChatBubbleVM { Role = MessageRole.Assistant, FailureMessage = missing });
             }
 
             _userScrolled = false;
@@ -894,6 +756,7 @@ public partial class MainWindow : Window
 
     private async void ConvoRename_Click(object? sender, RoutedEventArgs e)
     {
+        if (!_isIdle) return;
         if (ConvoList.SelectedItem is not ConversationItemVM vm) return;
 
         var dlg = new RenameDialog(vm.Title);
@@ -917,6 +780,7 @@ public partial class MainWindow : Window
 
     private void ConvoDelete_Click(object? sender, RoutedEventArgs e)
     {
+        if (!_isIdle) return;
         // Right-clicking a ListBoxItem selects it first, so SelectedItem is the target.
         if (ConvoList.SelectedItem is not ConversationItemVM vm) return;
 
@@ -930,6 +794,7 @@ public partial class MainWindow : Window
             _chat.ClearHistory();
             _bobbles.Clear();
             RefreshBubbleActions();
+            RestoreDocuments([]);
         }
     }
 
@@ -1010,6 +875,14 @@ public partial class MainWindow : Window
             sb.AppendLine();
         }
 
+        if (Documents.Items.Count > 0)
+        {
+            sb.AppendLine(markdown ? "## Attached documents" : "Attached documents:");
+            foreach (var document in Documents.Items)
+                sb.AppendLine($"- {document.FileName} ({document.Description})");
+            sb.AppendLine();
+        }
+
         foreach (var bubble in _bobbles)
         {
             if (bubble.IsToolActivity)
@@ -1034,6 +907,11 @@ public partial class MainWindow : Window
                 sb.AppendLine(bubble.Content.Trim());
             }
             sb.AppendLine();
+            if (!string.IsNullOrWhiteSpace(bubble.FailureMessage))
+            {
+                sb.AppendLine($"[Reply status: {bubble.FailureMessage}]");
+                sb.AppendLine();
+            }
         }
 
         return sb.ToString();
@@ -1044,7 +922,7 @@ public partial class MainWindow : Window
     private void ToolsToggleBtn_Click(object? sender, RoutedEventArgs e)
     {
         _settings.ToolsEnabled = !_settings.ToolsEnabled;
-        _settings.Save();
+        _saveSettings();
         UpdateToolsBtn();
     }
 
@@ -1062,7 +940,7 @@ public partial class MainWindow : Window
     private void SimplifiedToggleBtn_Click(object? sender, RoutedEventArgs e)
     {
         _settings.SimplifiedMode = !_settings.SimplifiedMode;
-        _settings.Save();
+        _saveSettings();
         ApplySimplifiedMode(_settings.SimplifiedMode);
     }
 
@@ -1085,9 +963,7 @@ public partial class MainWindow : Window
 
     private void ImageGenBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (!_isIdle) return;
-        var win = new ImageGenWindow(_settings, _backend as LLamaSharpBackend, _imgGen);
-        win.Show(this);
+        OpenImageStudio();
     }
 
     // ── Settings ────────────────────────────────────────────────────────────
@@ -1098,10 +974,13 @@ public partial class MainWindow : Window
         win.Show(this);
     }
 
+    private async void MemoryBtn_Click(object? sender, RoutedEventArgs e)
+        => await new NotesWindow(_notes).ShowDialog(this);
+
     private void HowToBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (_howToWin is not null) { _howToWin.Activate(); return; }
-        _howToWin = new HowToWindow();
+        _howToWin = new HowToWindow(TryUseStarterPrompt);
         _howToWin.Closed += (_, _) => _howToWin = null;
         _howToWin.Show();
     }
@@ -1113,7 +992,7 @@ public partial class MainWindow : Window
 
     private async void SettingsBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (!_isIdle) return;
+        if (!ModelIsFree) return;
         var oldBackendType = _settings.BackendType;
         var win = new SettingsWindow(_settings);
         if (await win.ShowDialog<bool?>(this) == true)
@@ -1130,6 +1009,7 @@ public partial class MainWindow : Window
             {
                 if (_backend is LLamaSharpBackend old) old.Dispose();
                 _backend = BackendFactory.Create(_settings);
+                _imageStudio?.SetChatBackend(_backend as LLamaSharpBackend);
                 if (_backend is LLamaSharpBackend llm)
                     llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
 
@@ -1187,10 +1067,9 @@ public partial class MainWindow : Window
 
     private void SetSendingState(bool sending)
     {
-        SendBtn.IsEnabled     = !sending && _modelLoaded;
-        ImageGenBtn.IsEnabled = !sending;
+        UpdateChatAvailability();
         StopBtn.IsVisible     = sending;
-        RefreshBubbleActions();
+        StopBtn.IsEnabled = sending;
         if (!sending) UpdateStatus();
         else SetStatus("Thinking…");
     }
@@ -1219,7 +1098,7 @@ public partial class MainWindow : Window
         // LLM was unloaded by Image Studio (Low VRAM swap) — show paused state
         if (_modelLoaded && _backend is LLamaSharpBackend { IsModelLoaded: false })
         {
-            SetStatus("💤 Chat model paused — type a message to reload");
+            SetStatus("💤 Chat paused to make room for images. Send a message to reload; the first reply may take longer");
             return;
         }
 

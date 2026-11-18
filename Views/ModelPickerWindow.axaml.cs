@@ -18,6 +18,8 @@ public partial class ModelPickerWindow : Window
     private readonly Action                   _onFavoritesChanged;
     private readonly bool                     _showVramHints;
     private readonly bool                     _toolsActive;
+    private readonly HardwareProfile?         _hardware;
+    private readonly bool                     _cpuOnly;
 
     private sealed class PickerItem
     {
@@ -61,7 +63,9 @@ public partial class ModelPickerWindow : Window
         Action                   onFavoritesChanged,
         string                   title          = "Select Model",
         bool                     showVramHints  = false,
-        bool                     toolsActive    = false)
+        bool                     toolsActive    = false,
+        HardwareProfile?         hardware       = null,
+        bool                     cpuOnly        = false)
     {
         InitializeComponent();
         Title               = title;
@@ -71,12 +75,20 @@ public partial class ModelPickerWindow : Window
         _onFavoritesChanged = onFavoritesChanged;
         _showVramHints      = showVramHints;
         _toolsActive        = toolsActive;
+        _hardware           = hardware;
+        _cpuOnly            = cpuOnly;
 
         if (showVramHints)
         {
             VramInfoRow.IsVisible = true;
             VramLabel.Text        = GpuInfo.VramLabel;
             VramNote.Text         = "⚠ Low VRAM mode only offloads CLIP+VAE encoders — the main model still loads onto your GPU.";
+        }
+        else if (hardware is not null)
+        {
+            VramInfoRow.IsVisible = true;
+            VramLabel.Text = "Select a model for a rough memory guide";
+            VramNote.Text = "Model size, context settings, and other running apps all affect how comfortably a model runs.";
         }
 
         RebuildLists("");
@@ -145,6 +157,12 @@ public partial class ModelPickerWindow : Window
         FavToggleBtn.Content   = sel == null            ? "☆ Favorite"
                                : SelectedIsFavorite     ? "⭐ Unfavorite"
                                :                          "☆ Favorite";
+        if (_hardware is not null && !_showVramHints && sel is not null)
+        {
+            var advice = HardwareGuidance.ForChatModel(sel.Info, _hardware, _cpuOnly);
+            VramLabel.Text = advice.Summary;
+            VramNote.Text = advice.Detail;
+        }
     }
 
     private void FavsList_SelectionChanged(object? sender, SelectionChangedEventArgs e)

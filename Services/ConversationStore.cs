@@ -15,9 +15,9 @@ public class ConversationStore
 
     private readonly string _dir;
 
-    public ConversationStore()
+    public ConversationStore(string? directory = null)
     {
-        _dir = Path.Combine(
+        _dir = directory ?? Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "TalkBuddy", "Conversations");
         Directory.CreateDirectory(_dir);

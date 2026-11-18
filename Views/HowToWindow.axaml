@@ -24,7 +24,12 @@
 
         <!-- Left: Topic tree -->
         <Border Grid.Column="0" Background="{DynamicResource SidebarBg}">
-            <ScrollViewer VerticalScrollBarVisibility="Auto" Padding="6,12,6,12">
+            <Grid RowDefinitions="Auto,*">
+            <Button x:Name="GuidedChatBtn" Grid.Row="0" Margin="10,12,10,0" Padding="10,8"
+                    HorizontalAlignment="Stretch" Theme="{StaticResource DarkBtn}" Click="GuidedChatBtn_Click">
+                <TextBlock Text="Try a guided chat (optional)" TextWrapping="Wrap"/>
+            </Button>
+            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="6,12,6,12">
                 <TreeView x:Name="HelpTree" Background="Transparent" BorderThickness="0"
                           SelectionChanged="HelpTree_SelectionChanged">
 
@@ -36,7 +41,9 @@
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Welcome to TalkBuddy"/>
                         <TreeViewItem Header="Your First Chat"/>
+                        <TreeViewItem Header="Optional Guided Chat"/>
                         <TreeViewItem Header="Choosing a Chat Model"/>
+                        <TreeViewItem Header="Model Memory Guide"/>
                         <TreeViewItem Header="Model Speed and Quantization"/>
                         <TreeViewItem Header="What is a Soul?"/>
                     </TreeViewItem>
@@ -51,6 +58,9 @@
                         <TreeViewItem Header="Your Conversation History"/>
                         <TreeViewItem Header="Saving and Exporting Chats"/>
                         <TreeViewItem Header="Copying Messages"/>
+                        <TreeViewItem Header="Retrying and Editing Messages"/>
+                        <TreeViewItem Header="What I Remember"/>
+                        <TreeViewItem Header="Attaching Documents"/>
                         <TreeViewItem Header="Keyboard Shortcuts"/>
                     </TreeViewItem>
 
@@ -133,6 +143,7 @@
 
                 </TreeView>
             </ScrollViewer>
+            </Grid>
         </Border>
 
         <!-- Divider -->

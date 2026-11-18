@@ -40,6 +40,44 @@ public class ChatBubbleVM : INotifyPropertyChanged
     public bool IsAssistant   => Role == MessageRole.Assistant;
     public bool IsToolActivity { get; init; }
 
+    private string _failureMessage = "";
+    public string FailureMessage
+    {
+        get => _failureMessage;
+        set { _failureMessage = value; OnPropertyChanged(nameof(FailureMessage)); }
+    }
+
+    private string _progressText = "Waiting for a reply…";
+    public string ProgressText
+    {
+        get => _progressText;
+        set { _progressText = value; OnPropertyChanged(nameof(ProgressText)); }
+    }
+
+    private bool _canRetry;
+    public bool CanRetry
+    {
+        get => _canRetry;
+        set
+        {
+            if (_canRetry == value) return;
+            _canRetry = value;
+            OnPropertyChanged(nameof(CanRetry));
+        }
+    }
+
+    private bool _isLatestUser;
+    public bool IsLatestUser
+    {
+        get => _isLatestUser;
+        set { _isLatestUser = value; OnPropertyChanged(nameof(IsLatestUser)); }
+    }
+
+    public event Action? RetryRequested;
+    public void RequestRetry() { if (CanRetry) RetryRequested?.Invoke(); }
+    public event Action<string>? EditRequested;
+    public void RequestEdit(string text) { if (CanRetry && !string.IsNullOrWhiteSpace(text)) EditRequested?.Invoke(text); }
+
     // True only for the single most recent assistant bubble eligible for Regenerate —
     // set/cleared by MainWindow.RefreshBubbleActions, never by the bubble itself.
     private bool _canRegenerate;

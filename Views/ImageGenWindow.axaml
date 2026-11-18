@@ -1,13 +1,14 @@
 <Window x:Class="TalkBuddy.Views.ImageGenWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         Title="Image Studio" Height="860" Width="760"
         MinHeight="520" MinWidth="640"
         Background="{DynamicResource AppBg}"
         CanResize="True"
         WindowStartupLocation="CenterOwner">
 
-    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="16">
 
         <!-- ── Title ── -->
         <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,14">
@@ -21,7 +22,7 @@
                               OffContent="Low VRAM" OnContent="Low VRAM"
                               FontFamily="Segoe UI" FontSize="12"
                               IsCheckedChanged="LowVramSwitch_IsCheckedChanged"
-                              ToolTip.Tip="Offloads the CLIP text encoder and VAE (~1–2 GB savings) to CPU, and frees the chat model from GPU. The main diffusion model (the big part) still loads entirely onto your GPU — there is no CPU-only mode for image generation."/>
+                              ToolTip.Tip="Splits the image model between your GPU and system RAM, moves the text encoder and VAE to the CPU, and pauses the chat model while you make images. Slower, but lets bigger models run. Models too big for your GPU are split automatically even when this is off."/>
                 <ToggleSwitch x:Name="SimpleModeSwitch"
                               OffContent="Simple Mode" OnContent="Simple Mode"
                               FontFamily="Segoe UI" FontSize="12"
@@ -30,8 +31,27 @@
             </StackPanel>
         </Grid>
 
+        <!-- ── Mode switch: Create (text to image) / Edit Photo (image to image) ── -->
+        <Border Grid.Row="1" HorizontalAlignment="Left" Margin="0,0,0,12"
+                Background="{DynamicResource PanelBg}"
+                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
+                CornerRadius="10" Padding="3">
+            <StackPanel Orientation="Horizontal" Spacing="3">
+                <Button x:Name="CreateModeBtn" Content="✨ Create"
+                        Theme="{StaticResource AccentBtn}"
+                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13" Padding="14,6"
+                        ToolTip.Tip="Make a brand-new image from a description"
+                        Click="CreateModeBtn_Click"/>
+                <Button x:Name="EditModeBtn" Content="🖌 Edit Photo"
+                        Theme="{StaticResource DarkBtn}"
+                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13" Padding="14,6"
+                        ToolTip.Tip="Start from one of your own pictures and change it: a new time of day, a new style, a new mood"
+                        Click="EditModeBtn_Click"/>
+            </StackPanel>
+        </Border>
+
         <!-- ── Main content ── -->
-        <Grid Grid.Row="1" ColumnDefinitions="*,16,*">
+        <Grid Grid.Row="2" ColumnDefinitions="*,16,*">
 
             <!-- Left: controls -->
             <ScrollViewer Grid.Column="0"
@@ -139,8 +159,117 @@
                   </Border>
                 </StackPanel>
 
+                <!-- Edit Photo panel (Edit mode only) + Optimization Profiles -->
+                <StackPanel Grid.Row="3">
+                <Border x:Name="EditPanel" IsVisible="False"
+                        Background="{DynamicResource PanelBg}"
+                        BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1"
+                        CornerRadius="8" Padding="10" Margin="0,0,0,12">
+                    <StackPanel Spacing="8">
+                        <TextBlock Text="PHOTO TO EDIT"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
+                                   FontFamily="Segoe UI"/>
+                        <Grid ColumnDefinitions="*,8,Auto,6,Auto">
+                            <TextBlock x:Name="EditPhotoLabel" Grid.Column="0"
+                                       Text="No photo yet. Choose one, or drag it onto the picture area."
+                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
+                                       TextWrapping="Wrap" VerticalAlignment="Center"/>
+                            <Button x:Name="PickEditPhotoBtn" Grid.Column="2" Content="📂 Choose Photo"
+                                    Theme="{StaticResource AccentBtn}"
+                                    FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                    VerticalAlignment="Center"
+                                    Click="PickEditPhotoBtn_Click"/>
+                            <Button x:Name="ClearEditPhotoBtn" Grid.Column="4" Content="✕"
+                                    Theme="{StaticResource DarkBtn}"
+                                    FontSize="11" Padding="7,5" VerticalAlignment="Center"
+                                    IsVisible="False" ToolTip.Tip="Stop editing this photo"
+                                    Click="ClearEditPhotoBtn_Click"/>
+                        </Grid>
+
+                        <!-- Tool: change the whole photo, or paint just an area -->
+                        <WrapPanel>
+                            <Button x:Name="WholePhotoToolBtn" Content="🌅 Whole Photo"
+                                    Theme="{StaticResource AccentBtn}" Margin="0,0,6,0"
+                                    FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                    Click="EditToolBtn_Click" Tag="Whole"
+                                    ToolTip.Tip="Change the look of the entire picture: time of day, weather, style"/>
+                            <Button x:Name="PaintToolBtn" Content="🖌 Paint an Area"
+                                    Theme="{StaticResource DarkBtn}" Margin="0,0,6,0"
+                                    FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                    Click="EditToolBtn_Click" Tag="Paint"
+                                    ToolTip.Tip="Paint over just the part to change, like someone to remove. Everything you don't paint stays exactly as it was, at full size."/>
+                            <Button x:Name="DescribeToolBtn" Content="💬 Describe a Change"
+                                    Theme="{StaticResource DarkBtn}" Margin="0,6,0,0"
+                                    FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                    Click="EditToolBtn_Click" Tag="Describe"
+                                    ToolTip.Tip="Type the change as an instruction, like &quot;remove the man in the blue shirt&quot; or &quot;make it night&quot;. Needs an edit model such as Qwen-Image-Edit or FLUX Kontext."/>
+                        </WrapPanel>
+
+                        <!-- Paint an Area tools -->
+                        <StackPanel x:Name="PaintToolsPanel" IsVisible="False" Spacing="6">
+                            <Grid ColumnDefinitions="Auto,8,*,8,32">
+                                <TextBlock Text="Brush size" Foreground="{DynamicResource TextMuted}"
+                                           FontSize="11" FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                                <Slider x:Name="BrushSizeSlider" Grid.Column="2"
+                                        Minimum="4" Maximum="80" Value="24"
+                                        Foreground="{DynamicResource TextAccent}"
+                                        ValueChanged="BrushSizeSlider_ValueChanged"/>
+                                <TextBlock x:Name="BrushSizeLabel" Grid.Column="4" Text="24"
+                                           Foreground="{DynamicResource TextAccent}" FontSize="11" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI" VerticalAlignment="Center" HorizontalAlignment="Right"/>
+                            </Grid>
+                            <WrapPanel>
+                                <Button x:Name="EraserBtn" Content="🧽 Eraser"
+                                        Theme="{StaticResource DarkBtn}" Margin="0,0,5,0"
+                                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11" Padding="8,4"
+                                        ToolTip.Tip="Switch between painting and erasing. Right-click always erases."
+                                        Click="EraserBtn_Click"/>
+                                <Button x:Name="UndoMaskBtn" Content="↶ Undo"
+                                        Theme="{StaticResource DarkBtn}" Margin="0,0,5,0"
+                                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11" Padding="8,4"
+                                        IsEnabled="False" Click="UndoMaskBtn_Click"/>
+                                <Button x:Name="ClearMaskBtn" Content="🗑 Clear"
+                                        Theme="{StaticResource DarkBtn}"
+                                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11" Padding="8,4"
+                                        IsEnabled="False" Click="ClearMaskBtn_Click"/>
+                            </WrapPanel>
+                            <CheckBox x:Name="FillMaskedCheck" FontFamily="Segoe UI" FontSize="12"
+                                      Foreground="{DynamicResource TextPrimary}"
+                                      IsCheckedChanged="FillMaskedCheck_IsCheckedChanged"
+                                      ToolTip.Tip="Turn on to remove things: the painted area is first filled from its surroundings, so the person or object doesn't come back. Turn off to change something but keep it, like recoloring an outfit.">
+                                <TextBlock Text="Remove what I paint (fill it from the surroundings first)" TextWrapping="Wrap"/>
+                            </CheckBox>
+                        </StackPanel>
+
+                        <StackPanel x:Name="StrengthPanel" Spacing="2">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <TextBlock x:Name="StrengthTitle" Text="How much to change" Foreground="{DynamicResource TextMuted}"
+                                           FontSize="11" FontFamily="Segoe UI"/>
+                                <TextBlock x:Name="EditStrengthLabel" Grid.Column="1" Text="Medium · 55%"
+                                           Foreground="{DynamicResource TextAccent}" FontSize="11" FontWeight="SemiBold"
+                                           FontFamily="Segoe UI"/>
+                            </Grid>
+                            <Slider x:Name="EditStrengthSlider"
+                                    Minimum="0.1" Maximum="0.95" TickFrequency="0.05" Value="0.55"
+                                    IsSnapToTickEnabled="True" Foreground="{DynamicResource TextAccent}"
+                                    ValueChanged="EditStrengthSlider_ValueChanged"/>
+                            <Grid ColumnDefinitions="*,*">
+                                <TextBlock Text="Keep my photo" Foreground="{DynamicResource TextMuted}"
+                                           FontSize="10" FontFamily="Segoe UI"/>
+                                <TextBlock Grid.Column="1" Text="Reimagine it" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="10" FontFamily="Segoe UI"/>
+                            </Grid>
+                        </StackPanel>
+
+                        <TextBlock x:Name="EditHintText"
+                                   Text="Describe how the whole picture should look afterwards, for example: &quot;the same scene at night, moonlight, glowing windows&quot;. Faces and small details can shift a little."
+                                   Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
+                                   TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- Optimization Profiles -->
-                <StackPanel Grid.Row="3" Margin="0,0,0,12">
+                <StackPanel Margin="0,0,0,12">
                     <TextBlock Text="OPTIMIZE FOR"
                                Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
                                FontFamily="Segoe UI" Margin="0,0,0,5"/>
@@ -161,6 +290,7 @@
                                 FontFamily="Segoe UI Emoji,Segoe UI"
                                 ToolTip.Tip="512×512 · 20 steps · LCM — minimal GPU memory"/>
                     </StackPanel>
+                </StackPanel>
                 </StackPanel>
 
                 <!-- Prompt label + history/library buttons -->
@@ -409,8 +539,29 @@
                 <!-- Size / Steps + Generate -->
                 <Grid Grid.Row="11" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" Margin="0,10,0,0">
 
+                    <!-- Edit Photo size chips (Edit mode only; replaces aspect presets, keeps the photo's shape) -->
+                    <StackPanel x:Name="EditSizePanel" Grid.Row="0" Margin="0,0,0,8" IsVisible="False">
+                        <TextBlock Text="EDIT SIZE (keeps your photo's shape)"
+                                   Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
+                                   FontFamily="Segoe UI" Margin="0,0,0,5"/>
+                        <WrapPanel>
+                            <Button x:Name="EditSize512Btn" Content="Small · 512" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI" Margin="0,0,5,4"
+                                    Click="EditSizeBtn_Click" Tag="512"
+                                    ToolTip.Tip="Fastest. Best for SD 1.5 models"/>
+                            <Button x:Name="EditSize768Btn" Content="Medium · 768" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI" Margin="0,0,5,4"
+                                    Click="EditSizeBtn_Click" Tag="768"
+                                    ToolTip.Tip="A good balance for most models"/>
+                            <Button x:Name="EditSize1024Btn" Content="Large · 1024" Theme="{StaticResource DarkBtn}"
+                                    Padding="8,4" FontSize="11" FontFamily="Segoe UI" Margin="0,0,0,4"
+                                    Click="EditSizeBtn_Click" Tag="1024"
+                                    ToolTip.Tip="Sharpest. Best for SDXL and newer models; needs more GPU memory"/>
+                        </WrapPanel>
+                    </StackPanel>
+
                     <!-- Aspect ratio presets -->
-                    <StackPanel Grid.Row="0" Margin="0,0,0,8">
+                    <StackPanel x:Name="AspectPanel" Grid.Row="0" Margin="0,0,0,8">
                         <TextBlock Text="ASPECT RATIO"
                                    Foreground="{DynamicResource TextMuted}" FontSize="10" FontWeight="SemiBold"
                                    FontFamily="Segoe UI" Margin="0,0,0,5"/>
@@ -512,24 +663,78 @@
             </ScrollViewer>
 
             <!-- Right: image display -->
-            <Border Grid.Column="2"
+            <Border x:Name="ImageArea" Grid.Column="2"
                     Background="{DynamicResource PanelBg}"
                     BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1" CornerRadius="8"
-                    Margin="0,0,0,8">
-                <Grid>
-                    <TextBlock x:Name="ImagePlaceholder"
-                               Text="Generated image will appear here"
-                               Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="13"
-                               HorizontalAlignment="Center" VerticalAlignment="Center"
-                               TextWrapping="Wrap" TextAlignment="Center" Margin="16"/>
-                    <Image x:Name="ResultImage" Stretch="Uniform" Margin="8"
-                           IsVisible="False"/>
+                    Margin="0,0,0,8" DragDrop.AllowDrop="True">
+                <Grid RowDefinitions="*,Auto">
+                    <Grid Grid.Row="0">
+                        <TextBlock x:Name="ImagePlaceholder"
+                                   Text="Generated image will appear here"
+                                   Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center"
+                                   TextWrapping="Wrap" TextAlignment="Center" Margin="16"/>
+                        <Image x:Name="ResultImage" Stretch="Uniform" Margin="8"
+                               IsVisible="False">
+                            <Image.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.28"/>
+                                </Transitions>
+                            </Image.Transitions>
+                        </Image>
+                        <!-- Edit mode: the original photo, cross-faded against the result for Before/After -->
+                        <Image x:Name="SourceImage" Stretch="Uniform" Margin="8"
+                               IsVisible="False">
+                            <Image.Transitions>
+                                <Transitions>
+                                    <DoubleTransition Property="Opacity" Duration="0:0:0.28"/>
+                                </Transitions>
+                            </Image.Transitions>
+                        </Image>
+                        <!-- Paint an Area: brush layer aligned over SourceImage (same Margin, Uniform fit) -->
+                        <controls:MaskCanvas x:Name="MaskLayer" Margin="8" IsVisible="False"/>
+                        <Border x:Name="BeforeAfterBadge" IsVisible="False"
+                                HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16"
+                                Background="#B0000000" CornerRadius="10" Padding="9,3">
+                            <TextBlock x:Name="BeforeAfterText" Text="BEFORE"
+                                       Foreground="White" FontFamily="Segoe UI" FontSize="10" FontWeight="Bold"/>
+                        </Border>
+                        <!-- Drag-a-photo-here highlight -->
+                        <Border x:Name="DropHint" IsVisible="False"
+                                BorderBrush="{DynamicResource AccentBorder}" BorderThickness="2"
+                                CornerRadius="8" Margin="4" Background="#302A5298">
+                            <TextBlock Text="🖌 Drop to edit this photo"
+                                       Foreground="{DynamicResource TextPrimary}" FontFamily="Segoe UI Emoji,Segoe UI"
+                                       FontSize="15" FontWeight="SemiBold"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                    </Grid>
+
+                    <!-- Result actions: Before/After, keep editing, or edit a created image -->
+                    <WrapPanel x:Name="ResultActionBar" Grid.Row="1" IsVisible="False"
+                               HorizontalAlignment="Center" Margin="8,0,8,8">
+                        <Button x:Name="CompareBtn" Content="👁 Show Before"
+                                Theme="{StaticResource DarkBtn}" Margin="3"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                ToolTip.Tip="Flip between your original photo and the edited result"
+                                Click="CompareBtn_Click"/>
+                        <Button x:Name="KeepEditingBtn" Content="↪ Edit This Result"
+                                Theme="{StaticResource DarkBtn}" Margin="3"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                ToolTip.Tip="Use this result as the new starting photo, so you can make another change on top of it"
+                                Click="KeepEditingBtn_Click"/>
+                        <Button x:Name="EditCreatedBtn" Content="🖌 Edit This Image"
+                                Theme="{StaticResource DarkBtn}" Margin="3"
+                                FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12" Padding="10,5"
+                                ToolTip.Tip="Switch to Edit Photo with this picture as the starting point"
+                                Click="EditCreatedBtn_Click"/>
+                    </WrapPanel>
                 </Grid>
             </Border>
         </Grid>
 
         <!-- ── Bottom helper panels ── -->
-        <StackPanel Grid.Row="2">
+        <StackPanel Grid.Row="3">
 
             <!-- Add-model helper panel (hidden by default) -->
             <Border x:Name="AddModelPanel" IsVisible="False"
@@ -576,7 +781,7 @@
         </StackPanel>
 
         <!-- ── LLM swap status panel (shown during GPU memory operations) ── -->
-        <Border x:Name="SwapPanel" Grid.Row="3" IsVisible="False"
+        <Border x:Name="SwapPanel" Grid.Row="4" IsVisible="False"
                 Background="{DynamicResource PanelBg}"
                 BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
                 Padding="16,10">

@@ -1,0 +1,252 @@
+using System.Diagnostics;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using TalkBuddy.Backends;
+using TalkBuddy.Models;
+using TalkBuddy.Services;
+using TalkBuddy.ViewModels;
+
+namespace TalkBuddy.Views;
+
+public partial class MainWindow
+{
+    private async void SendMessage(string? textOverride = null, bool replaceLastExchange = false)
+    {
+        var text = textOverride ?? InputBox.Text?.Trim();
+        if (string.IsNullOrWhiteSpace(text) || !CanStartTurn) return;
+
+        if (_backend is LLamaSharpBackend llmReload && !llmReload.IsModelLoaded)
+        {
+            if (string.IsNullOrEmpty(_settings.LastModelPath)) { SetStatus("Choose a chat model before retrying."); return; }
+            _isIdle = false;
+            _wasStopped = false;
+            // Give Stop/Escape something to cancel. The native load itself can't be interrupted
+            // midway, but a stop means "don't send this" once the load returns.
+            var reloadCts = new CancellationTokenSource();
+            _cts = reloadCts;
+            SetSendingState(true);
+            SetStatus("Reloading chat model… (Stop cancels sending this message)");
+            string? loadError = null;
+            bool reloadStopped;
+            try
+            {
+                await llmReload.LoadModelAsync(_settings.LastModelPath, reloadCts.Token);
+                if (!llmReload.IsModelLoaded) loadError = llmReload.LastLoadException?.Message ?? "The model did not load.";
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception ex) { loadError = ex.Message; }
+            finally
+            {
+                reloadStopped = reloadCts.IsCancellationRequested;
+                if (ReferenceEquals(_cts, reloadCts)) _cts = null;
+                reloadCts.Dispose();
+            }
+            _isIdle = true;
+            _wasStopped = false;
+
+            // This reload happened implicitly (not via the picker), so the header and the tool
+            // tier's ModelInfo may be stale. Sync them to the model that is actually loaded.
+            if (llmReload.IsModelLoaded)
+            {
+                var reloaded = _models.Models.FirstOrDefault(m => m.Id == _settings.LastModelPath);
+                if (reloaded is not null && _models.Active?.Id != reloaded.Id)
+                {
+                    _models.SetActive(reloaded);
+                    SetModelDisplay(reloaded);
+                }
+            }
+
+            if (reloadStopped)
+            {
+                SetSendingState(false);
+                SetStatus(llmReload.IsModelLoaded
+                    ? "Stopped. The chat model is ready, and your message was not sent."
+                    : "Stopped before the chat model reloaded. Your message was not sent.");
+                return;
+            }
+            if (loadError is not null)
+            {
+                SetSendingState(false);
+                SetStatus($"Couldn't reload the chat model: {loadError}. Your question is kept; select a model and retry.");
+                return;
+            }
+        }
+
+        // Replace only after model preflight succeeds. The composer's next-message draft is preserved.
+        if (replaceLastExchange)
+        {
+            _chat.RemoveLastExchange();
+            while (_bobbles.Count > 0)
+            {
+                var last = _bobbles[^1]; _bobbles.RemoveAt(_bobbles.Count - 1);
+                if (last.IsUser) break;
+            }
+        }
+        if (textOverride is null) InputBox.Clear();
+        _isIdle = false; _userScrolled = false; _wasStopped = false;
+        _chat.AddUserMessage(text);
+        _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text });
+        var bubble = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true };
+        _bobbles.Add(bubble); // Always show a waiting state, including prompt-based tool turns.
+        SetSendingState(true);
+        SaveChatTurn(); // A crash or restart must not lose the unanswered question.
+        ScrollToBottom();
+
+        var cancellation = new CancellationTokenSource();
+        _cts = cancellation;
+        var ct = cancellation.Token;
+        var history = Documents.BuildHistory(_chat.GetInferenceHistory());
+        var tokens = new StreamingTextBuffer();
+        var clock = Stopwatch.StartNew();
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
+        var gate = new object();
+        string? completedText = null, error = null;
+        bool receivedCompletion = false, finished = false;
+        int lastSecond = -1;
+
+        void Flush()
+        {
+            if (finished) return;
+            if (tokens.TryFlush(out var content, out var count))
+            {
+                bubble.Content = content;
+                if (clock.Elapsed.TotalSeconds > 0.5 && count > 3 && !_wasStopped)
+                    SetStatus($"Generating… {count / clock.Elapsed.TotalSeconds:F1} tok/s");
+                ScrollToBottom();
+            }
+            int second = (int)clock.Elapsed.TotalSeconds;
+            if (second == lastSecond) return;
+            lastSecond = second;
+            bubble.ProgressText = _wasStopped ? "Stopping the reply…" : $"Waiting for a reply… {second}s";
+            if (string.IsNullOrEmpty(bubble.Content))
+                SetStatus(_wasStopped ? "Stopping the reply… retry will be available when the model stops."
+                    : $"Waiting for the model… {second}s · Stop is available if you want to retry.");
+        }
+        string End()
+        {
+            finished = true; timer.Stop(); _stopStreaming = null;
+            return tokens.Complete();
+        }
+        _stopStreaming = () =>
+        {
+            // The window is closing mid-reply. Record what already arrived so the save that
+            // follows keeps it (the normal finalizer will see `finished` and skip itself).
+            var partial = End();
+            bubble.Content = partial;
+            bubble.IsStreaming = false;
+            bubble.IsStopped = true;
+            _chat.AddAssistantMessage(partial, stopped: true,
+                failure: string.IsNullOrWhiteSpace(partial) ? "Stopped before a reply was produced. You can retry your message." : null);
+        };
+        timer.Tick += (_, _) => Flush(); timer.Start();
+        void OnToken(string token) => tokens.Append(token);
+        void OnComplete(string final) { lock (gate) { receivedCompletion = true; completedText = final; } }
+        void OnError(string message) { lock (gate) error = message; }
+        void OnThinking(string thinking) => Dispatcher.UIThread.Post(() => { if (!finished) bubble.ThinkingContent = thinking; });
+        void OnTool(string summary) => Dispatcher.UIThread.Post(() =>
+        {
+            if (finished) return;
+            Flush();
+            _bobbles.Add(new ChatBubbleVM { IsToolActivity = true, ToolSummary = summary });
+            ScrollToBottom();
+        });
+
+        Func<Task> run;
+        Action detach;
+        if (_gbnfRunner.IsActive)
+        {
+            var runner = _gbnfRunner;
+            runner.OnToken += OnToken; runner.OnComplete += OnComplete; runner.OnError += OnError;
+            runner.OnThinkingComplete += OnThinking; runner.OnToolActivity += OnTool;
+            run = () => runner.RunAsync(history, _models.Active, ct);
+            detach = () =>
+            {
+                runner.OnToken -= OnToken; runner.OnComplete -= OnComplete; runner.OnError -= OnError;
+                runner.OnThinkingComplete -= OnThinking; runner.OnToolActivity -= OnTool;
+            };
+        }
+        else if (_agentRunner.IsActive)
+        {
+            var runner = _agentRunner;
+            runner.OnToken += OnToken; runner.OnComplete += OnComplete; runner.OnError += OnError;
+            runner.OnThinkingComplete += OnThinking; runner.OnToolActivity += OnTool;
+            run = () => runner.RunAsync(history, _models.Active, ct);
+            detach = () =>
+            {
+                runner.OnToken -= OnToken; runner.OnComplete -= OnComplete; runner.OnError -= OnError;
+                runner.OnThinkingComplete -= OnThinking; runner.OnToolActivity -= OnTool;
+            };
+        }
+        else
+        {
+            var backend = _backend;
+            backend.OnToken += OnToken; backend.OnComplete += OnComplete; backend.OnError += OnError; backend.OnThinkingComplete += OnThinking;
+            run = () => backend.SendAsync(history, ct);
+            detach = () =>
+            {
+                backend.OnToken -= OnToken; backend.OnComplete -= OnComplete; backend.OnError -= OnError; backend.OnThinkingComplete -= OnThinking;
+            };
+        }
+        try { await Task.Run(run, ct); }
+        catch (OperationCanceledException) { /* The UI records cancellation after the provider releases its resources. */ }
+        catch (Exception ex) { lock (gate) error = ex.Message; }
+        finally
+        {
+            detach();
+            // Queue after thinking/tool updates, and detach before enabling another turn.
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (ReferenceEquals(_cts, cancellation)) _cts = null;
+                cancellation.Dispose();
+                if (finished) return;
+                var partial = End();
+                var stopped = _wasStopped || ct.IsCancellationRequested;
+                _wasStopped = false;
+                string? final, failure;
+                bool completed;
+                lock (gate) { final = completedText; failure = error; completed = receivedCompletion; }
+                if (!string.IsNullOrWhiteSpace(failure))
+                    failure = $"The reply failed: {failure}. Use Retry below your message to try again.";
+                else if (!completed || string.IsNullOrWhiteSpace(final))
+                    failure = stopped && string.IsNullOrWhiteSpace(partial)
+                        ? "Stopped before a reply was produced. You can retry your message."
+                        : stopped ? null : "The model finished without a reply. Use Retry below your message, or try another model.";
+
+                bubble.Content = !string.IsNullOrWhiteSpace(final) ? final : partial;
+                bubble.FailureMessage = failure ?? "";
+                bubble.IsStopped = stopped;
+                bubble.IsStreaming = false;
+                _chat.AddAssistantMessage(bubble.Content, stopped, failure);
+                _isIdle = true;
+                SetSendingState(false);
+                SaveChatTurn();
+                SelectCurrentInSidebar(); ScrollToBottom();
+                if (failure is not null) SetStatus(stopped ? "Reply stopped. Retry is available below your message." : "No completed reply. Retry is available below your message.");
+            });
+        }
+    }
+
+    private void SaveChatTurn()
+    {
+        try { AutoSaveConversation(); }
+        catch (Exception ex) { SetStatus($"Chat is still visible, but couldn't be saved: {ex.Message}"); }
+    }
+
+    private void StopBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_cts is null) return;
+        _wasStopped = true;
+        _cts.Cancel();
+        StopBtn.IsEnabled = false;
+        SetStatus("Stopping the reply… retry will be available when the model stops.");
+    }
+
+    private void RegenerateResponse() => ResendLatestPrompt(null);
+    private void ResendEditedPrompt(string text) => ResendLatestPrompt(text);
+    private void ResendLatestPrompt(string? replacement)
+    {
+        if (!CanStartTurn) return;
+        var question = _chat.GetHistory().LastOrDefault(message => message.Role == MessageRole.User);
+        if (question is not null) SendMessage(replacement ?? question.Content, replaceLastExchange: true);
+    }
+}

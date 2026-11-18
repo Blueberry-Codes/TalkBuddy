@@ -30,8 +30,36 @@ public class ChatService
     public void AddUserMessage(string content)
         => _history.Add(new ConversationMessage(MessageRole.User, content));
 
-    public void AddAssistantMessage(string content)
-        => _history.Add(new ConversationMessage(MessageRole.Assistant, content));
+    public void AddAssistantMessage(string content, bool stopped = false, string? failure = null)
+        => _history.Add(new ConversationMessage(MessageRole.Assistant, content) { IsStopped = stopped, Failure = failure });
+
+    public IReadOnlyList<ConversationMessage> GetInferenceHistory()
+    {
+        var messages = new List<ConversationMessage>();
+        for (int i = 0; i < _history.Count; i++)
+        {
+            var message = _history[i];
+            if (message.Failure is not null && string.IsNullOrWhiteSpace(message.Content))
+            {
+                // Keep the question as context, but do not turn a UI failure notice into an answer.
+                continue;
+            }
+            if (message.Role == MessageRole.User && i + 1 < _history.Count && IsStoppedWithoutReply(_history[i + 1]))
+            {
+                // The user deliberately stopped this question before any reply. Unlike a failure,
+                // it must not be carried into (merged with) their next message.
+                continue;
+            }
+            var clean = message.Failure is null ? message : message with { Failure = null };
+            if (clean.Role == MessageRole.User && messages.Count > 0 && messages[^1].Role == MessageRole.User)
+                messages[^1] = clean with { Content = messages[^1].Content + "\n\n" + clean.Content };
+            else messages.Add(clean);
+        }
+        return messages;
+
+        static bool IsStoppedWithoutReply(ConversationMessage m) =>
+            m.Role == MessageRole.Assistant && m.IsStopped && string.IsNullOrWhiteSpace(m.Content);
+    }
 
     public string? RemoveLastExchange()
     {

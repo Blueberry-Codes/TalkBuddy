@@ -16,6 +16,11 @@ public record ConversationMessage(
     string Content,
     DateTime Timestamp)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? Failure { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool IsStopped { get; init; }
+
     public ConversationMessage(MessageRole role, string content)
         : this(role, content, DateTime.Now) { }
 }

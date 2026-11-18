@@ -16,6 +16,10 @@ Built with Avalonia UI and LLamaSharp, targeting everyday, non-technical users.
 
 **Agent Tools:** Let the AI read and write files in a workspace folder you choose. Ask it to write notes, summarize documents, or organize files, all without leaving the chat window.
 
+**Documents and memory:** Attach PDF, Word (.docx), or text documents directly to a conversation, with visible excerpt limits and text snapshots saved with the chat. Open Memory to view, edit, and delete saved notes, or choose "Remember this" on a message.
+
+**Optional guidance:** The model picker offers a rough memory guide. Help includes a fully opt-in first-chat guide that puts an editable starter in the chat box and waits for you to press Send.
+
 ---
 
 ## System Requirements

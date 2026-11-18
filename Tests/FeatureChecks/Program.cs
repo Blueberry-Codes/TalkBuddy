@@ -1,0 +1,778 @@
+using System.Diagnostics;
+using System.Reflection;
+using System.Text;
+using System.Text.Json;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using DocumentFormat.OpenXml;
+using DocumentFormat.OpenXml.Packaging;
+using DocumentFormat.OpenXml.Wordprocessing;
+using TalkBuddy.Backends;
+using TalkBuddy.Controls;
+using TalkBuddy.Models;
+using TalkBuddy.Services;
+using TalkBuddy.ViewModels;
+using TalkBuddy.Views;
+using UglyToad.PdfPig.Content;
+using UglyToad.PdfPig.Core;
+using UglyToad.PdfPig.Fonts.Standard14Fonts;
+using UglyToad.PdfPig.Writer;
+using AButton = Avalonia.Controls.Button;
+using ATextBox = Avalonia.Controls.TextBox;
+using PageSize = UglyToad.PdfPig.Content.PageSize;
+
+var failures = new List<string>();
+int count = 0;
+// Image Studio reads (and clears) a crash flag on open; keep the checks away from the real one.
+ImageGenService.CrashFlagPath = System.IO.Path.Combine(AppContext.BaseDirectory, "fixtures", "imagegen_in_progress.flag");
+Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ImageGenService.CrashFlagPath)!);
+File.Delete(ImageGenService.CrashFlagPath);
+
+Check("Plain text and BOM-marked UTF-16 extract locally", () =>
+{
+    using var f = new Fixture();
+    var utf8 = f.Write("note.txt", "Hello 世界 😄");
+    var utf16 = System.IO.Path.Combine(f.Root, "unicode.md");
+    File.WriteAllText(utf16, "A UTF-16 document", Encoding.Unicode);
+    Require(DocumentReader.Read(utf8, 100).Text == "Hello 世界 😄", "UTF-8 text changed.");
+    Require(DocumentReader.Read(utf16, 100).Text == "A UTF-16 document", "UTF-16 text changed.");
+});
+Check("Word paragraphs and table text are extracted", () =>
+{
+    using var f = new Fixture();
+    var path = System.IO.Path.Combine(f.Root, "sample.docx");
+    using (var doc = WordprocessingDocument.Create(path, WordprocessingDocumentType.Document))
+    {
+        doc.AddMainDocumentPart().Document = new Document(new Body(
+            new Paragraph(new Run(new Text("A document paragraph."))),
+            new Table(new TableRow(new TableCell(new Paragraph(new Run(new Text("Table contents."))))))));
+    }
+    var result = DocumentReader.Read(path, 1000);
+    Require(result.Text.Contains("A document paragraph.") && result.Text.Contains("Table contents."), "Word text missing.");
+});
+Check("PDF text extracts and blank PDFs report that OCR may be needed", () =>
+{
+    using var f = new Fixture();
+    var builder = new PdfDocumentBuilder();
+    var page = builder.AddPage(PageSize.A4);
+    var font = builder.AddStandard14Font(Standard14Font.Helvetica);
+    page.AddText("The meeting is on Friday.", 12, new PdfPoint(30, 750), font);
+    var path = System.IO.Path.Combine(f.Root, "sample.pdf");
+    File.WriteAllBytes(path, builder.Build());
+    Require(DocumentReader.Read(path, 1000).Text.Contains("The meeting is on Friday."), "PDF text missing.");
+    var blank = new PdfDocumentBuilder();
+    blank.AddPage(PageSize.A4);
+    var emptyPath = System.IO.Path.Combine(f.Root, "scanned.pdf");
+    File.WriteAllBytes(emptyPath, blank.Build());
+    Expect<InvalidOperationException>(() => DocumentReader.Read(emptyPath, 1000));
+});
+Check("Unsupported, corrupt, binary, and oversized files fail clearly", () =>
+{
+    using var f = new Fixture();
+    Expect<ArgumentException>(() => DocumentReader.Read(f.Write("old.doc", "old format"), 100));
+    Expect<InvalidOperationException>(() => DocumentReader.Read(f.Write("broken.pdf", "not a PDF"), 100));
+    Expect<InvalidOperationException>(() => DocumentReader.Read(f.Write("binary.txt", "hello\0binary"), 100));
+    var large = System.IO.Path.Combine(f.Root, "large.txt");
+    using (var stream = File.Create(large)) stream.SetLength(DocumentReader.MaxFileBytes + 1);
+    Expect<InvalidOperationException>(() => DocumentReader.Read(large, 100));
+});
+Check("Excerpts are bounded and do not split an emoji", () =>
+{
+    using var f = new Fixture();
+    var result = DocumentReader.Read(f.Write("long.txt", new string('x', 499) + "😄 tail"), 500);
+    Require(result.IsTruncated && result.Text == new string('x', 499), "Excerpt split a UTF-16 surrogate pair.");
+});
+Check("The document tool shares extraction and retains its workspace guard", () =>
+{
+    using var f = new Fixture();
+    var builder = new PdfDocumentBuilder();
+    builder.AddPage(PageSize.A4);
+    var path = System.IO.Path.Combine(f.Root, "blank.pdf");
+    File.WriteAllBytes(path, builder.Build());
+    var executor = new ToolExecutor(new AppSettings { WorkspaceFolder = f.Root }, f.Notes);
+    Require(executor.Execute("read_document", "{\"path\":\"blank.pdf\"}").Contains("OCR"), "Tool reported page headings as document text.");
+    Require(executor.Execute("read_document", "{\"path\":\"../outside.pdf\"}").StartsWith("Access denied:"), "Tool escaped the workspace.");
+});
+Check("Attachment count, total text, duplicates, and bad-file isolation are bounded", () =>
+{
+    using var f = new Fixture();
+    var first = f.Write("one.txt", "First document.");
+    var second = f.Write("two.txt", "Second document.");
+    var third = f.Write("three.txt", new string('z', AttachmentManager.MaxTotalChars));
+    var manager = new AttachmentManager();
+    manager.AddFilesAsync(new[] { f.Write("invalid.doc", "bad"), first, first, second, third }).GetAwaiter().GetResult();
+    Require(manager.Items.Count == 3, "Failed or duplicate files affected the attachment count.");
+    Require(manager.Items.Sum(doc => doc.Text.Length) == AttachmentManager.MaxTotalChars && manager.Items[^1].IsTruncated, "Total text cap failed.");
+    manager.AddFilesAsync(new[] { f.Write("four.txt", "extra") }).GetAwaiter().GetResult();
+    Require(manager.Items.Count == 3, "File count cap failed.");
+});
+Check("Changing conversations cancels an in-flight import without attaching it to the new chat", () =>
+{
+    using var started = new ManualResetEventSlim();
+    var manager = new AttachmentManager((_, _, ct) =>
+    {
+        started.Set();
+        ct.WaitHandle.WaitOne();
+        ct.ThrowIfCancellationRequested();
+        return new DocumentText("old", false, 3);
+    });
+    var reading = manager.AddFilesAsync(new[] { "old.txt" });
+    Require(started.Wait(TimeSpan.FromSeconds(5)), "Reader did not start.");
+    manager.Restore(new[] { new DocumentAttachment { FileName = "new.txt", Text = "New conversation" } });
+    reading.GetAwaiter().GetResult();
+    Require(!manager.IsBusy && manager.Items.Single().Text == "New conversation", "Old read contaminated the new chat.");
+});
+Check("Document context reaches only the outgoing last user turn and does not mutate saved history", () =>
+{
+    var manager = new AttachmentManager();
+    manager.Restore(new[] { new DocumentAttachment { FileName = "notes.txt", Text = "Reference data", IsTruncated = true } });
+    var chat = new ChatService();
+    chat.SetSystemPrompt("Soul prompt");
+    chat.AddUserMessage("Old question"); chat.AddAssistantMessage("Old answer"); chat.AddUserMessage("Current question");
+    var outgoing = manager.BuildHistory(chat.GetHistory());
+    Require(outgoing[0].Content == "Soul prompt" && outgoing[1].Content == "Old question", "Earlier history changed.");
+    Require(outgoing[^1].Content.Contains("Reference data") && outgoing[^1].Content.Contains("USER'S REQUEST:" + Environment.NewLine + "Current question") && outgoing[^1].Content.Contains("First"), "Outgoing context incomplete.");
+    Require(chat.GetHistory()[^1].Content == "Current question", "Attachment scaffolding was stored in chat history.");
+    manager.Remove(manager.Items.Single());
+    Require(manager.BuildHistory(chat.GetHistory())[^1].Content == "Current question", "Removed document still injected.");
+});
+Check("Saved chats retain document snapshots and old chat JSON still loads", () =>
+{
+    using var f = new Fixture();
+    var record = new ConversationRecord { Messages = [new(MessageRole.User, "Question")], Attachments = [new() { FileName = "source.txt", Text = "Persisted data" }] };
+    f.Conversations.Save(record);
+    File.WriteAllText(System.IO.Path.Combine(f.Root, "conversations", "legacy.json"), "{\"Id\":\"legacy\",\"Messages\":[{\"Role\":\"User\",\"Content\":\"Old chat\"}]}");
+    var loaded = f.Conversations.LoadAll();
+    Require(loaded.Count == 2 && loaded.Single(chat => chat.Id == record.Id).Attachments.Single().Text == "Persisted data", "Document snapshot did not persist.");
+    Require(loaded.Single(chat => chat.Id == "legacy").Attachments.Count == 0, "Legacy chat deserialization failed.");
+});
+Check("Restoring malformed or excessive attachment data remains bounded", () =>
+{
+    var manager = new AttachmentManager();
+    manager.Restore(new DocumentAttachment[] { null!, new() { Text = "" }, new() { FileName = "large", Text = new string('x', 20_000) }, new() { Text = "extra" } });
+    Require(manager.Items.Count == 1 && manager.Items.Single().Text.Length == AttachmentManager.MaxTotalChars && manager.Items.Single().IsTruncated, "Restore bypassed attachment limits.");
+});
+Check("Hardware advice distinguishes GPU, CPU, unknown size, and server models", () =>
+{
+    var hardware = new HardwareProfile([new DiscreteGpu("NVIDIA", 8L << 30, 0, GpuVendor.Nvidia)], 32L << 30);
+    var small = new ModelInfo("model", "Small model", "4 GB", BackendType.LLamaSharp, 4L << 30);
+    Require(HardwareGuidance.ForChatModel(small, hardware).Summary.Contains("comfortably"), "GPU fit advice missing.");
+    Require(HardwareGuidance.ForChatModel(small, hardware, true).Summary.Contains("slower"), "CPU choice ignored.");
+    Require(HardwareGuidance.ForChatModel(small with { SizeBytes = 0 }, hardware).Summary.Contains("unknown"), "Unknown size guessed.");
+    Require(HardwareGuidance.ForChatModel(small with { Backend = BackendType.Ollama }, hardware).Summary.Contains("server"), "Server estimated from local GPU.");
+    Require(HardwareGuidance.ForChatModel(small with { SizeBytes = 60L << 30 }, hardware).Summary.Contains("smaller"), "Huge model advice missing.");
+});
+Check("Hardware advice handles multiple GPUs and unsupported GPU vendors", () =>
+{
+    var model = new ModelInfo("large", "Large model", "10 GB", BackendType.LLamaSharp, 10L << 30);
+    var multiple = new HardwareProfile([new("NVIDIA A", 8L << 30, 0, GpuVendor.Nvidia), new("NVIDIA B", 8L << 30, 1, GpuVendor.Nvidia)], 32L << 30);
+    Require(HardwareGuidance.ForChatModel(model, multiple).Summary.Contains("across"), "Multiple GPU capacity ignored.");
+    var amd = new HardwareProfile([new("AMD", 32L << 30, 0, GpuVendor.Amd)], 32L << 30);
+    Require(!HardwareGuidance.ForChatModel(model, amd).Summary.Contains("comfortably"), "CUDA-only backend promised support for another GPU vendor.");
+});
+
+// Real UI and application resources, with no application startup or real user data.
+AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+var theme = new TalkBuddy.App(); theme.Initialize();
+var resources = theme.Resources; theme.Resources = new ResourceDictionary(); Application.Current!.Resources = resources;
+var styles = theme.Styles.ToArray(); theme.Styles.Clear(); foreach (var style in styles) Application.Current.Styles.Add(style);
+TalkBuddy.App.ApplyTheme("Dark"); TalkBuddy.App.ApplyFontSize(14);
+Check("An image-engine crash is explained once on the next Image Studio open", () =>
+{
+    File.WriteAllText(ImageGenService.CrashFlagPath, @"loading|E:\Models\Image\huge_model.safetensors");
+    var studio = new ImageGenWindow(new AppSettings(), saveSettings: () => { }, reloadSettings: () => { });
+    studio.Show(); Drain();
+    var status = Find<TextBlock>(studio, "ImgStatus").Text ?? "";
+    Require(status.Contains("closed unexpectedly") && status.Contains("huge_model.safetensors") && status.Contains("Low VRAM"), $"Crash note missing: {status}");
+    Require(!File.Exists(ImageGenService.CrashFlagPath), "Crash flag was not cleared after being shown.");
+    Require(ImageGenService.TakeCrashNote() is null, "Crash note repeated.");
+    studio.Close();
+});
+
+
+Check("The attachment panel imports, displays excerpts, and locks editing during a reply", () =>
+{
+    using var f = new Fixture();
+    var panel = new AttachmentPanel();
+    var host = new Window { Content = panel, Width = 680, Height = 400 }; host.Show(); Drain();
+    Pump(panel.AddFilesAsync(new[] { f.Write("long.txt", new string('a', 9000)) }));
+    Require(panel.Manager.Items.Single().IsTruncated && Find<ScrollViewer>(panel, "DocumentsScroll").IsVisible, "Attachment display missing.");
+    panel.SetEditable(false);
+    Require(!Find<AButton>(panel, "AttachBtn").IsEnabled && !Find<ItemsControl>(panel, "DocumentsList").IsEnabled, "Documents can change during a reply.");
+    panel.SetEditable(true);
+    var remove = panel.GetVisualDescendants().OfType<AButton>().First(button => Equals(button.Content, "Remove"));
+    Click(remove);
+    Require(panel.Manager.Items.Count == 0, "Remove button did not remove the document.");
+    host.Close();
+});
+Check("The actual chat window sends document context, preserves raw messages, and regenerates without duplicates", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var panel = Find<AttachmentPanel>(main, "AttachmentArea");
+    Pump(panel.AddFilesAsync(new[] { f.Write("facts.txt", "The answer is forty-two.") }));
+    Find<ATextBox>(main, "InputBox").Text = "What is the answer?";
+    Click(Find<AButton>(main, "SendBtn"));
+    Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(backend.LastHistory.Last().Content.Contains("The answer is forty-two."), "Backend did not receive attachment text.");
+    var saved = f.Conversations.LoadAll().Single();
+    Require(saved.Messages.Last(message => message.Role == MessageRole.User).Content == "What is the answer?", "Saved message includes injected context.");
+    Require(saved.Attachments.Count == 1, "Attachment not saved.");
+    Invoke(main, "RegenerateResponse");
+    Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(backend.SendCount == 2 && f.Conversations.LoadAll().Single().Messages.Count(message => message.Role == MessageRole.User) == 1, "Regeneration duplicated the user turn.");
+    Require(GetField(main, "_imgGen") is null, "Chat-only startup loaded the image engine.");
+    main.Close();
+});
+Check("Reopened chats retain document context after the original file is moved or deleted", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var path = f.Write("source.txt", "Saved source data");
+    Pump(Find<AttachmentPanel>(main, "AttachmentArea").AddFilesAsync(new[] { path }));
+    File.Delete(path);
+    Invoke(main, "NewChatBtn_Click", null, new RoutedEventArgs());
+    Require(Find<AttachmentPanel>(main, "AttachmentArea").Manager.Items.Count == 0, "New chat retained old attachments.");
+    Find<ListBox>(main, "ConvoList").SelectedIndex = 0; Drain();
+    Require(Find<AttachmentPanel>(main, "AttachmentArea").Manager.Items.Single().Text == "Saved source data", "Saved attachment missing after reopen.");
+    Find<ATextBox>(main, "InputBox").Text = "Summarize the source.";
+    Click(Find<AButton>(main, "SendBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(backend.LastHistory.Last().Content.Contains("Saved source data"), "Reopened context depends on the original file.");
+    main.Close();
+});
+Check("Removing the last attachment from an otherwise empty chat persists the removal", () =>
+{
+    using var f = new Fixture();
+    var main = OpenMain(f, new ControlledBackend());
+    var panel = Find<AttachmentPanel>(main, "AttachmentArea");
+    Pump(panel.AddFilesAsync(new[] { f.Write("only.txt", "A document") }));
+    Require(f.Conversations.LoadAll().Single().Attachments.Count == 1, "Attaching did not save the new chat.");
+    panel.Manager.Remove(panel.Manager.Items.Single());
+    Require(f.Conversations.LoadAll().Count == 0, "The emptied chat was left behind in storage.");
+    Require(Find<ListBox>(main, "ConvoList").ItemCount == 0, "The emptied chat was left behind in the sidebar.");
+    Invoke(main, "AutoSaveConversation");
+    Require(f.Conversations.LoadAll().Count == 0, "A later save recreated the empty chat.");
+    main.Close();
+});
+Check("Stop retains buffered partial text and an error includes pending tokens", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend { Hold = true };
+    var main = OpenMain(f, backend);
+    Find<ATextBox>(main, "InputBox").Text = "A long question";
+    Click(Find<AButton>(main, "SendBtn"));
+    Require(!Find<AButton>(main, "SendBtn").IsEnabled, "Send did not become busy.");
+    Until(() => backend.EmittedTokens);
+    Click(Find<AButton>(main, "StopBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    var bubbles = (System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM>)GetField(main, "_bobbles")!;
+    Require(bubbles.Last().IsStopped && bubbles.Last().Content == "Partial response", "Stop lost buffered text.");
+    backend.Hold = false; backend.Fail = true;
+    Find<ATextBox>(main, "InputBox").Text = "Trigger a failure";
+    Click(Find<AButton>(main, "SendBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(bubbles.Last().Content.Contains("Partial response") && bubbles.Last().FailureMessage.Contains("test failure"), "Error lost pending text or its explanation.");
+    main.Close();
+});
+Check("Closing the window mid-reply saves the partial answer instead of an unanswered question", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend { Hold = true };
+    var main = OpenMain(f, backend);
+    Find<ATextBox>(main, "InputBox").Text = "Tell me a long story";
+    Click(Find<AButton>(main, "SendBtn"));
+    Until(() => backend.EmittedTokens);
+    main.Close(); Drain();
+    backend.Release(); Drain();
+    var saved = f.Conversations.LoadAll().Single().Messages.Where(m => m.Role != MessageRole.System).ToList();
+    Require(saved.Count == 2 && saved[1].Role == MessageRole.Assistant && saved[1].Content == "Partial response" && saved[1].IsStopped,
+        $"Saved on close: {string.Join(" | ", saved.Select(m => $"{m.Role}:{m.Content}"))}");
+});
+Check("An empty reply stays visible and can be retried from the user message without losing the next draft", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend { Silent = true, EmptyCompletion = true };
+    var main = OpenMain(f, backend);
+    Find<ATextBox>(main, "InputBox").Text = "Please answer this question.";
+    Click(Find<AButton>(main, "SendBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    var bubbles = Bubbles(main);
+    Require(bubbles.Last().FailureMessage.Contains("without a reply") && !bubbles.Last().IsStreaming, "Empty response disappeared.");
+    var saved = f.Conversations.LoadAll().Single();
+    Require(saved.Messages.Last().Failure is not null && saved.Messages.Last().Content == "", "Empty failure did not persist separately from answer text.");
+    Find<ATextBox>(main, "InputBox").Text = "Keep my next draft";
+    backend.Silent = false; backend.EmptyCompletion = false;
+    Click(Find<AButton>(LatestUserBubble(main), "RetryUserBtn"));
+    Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(backend.SendCount == 2 && f.Conversations.LoadAll().Single().Messages.Count(message => message.Role == MessageRole.User) == 1,
+        "Retry duplicated the prompt.");
+    Require(Find<ATextBox>(main, "InputBox").Text == "Keep my next draft" && bubbles.Last().FailureMessage == "", "Retry erased the draft or retained the old failure.");
+    if (args.Contains("--previews")) SavePreview(main, "chat-message-actions.png");
+    main.Close();
+});
+Check("Task faults and missing completion events become recoverable failed replies", () =>
+{
+    foreach (bool throwFault in new[] { false, true })
+    {
+        using var f = new Fixture();
+        var backend = new ControlledBackend { Silent = true, ThrowFault = throwFault, OmitCompletion = !throwFault };
+        var main = OpenMain(f, backend);
+        Find<ATextBox>(main, "InputBox").Text = "A question that must not disappear";
+        Click(Find<AButton>(main, "SendBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+        Require(!string.IsNullOrWhiteSpace(Bubbles(main).Last().FailureMessage) && Bubbles(main).Last(bubble => bubble.IsUser).CanRetry,
+            "Task termination left the UI stuck or removed its recovery action.");
+        if (args.Contains("--previews") && !throwFault) SavePreview(main, "chat-empty-retry.png");
+        main.Close();
+    }
+});
+Check("Retry remains unavailable until the provider's cleanup task actually finishes", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend { CleanupGate = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously) };
+    var main = OpenMain(f, backend);
+    Find<ATextBox>(main, "InputBox").Text = "Wait for cleanup";
+    Click(Find<AButton>(main, "SendBtn")); Until(() => backend.CompletionSignaled);
+    Require(!Find<AButton>(main, "SendBtn").IsEnabled && !Bubbles(main).Last(bubble => bubble.IsUser).CanRetry,
+        "Another turn could start while the previous provider still owned resources.");
+    backend.CleanupGate.TrySetResult(); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(Bubbles(main).Last(bubble => bubble.IsUser).CanRetry, "Cleanup did not restore recovery actions.");
+    main.Close();
+});
+Check("Opening and closing Image Studio while waiting neither initializes image inference nor cancels chat", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend { Hold = true, Silent = true };
+    var main = OpenMain(f, backend);
+    Find<ATextBox>(main, "InputBox").Text = "Please keep working while I inspect Image Studio";
+    Click(Find<AButton>(main, "SendBtn")); Until(() => backend.SendCount == 1);
+    Require(Bubbles(main).Last().IsStreaming && Find<AButton>(main, "StopBtn").IsVisible, "Waiting state or Stop is missing.");
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    Require(studio.IsVisible && !Find<AButton>(studio, "GenerateBtn").IsEnabled && !Find<AButton>(studio, "EnhanceBtn").IsEnabled,
+        "Studio browsing was blocked or allowed conflicting inference.");
+    var service = (ImageGenService)GetField(main, "_imgGen")!;
+    Require(GetField(service, "_progressHandler") is null && GetField(service, "_loadedModelPath") is null,
+        "Browsing initialized native image inference or loaded an image model.");
+    Click(Find<AButton>(studio, "AdvancedToggleBtn"));
+    studio.Close(); Drain();
+    Require(Bubbles(main).Last().IsStreaming && !Find<AButton>(main, "SendBtn").IsEnabled, "Closing Studio ended the chat turn.");
+    backend.Release(); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(Bubbles(main).Last().Content == "Final response" && Bubbles(main).Last().FailureMessage == "", "Chat did not complete after browsing Studio.");
+    main.Close();
+});
+Check("Image inference reserves the model while its options window remains browsable", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    typeof(ImageGenWindow).GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(studio, true);
+    Invoke(main, "UpdateChatAvailability");
+    Find<ATextBox>(main, "InputBox").Text = "Keep this draft until images finish";
+    Invoke(main, "SendMessage", null, false);
+    Require(!Find<AButton>(main, "SendBtn").IsEnabled && backend.SendCount == 0 && Find<ATextBox>(main, "InputBox").Text == "Keep this draft until images finish",
+        "Chat competed with an active image operation or lost its draft.");
+    typeof(ImageGenWindow).GetField("_busy", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(studio, false);
+    Invoke(main, "UpdateChatAvailability"); studio.Close(); main.Close();
+});
+Check("Inline edit resends only the latest exchange and preserves the composer's next draft", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    Find<ATextBox>(main, "InputBox").Text = "Original question";
+    Click(Find<AButton>(main, "SendBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Find<ATextBox>(main, "InputBox").Text = "A separate next-message draft";
+    var userBubble = LatestUserBubble(main);
+    Click(Find<AButton>(userBubble, "EditUserBtn"));
+    Find<ATextBox>(userBubble, "UserEditText").Text = "Revised question"; Drain();
+    Click(Find<AButton>(userBubble, "SendEditBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    var messages = f.Conversations.LoadAll().Single().Messages;
+    Require(messages.Count(message => message.Role == MessageRole.User) == 1 && messages.Last(message => message.Role == MessageRole.User).Content == "Revised question",
+        "Edit duplicated rather than replaced the latest exchange.");
+    Require(Find<ATextBox>(main, "InputBox").Text == "A separate next-message draft", "Inline editing overwrote the composer draft.");
+    main.Close();
+});
+Check("Reopened unanswered questions expose Retry and failure notices stay out of model context", () =>
+{
+    using var f = new Fixture();
+    f.Conversations.Save(new ConversationRecord { Messages = [new(MessageRole.User, "Unanswered question")] });
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    Find<ListBox>(main, "ConvoList").SelectedIndex = 0; Drain();
+    Require(Bubbles(main).Last().FailureMessage.Contains("no saved reply") && Bubbles(main).Last(bubble => bubble.IsUser).CanRetry,
+        "Old unanswered question has no recovery action.");
+    Click(Find<AButton>(LatestUserBubble(main), "RetryUserBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(backend.LastHistory.All(message => message.Failure is null && !message.Content.Contains("no saved reply")), "UI failure notice entered model input.");
+    main.Close();
+    var chat = new ChatService();
+    chat.AddUserMessage("failed question"); chat.AddAssistantMessage("", failure: "test failure"); chat.AddUserMessage("new question");
+    Require(chat.GetInferenceHistory().Single().Content == "failed question\n\nnew question",
+        "A failed question was lost or consecutive user turns were not combined for model templates.");
+});
+
+Check("Guided chat is opt-in and stages an editable prompt without sending or overwriting a draft", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    Require(!main.OwnedWindows.OfType<GuidedChatWindow>().Any(), "Tutorial started automatically.");
+    var guide = new GuidedChatWindow(prompt => (bool)Invoke(main, "TryUseStarterPrompt", prompt)!);
+    guide.Show(); Drain();
+    Click(Find<AButton>(guide, "WritingBtn"));
+    Find<ATextBox>(guide, "PromptText").Text = "My edited starter.";
+    Click(Find<AButton>(guide, "UseBtn"));
+    Require(!guide.IsVisible && Find<ATextBox>(main, "InputBox").Text == "My edited starter." && backend.SendCount == 0, "Guide sent or changed the edited starter.");
+    var second = new GuidedChatWindow(prompt => (bool)Invoke(main, "TryUseStarterPrompt", prompt)!);
+    second.Show(); Click(Find<AButton>(second, "StoryBtn")); Click(Find<AButton>(second, "UseBtn"));
+    Require(second.IsVisible && Find<ATextBox>(main, "InputBox").Text == "My edited starter.", "Guide overwrote a draft.");
+    Click(Find<AButton>(second, "CloseBtn")); Require(!second.IsVisible, "Optional guide cannot be dismissed.");
+    main.Close();
+});
+Check("Help opens the optional guide only on request and connects it to the main chat", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    Invoke(main, "HowToBtn_Click", null, new RoutedEventArgs()); Drain();
+    var help = (HowToWindow)GetField(main, "_howToWin")!;
+    Require(!help.OwnedWindows.OfType<GuidedChatWindow>().Any(), "Opening Help started the tutorial automatically.");
+    Click(Find<AButton>(help, "GuidedChatBtn"));
+    var guide = help.OwnedWindows.OfType<GuidedChatWindow>().Single();
+    Click(Find<AButton>(guide, "ExplainBtn")); Click(Find<AButton>(guide, "UseBtn"));
+    Require(Find<ATextBox>(main, "InputBox").Text!.Contains("rainbow") && backend.SendCount == 0, "Help guide was not connected or sent a prompt automatically.");
+    help.Close(); main.Close();
+});
+Check("Model picker displays the selected model's memory advice", () =>
+{
+    var model = new ModelInfo("small", "Small local model", "4 GB", BackendType.LLamaSharp, 4L << 30);
+    var picker = new ModelPickerWindow([model], [], model.Id, () => { }, hardware: new HardwareProfile([new DiscreteGpu("NVIDIA", 8L << 30, 0, GpuVendor.Nvidia)], 32L << 30));
+    picker.Show(); Drain();
+    Require(Find<TextBlock>(picker, "VramLabel").Text!.Contains("comfortably"), "Selected model advice not displayed.");
+    if (args.Contains("--previews")) SavePreview(picker, "model-guidance.png");
+    picker.Close();
+});
+Check("A deliberately stopped question stays out of model context, but a failed one carries forward", () =>
+{
+    var stopped = new ChatService();
+    stopped.AddUserMessage("Q1");
+    stopped.AddAssistantMessage("", stopped: true, failure: "Stopped before a reply was produced. You can retry your message.");
+    stopped.AddUserMessage("Q2");
+    var h = stopped.GetInferenceHistory();
+    Require(h.Count(m => m.Role == MessageRole.User) == 1 && h[^1].Content == "Q2", $"Stopped question leaked: {string.Join(" | ", h.Select(m => m.Content))}");
+
+    var failed = new ChatService();
+    failed.AddUserMessage("Q1");
+    failed.AddAssistantMessage("", failure: "The reply failed: test. Use Retry below your message to try again.");
+    failed.AddUserMessage("Q2");
+    Require(failed.GetInferenceHistory()[^1].Content == "Q1\n\nQ2", "A failed question should still carry forward as context.");
+
+    var partial = new ChatService();
+    partial.AddUserMessage("Q1");
+    partial.AddAssistantMessage("Half an answer", stopped: true);
+    partial.AddUserMessage("Q2");
+    Require(partial.GetInferenceHistory().Count == 3, "A stopped reply with partial text should keep its exchange.");
+});
+Check("Edit Photo sizing keeps the photo's shape in multiples of 16", () =>
+{
+    Require(ImageGenService.FitEditSize(1920, 1080, 768) == (768, 432), "Landscape size wrong.");
+    Require(ImageGenService.FitEditSize(1080, 1920, 512) == (288, 512), "Portrait size wrong.");
+    Require(ImageGenService.FitEditSize(1000, 1000, 1024) == (1024, 1024), "Square size wrong.");
+    var (w, h) = ImageGenService.FitEditSize(1366, 768, 768);
+    Require(w % 16 == 0 && h % 16 == 0 && w == 768, $"Rounding wrong: {w}x{h}.");
+    Require(ImageGenService.FitEditSize(4000, 100, 512).Height >= 256, "Very wide photos must keep a usable height.");
+});
+Check("Edit Photo source images are resized to the requested output size", () =>
+{
+    using var f = new Fixture();
+    var png = WritePng(f, "snapshot.png", 300, 200);
+    Require(ImageGenService.ReadImageSize(png) == (300, 200), "Header size not read.");
+    Require(ImageGenService.ReadImageSize(f.Write("notes.txt", "not an image")) is null, "Non-image reported a size.");
+    var load = typeof(ImageGenService).GetMethod("LoadHpphImage", BindingFlags.NonPublic | BindingFlags.Static)!;
+    var img = (HPPH.IImage)load.Invoke(null, [png, 192, 128])!;
+    Require(img.Width == 192 && img.Height == 128, $"Resized to {img.Width}x{img.Height}.");
+});
+Check("Paint an Area masks binarize, fill from surroundings, and composite only the painted region at full size", () =>
+{
+    // Mask PNG (any size) -> exact 0/255 Gray8 at the generation size.
+    byte[] maskPng;
+    using (var m = new SkiaSharp.SKBitmap(100, 100))
+    using (var c = new SkiaSharp.SKCanvas(m))
+    {
+        c.Clear(SkiaSharp.SKColors.Black);
+        using var white = new SkiaSharp.SKPaint { Color = SkiaSharp.SKColors.White };
+        c.DrawRect(40, 40, 20, 20, white);
+        c.Flush();
+        maskPng = m.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100).ToArray();
+    }
+    using var mask = PhotoMask.LoadBinaryMask(maskPng, 200, 200);
+    Require(mask.Width == 200 && PhotoMask.HasAnyPaint(mask), "Mask not loaded/resized.");
+    Require(mask.GetPixelSpan()[100 * 200 + 100] == 255 && mask.GetPixelSpan()[5 * 200 + 5] == 0, "Mask not binary in the right places.");
+
+    // Prefill replaces a red object with the surrounding green.
+    using var src = new SkiaSharp.SKBitmap(200, 200);
+    using (var c = new SkiaSharp.SKCanvas(src))
+    {
+        c.Clear(new SkiaSharp.SKColor(40, 160, 60));
+        using var red = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(220, 20, 20) };
+        c.DrawRect(80, 80, 40, 40, red);
+    }
+    using var filled = PhotoMask.Prefill(src, mask);
+    var centre = filled.GetPixel(100, 100);
+    Require(centre.Green > centre.Red + 60, $"Hole not filled from surroundings: {centre}.");
+    Require(filled.GetPixel(5, 5) == src.GetPixel(5, 5), "Prefill changed unpainted pixels.");
+
+    // Composite: full original size, untouched outside the paint, generated inside it.
+    using var original = new SkiaSharp.SKBitmap(800, 800);
+    using (var c = new SkiaSharp.SKCanvas(original)) c.Clear(new SkiaSharp.SKColor(30, 90, 200));
+    using var generated = new SkiaSharp.SKBitmap(200, 200);
+    using (var c = new SkiaSharp.SKCanvas(generated)) c.Clear(new SkiaSharp.SKColor(250, 200, 10));
+    using var merged = PhotoMask.Composite(original, generated, mask);
+    Require(merged.Width == 800 && merged.Height == 800, "Composite did not keep the original's full size.");
+    Require(merged.GetPixel(20, 20) == original.GetPixel(20, 20) && merged.GetPixel(780, 780) == original.GetPixel(780, 780), "Unpainted pixels changed.");
+    var inside = merged.GetPixel(400, 400);
+    Require(inside.Red > 240 && inside.Blue < 30, $"Painted area not replaced: {inside}.");
+});
+Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
+{
+    using var f = new Fixture();
+    var settings = new AppSettings { ImageEditLongSide = 768, ImageEditTool = "Paint" };
+    var service = new ImageGenService();
+    var studio = new ImageGenWindow(settings, imgGen: service, saveSettings: () => { }, reloadSettings: () => { });
+    studio.Width = 900; studio.Height = 860;
+    studio.Show(); Drain();
+    Click(Find<AButton>(studio, "EditModeBtn"));
+    Require(Find<StackPanel>(studio, "PaintToolsPanel").IsVisible, "Paint tools hidden for the Paint tool.");
+    var loaded = (Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "group-shot.png", 1600, 900))!;
+    Pump(loaded);
+    var layer = Find<MaskCanvas>(studio, "MaskLayer");
+    studio.UpdateLayout(); Drain();
+    Require(layer.IsVisible && layer.Bounds.Width > 0 && !layer.HasMask, "Brush layer not ready over the photo.");
+
+    // A real drag across the middle of the photo.
+    var mid = layer.TranslatePoint(new Avalonia.Point(layer.Bounds.Width / 2, layer.Bounds.Height / 2), studio)!.Value;
+    studio.MouseDown(mid, Avalonia.Input.MouseButton.Left);
+    studio.MouseMove(mid + new Avalonia.Point(60, 10), Avalonia.Input.RawInputModifiers.LeftMouseButton);
+    studio.MouseUp(mid + new Avalonia.Point(60, 10), Avalonia.Input.MouseButton.Left);
+    Drain();
+    Require(layer.HasMask && layer.ExportMaskPng() is { Length: > 0 } && Find<AButton>(studio, "UndoMaskBtn").IsEnabled, "Brush stroke not recorded.");
+    if (args.Contains("--previews")) SavePreview(studio, "paint-an-area.png");
+
+    Click(Find<AButton>(studio, "UndoMaskBtn"));
+    Require(!layer.HasMask && !Find<AButton>(studio, "ClearMaskBtn").IsEnabled, "Undo did not remove the stroke.");
+    Find<ATextBox>(studio, "PromptBox").Text = "empty wooden dock";
+    Click(Find<AButton>(studio, "GenerateBtn"));
+    Require(Find<TextBlock>(studio, "ImgStatus").Text!.StartsWith("Paint over the part"), "Apply ran with nothing painted.");
+    Require(GetField(service, "_progressHandler") is null && GetField(service, "_loadedModelPath") is null, "Painting initialized native inference.");
+
+    Click(Find<AButton>(studio, "WholePhotoToolBtn"));
+    Require(!Find<StackPanel>(studio, "PaintToolsPanel").IsVisible && !layer.IsVisible && settings.ImageEditTool == "Whole", "Whole Photo tool still shows paint tools.");
+    Require(Math.Abs(Find<Slider>(studio, "EditStrengthSlider").Value - settings.ImageEditStrength) < 0.01, "Tools did not keep separate strengths.");
+    studio.Close();
+});
+Check("Describe a Change shows instruction guidance, hides strength and brush, and remembers the tool", () =>
+{
+    using var f = new Fixture();
+    var settings = new AppSettings { ImageEditLongSide = 768 };
+    var service = new ImageGenService();
+    var studio = new ImageGenWindow(settings, imgGen: service, saveSettings: () => { }, reloadSettings: () => { });
+    studio.Show(); Drain();
+    Click(Find<AButton>(studio, "EditModeBtn"));
+    Click(Find<AButton>(studio, "DescribeToolBtn"));
+    Require(settings.ImageEditTool == "Describe", "Tool not remembered.");
+    Require(!Find<StackPanel>(studio, "StrengthPanel").IsVisible && !Find<StackPanel>(studio, "PaintToolsPanel").IsVisible, "Strength or brush still shown.");
+    Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("instruction"), "Instruction hint missing.");
+    Pump((Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "venue.png", 1200, 800))!);
+    Require(!Find<MaskCanvas>(studio, "MaskLayer").IsVisible, "Brush layer shown for instructions.");
+    Find<ATextBox>(studio, "PromptBox").Text = "make it night";
+    Click(Find<AButton>(studio, "GenerateBtn"));
+    Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("No model selected"), "Apply did not stop for a missing model.");
+    Require(GetField(service, "_progressHandler") is null, "Instruction edit initialized native inference without a model.");
+    studio.Close();
+    var reopened = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { });
+    reopened.Show(); Drain(); Click(Find<AButton>(reopened, "EditModeBtn"));
+    Require(!Find<StackPanel>(reopened, "StrengthPanel").IsVisible, "Describe tool not restored on reopen.");
+    if (args.Contains("--previews")) { reopened.Width = 900; reopened.Height = 860; SavePreview(reopened, "describe-a-change.png"); }
+    reopened.Close();
+});
+Check("Edit Photo mode loads a photo, fits its size, compares, and restores Create size without loading a model", () =>
+{
+    using var f = new Fixture();
+    var settings = new AppSettings { ImageWidth = 512, ImageHeight = 512, ImageEditLongSide = 768 };
+    var service = new ImageGenService();
+    var studio = new ImageGenWindow(settings, imgGen: service, saveSettings: () => { }, reloadSettings: () => { });
+    studio.Show(); Drain();
+    Click(Find<AButton>(studio, "EditModeBtn"));
+    Require(Find<Avalonia.Controls.Border>(studio, "EditPanel").IsVisible && !Find<StackPanel>(studio, "AspectPanel").IsVisible
+        && Find<AButton>(studio, "GenerateBtn").Content as string == "🖌 Apply Edit", "Edit mode controls not shown.");
+    var rejected = (Task<bool>)Invoke(studio, "LoadEditPhotoAsync", f.Write("notes.txt", "hello"))!;
+    Pump(rejected); Require(!rejected.Result, "A text file was accepted as a photo.");
+    var loaded = (Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "sl-snapshot.png", 1920, 1080))!;
+    Pump(loaded); Require(loaded.Result, "Photo did not load.");
+    Require(Find<ATextBox>(studio, "WidthBox").Text == "768" && Find<ATextBox>(studio, "HeightBox").Text == "432", "Size did not follow the photo.");
+    Require(Find<Avalonia.Controls.Image>(studio, "SourceImage").IsVisible && !Find<TextBlock>(studio, "ImagePlaceholder").IsVisible, "Photo not displayed.");
+    Click(Find<AButton>(studio, "EditSize1024Btn"));
+    Require(Find<ATextBox>(studio, "WidthBox").Text == "1024" && Find<ATextBox>(studio, "HeightBox").Text == "576" && settings.ImageEditLongSide == 1024, "Size chip ignored.");
+
+    // Simulate a finished edit to exercise Before/After without native inference.
+    var photo = (Avalonia.Media.Imaging.Bitmap)GetField(studio, "_editPhotoBitmap")!;
+    typeof(ImageGenWindow).GetField("_editBitmap", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(studio, photo);
+    Invoke(studio, "RefreshImageView");
+    Require(Find<TextBlock>(studio, "BeforeAfterText").Text == "AFTER" && Find<AButton>(studio, "SaveBtn").IsVisible, "Result view wrong.");
+    Click(Find<AButton>(studio, "CompareBtn"));
+    Require(Find<TextBlock>(studio, "BeforeAfterText").Text == "BEFORE" && Find<AButton>(studio, "CompareBtn").Content as string == "👁 Show After", "Compare did not show the original.");
+    if (args.Contains("--previews")) { studio.Width = 900; studio.Height = 860; SavePreview(studio, "edit-photo.png"); }
+
+    Click(Find<AButton>(studio, "CreateModeBtn"));
+    Require(Find<ATextBox>(studio, "WidthBox").Text == "512" && Find<ATextBox>(studio, "HeightBox").Text == "512"
+        && Find<StackPanel>(studio, "AspectPanel").IsVisible && !Find<AButton>(studio, "SaveBtn").IsVisible, "Create mode not restored.");
+    Require(GetField(service, "_progressHandler") is null && GetField(service, "_loadedModelPath") is null, "Edit mode initialized native inference.");
+    studio.Close();
+});
+
+if (args.Contains("--previews"))
+{
+    using var f = new Fixture();
+    var main = OpenMain(f, new ControlledBackend());
+    Pump(Find<AttachmentPanel>(main, "AttachmentArea").AddFilesAsync(new[] { f.Write("meeting-notes.txt", "The meeting is on Friday at 10 AM."), f.Write("long-report.txt", new string('a', 9000)) }));
+    SavePreview(main, "chat-attachments.png");
+    Invoke(main, "ApplySimplifiedMode", true); main.Width = 760; main.Height = 600; SavePreview(main, "simplified-attachments.png");
+    var guide = new GuidedChatWindow(_ => true); guide.Show(); Click(Find<AButton>(guide, "ExplainBtn")); SavePreview(guide, "guided-chat.png"); guide.Close(); main.Close();
+}
+Console.WriteLine($"{count - failures.Count}/{count} feature checks passed.");
+if (failures.Count > 0) Environment.ExitCode = 1;
+
+void Check(string name, Action run)
+{
+    count++;
+    try { run(); Console.WriteLine($"PASS: {name}"); }
+    catch (Exception ex) { failures.Add(name); Console.Error.WriteLine($"FAIL: {name}: {ex}"); }
+}
+static void Require(bool condition, string message) { if (!condition) throw new InvalidOperationException(message); }
+static void Expect<T>(Action action) where T : Exception
+{
+    try { action(); } catch (T) { return; }
+    throw new InvalidOperationException($"Expected {typeof(T).Name}.");
+}
+static T Find<T>(Avalonia.Controls.Control parent, string name) where T : Avalonia.Controls.Control =>
+    parent.FindControl<T>(name) ?? throw new InvalidOperationException($"Missing control: {name}");
+static void Drain() => Dispatcher.UIThread.RunJobs();
+static void Until(Func<bool> condition)
+{
+    var timer = Stopwatch.StartNew();
+    while (!condition())
+    {
+        Drain();
+        if (timer.Elapsed > TimeSpan.FromSeconds(10)) throw new TimeoutException("UI operation timed out.");
+        Thread.Sleep(1);
+    }
+    Drain();
+}
+static void Pump(Task task) { Until(() => task.IsCompleted); task.GetAwaiter().GetResult(); }
+static void Click(AButton button)
+{
+    Require(button.IsEffectivelyEnabled, $"{button.Name ?? button.Content?.ToString()} is disabled.");
+    button.RaiseEvent(new RoutedEventArgs(AButton.ClickEvent)); Drain();
+}
+static object? Invoke(object target, string method, params object?[] arguments) =>
+    target.GetType().GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(target, arguments);
+static object? GetField(object target, string name) => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(target);
+static System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM> Bubbles(MainWindow main) =>
+    (System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM>)GetField(main, "_bobbles")!;
+static ChatBubble LatestUserBubble(MainWindow main)
+{
+    main.UpdateLayout();
+    return main.GetVisualDescendants().OfType<ChatBubble>().Last(bubble => bubble.DataContext is ChatBubbleVM { IsUser: true });
+}
+static MainWindow OpenMain(Fixture fixture, ControlledBackend backend)
+{
+    var settings = new AppSettings { ShowWelcomeOnLaunch = false, OfflineMode = true, WindowWidth = 1100, WindowHeight = 760 };
+    var window = new MainWindow(settings, backend, fixture.Conversations, fixture.Notes, () => { }, initialize: false);
+    window.Show(); Drain(); Pump((Task)Invoke(window, "RefreshModelsAsync")!);
+    return window;
+}
+static string WritePng(Fixture fixture, string name, int width, int height)
+{
+    using var bmp = new SkiaSharp.SKBitmap(width, height);
+    using (var canvas = new SkiaSharp.SKCanvas(bmp))
+    {
+        using var sky = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(90, 150, 220) };
+        using var ground = new SkiaSharp.SKPaint { Color = new SkiaSharp.SKColor(70, 140, 80) };
+        canvas.DrawRect(0, 0, width, height * 0.6f, sky);
+        canvas.DrawRect(0, height * 0.6f, width, height, ground);
+    }
+    var path = System.IO.Path.Combine(fixture.Root, name);
+    using var data = bmp.Encode(SkiaSharp.SKEncodedImageFormat.Png, 90);
+    using var fs = File.Create(path); data.SaveTo(fs);
+    return path;
+}
+static void SavePreview(Window window, string name)
+{
+    AvaloniaHeadlessPlatform.ForceRenderTimerTick(3); Drain();
+    using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No rendered frame.");
+    var directory = System.IO.Path.Combine(AppContext.BaseDirectory, "previews"); Directory.CreateDirectory(directory);
+    var path = System.IO.Path.Combine(directory, name); frame.Save(path); Console.WriteLine($"Preview: {path}");
+}
+
+sealed class Fixture : IDisposable
+{
+    private readonly string _base = System.IO.Path.GetFullPath(System.IO.Path.Combine(AppContext.BaseDirectory, "fixtures"));
+    public string Root { get; }
+    public ConversationStore Conversations { get; }
+    public NotesStore Notes { get; }
+    public Fixture()
+    {
+        Root = System.IO.Path.Combine(_base, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Root);
+        Conversations = new ConversationStore(System.IO.Path.Combine(Root, "conversations"));
+        Notes = new NotesStore(System.IO.Path.Combine(Root, "Notes.md"));
+    }
+    public string Write(string name, string text) { var path = System.IO.Path.Combine(Root, name); File.WriteAllText(path, text); return path; }
+    public void Dispose()
+    {
+        var resolved = System.IO.Path.GetFullPath(Root);
+        if (!resolved.StartsWith(_base + System.IO.Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("Fixture path escaped test output.");
+        Directory.Delete(resolved, true);
+    }
+}
+sealed class ControlledBackend : ILLMBackend
+{
+    public event Action<string>? OnToken;
+    public event Action<string>? OnError;
+    public event Action<string>? OnComplete;
+    public event Action<string>? OnThinkingComplete;
+    public bool SupportsModelListing => true;
+    public bool SupportsToolCalling => false;
+    public bool Hold { get; set; }
+    public bool Fail { get; set; }
+    public bool Silent { get; set; }
+    public bool EmptyCompletion { get; set; }
+    public bool OmitCompletion { get; set; }
+    public bool ThrowFault { get; set; }
+    public bool EmittedTokens { get; private set; }
+    public bool CompletionSignaled { get; private set; }
+    public TaskCompletionSource? CleanupGate { get; set; }
+    private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public void Release() => _release.TrySetResult();
+    public int SendCount { get; private set; }
+    public IReadOnlyList<ConversationMessage> LastHistory { get; private set; } = [];
+    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([new("test", "Test model", "4 GB", BackendType.LLamaSharp, 4L << 30)]);
+    public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    {
+        SendCount++; LastHistory = history.ToList();
+        OnThinkingComplete?.Invoke("Test thinking block");
+        if (!Silent) { OnToken?.Invoke("Partial response"); EmittedTokens = true; }
+        try
+        {
+            try { if (Hold) await _release.Task.WaitAsync(ct); }
+            catch (OperationCanceledException) { OnComplete?.Invoke(Silent ? "" : "Partial response"); return; }
+            if (ThrowFault) throw new InvalidOperationException("unexpected task failure");
+            if (Fail) OnError?.Invoke("test failure");
+            else if (!OmitCompletion) { OnComplete?.Invoke(EmptyCompletion ? "" : "Final response"); CompletionSignaled = true; }
+        }
+        finally { if (CleanupGate is { } cleanup) await cleanup.Task; }
+    }
+}

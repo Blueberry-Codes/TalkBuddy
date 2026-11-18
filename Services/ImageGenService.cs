@@ -25,7 +25,19 @@ public record ImageGenParams(
     bool   UseKarras      = false,
     bool   HiresFix       = false,
     float  HiresScale     = 1.5f,
-    float  HiresDenoising = 0.5f
+    float  HiresDenoising = 0.5f,
+    // Photo editing (image-to-image). When InitImagePath is set, the photo is resized to
+    // Width x Height and redrawn; Strength is how far the result may move away from it
+    // (0 keeps the photo, 1 ignores it).
+    string? InitImagePath = null,
+    float  Strength       = 0.55f,
+    // Inpainting ("Paint an Area"): a painted mask PNG (white = repaint). Requires InitImagePath.
+    // The result is blended back into the original photo at its full resolution.
+    byte[]? MaskPng       = null,
+    bool   FillMasked     = false,  // fill the painted area from its surroundings first (for removals)
+    // Instruction editing ("Describe a Change"): InitImagePath is passed as a *reference* image
+    // that edit models (Qwen-Image-Edit, FLUX Kontext) change according to the prompt.
+    bool   UseAsReference = false
 );
 
 public class ImageGenService : IDisposable
@@ -178,25 +190,95 @@ public class ImageGenService : IDisposable
         return _archInfo;
     }
 
-    public ImageGenService()
+    public ImageGenService() { }
+
+    private void EnsureNativeEvents()
     {
         lock (_initLock)
         {
+            if (_progressHandler is not null) return;
             if (!_eventsInitialized)
             {
                 StableDiffusionCpp.InitializeEvents();
                 _eventsInitialized = true;
             }
-        }
-        _progressHandler = (_, a) => ProgressUpdated?.Invoke(a.Step, a.Steps);
-        StableDiffusionCpp.Progress += _progressHandler;
+            _progressHandler = (_, a) => ProgressUpdated?.Invoke(a.Step, a.Steps);
+            StableDiffusionCpp.Progress += _progressHandler;
 
-        _logHandler = (_, a) => OnNativeLog(a.Level.ToString(), a.Text ?? "");
-        StableDiffusionCpp.Log += _logHandler;
+            _logHandler = (_, a) => OnNativeLog(a.Level.ToString(), a.Text ?? "");
+            StableDiffusionCpp.Log += _logHandler;
+        }
+    }
+
+    // ── Crash note ────────────────────────────────────────────────────────
+    // stable-diffusion.cpp aborts the whole process on some failures (e.g. a model that doesn't
+    // fit in GPU memory), which .NET can't catch. A flag file written around native work lets the
+    // next Image Studio session explain what happened instead of the app just vanishing.
+
+    /// <summary>Settable so isolated checks never touch the real AppData flag.</summary>
+    public static string CrashFlagPath { get; set; } = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "imagegen_in_progress.flag");
+
+    private static void WriteCrashFlag(string stage, string? modelPath)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(CrashFlagPath)!);
+            File.WriteAllText(CrashFlagPath, $"{stage}|{modelPath}");
+        }
+        catch { }
+    }
+
+    private static void DeleteCrashFlag() { try { File.Delete(CrashFlagPath); } catch { } }
+
+    /// <summary>If the last session died during native image work, returns a plain-English note (once).</summary>
+    public static string? TakeCrashNote()
+    {
+        try
+        {
+            if (!File.Exists(CrashFlagPath)) return null;
+            var parts = File.ReadAllText(CrashFlagPath).Split('|', 2);
+            DeleteCrashFlag();
+            var model = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? Path.GetFileName(parts[1]) : "the image model";
+            var doing = parts[0] == "generating" ? "making an image with" : "loading";
+            return $"⚠ TalkBuddy closed unexpectedly last time while {doing} {model}. The usual causes are a model "
+                 + "that needs more GPU memory than this computer has (turn on Low VRAM, or pick a smaller model), "
+                 + "or the wrong text encoder / VAE for that model (check the hint under the encoder boxes).";
+        }
+        catch { return null; }
+    }
+
+    /// <summary>True when the last load keeps model weights in system RAM (Low VRAM, or a model bigger than the GPU).</summary>
+    public bool WeightsOffloaded { get; private set; }
+
+    /// <summary>
+    /// Rough fit test: the files that go to the GPU vs. the largest GPU's memory. Unknown GPU
+    /// memory means "don't change behaviour". Leaves ~15% for activations and the CUDA context.
+    /// </summary>
+    private bool ExceedsVram(string modelPath)
+    {
+        try
+        {
+            long vram = GpuInfo.DiscreteGpus.Select(g => g.VramBytes).DefaultIfEmpty(0).Max();
+            if (vram <= 0) return false;
+            static long Size(string? path) => !string.IsNullOrEmpty(path) && File.Exists(path) ? new FileInfo(path).Length : 0;
+            long total = Size(modelPath) + Size(LlmPath) + Size(T5xxlPath);
+            return total > vram * 0.85;
+        }
+        catch { return false; }
     }
 
     public async Task LoadModelAsync(string fullPath, CancellationToken ct = default)
     {
+        await Task.Run(EnsureNativeEvents, ct);
+        WriteCrashFlag("loading", fullPath);
+        try { await LoadModelCoreAsync(fullPath, ct); }
+        finally { DeleteCrashFlag(); }
+    }
+
+    private async Task LoadModelCoreAsync(string fullPath, CancellationToken ct)
+    {
+        await Task.Run(EnsureNativeEvents, ct);
         // Reload if model, VAE, any text encoder, the LLM encoder, or ControlNet model changed
         if (_loadedModelPath == fullPath && _loadedVaePath == VaePath
             && _loadedClipLPath == ClipLPath && _loadedClipGPath == ClipGPath
@@ -231,6 +313,10 @@ public class ImageGenService : IDisposable
         // ("tensor 'first_stage_model...' not in model file").
         var arch = InspectModel(fullPath);
 
+        // Split the model between GPU and system RAM when asked (Low VRAM) or when it simply
+        // can't fit: without this, sd.cpp tries to put it all in VRAM and aborts the process.
+        var offload = LowVramMode || await Task.Run(() => ExceedsVram(fullPath), ct);
+
         // Builds the base parameter set, routing the model path by architecture and
         // attaching external VAE, text encoders (CLIP/T5), LLM encoder, and ControlNet.
         DiffusionModelParameter Base() {
@@ -243,6 +329,7 @@ public class ImageGenService : IDisposable
             if (!string.IsNullOrEmpty(T5xxlPath))            p.T5xxlPath       = T5xxlPath;
             if (!string.IsNullOrEmpty(LlmPath))              p = p.WithLLMPath(LlmPath);
             if (!string.IsNullOrEmpty(ControlNetModelPath))  p.ControlNetPath  = ControlNetModelPath;
+            if (offload)                                     p.OffloadParamsToCPU = true;
             return p;
         }
 
@@ -290,6 +377,7 @@ public class ImageGenService : IDisposable
         }
 
         if (ct.IsCancellationRequested) return;
+        WeightsOffloaded      = offload;
         _model                = loaded;
         _loadedModelPath      = fullPath;
         _loadedVaePath        = VaePath;
@@ -320,55 +408,135 @@ public class ImageGenService : IDisposable
 
     public async Task<Bitmap> GenerateAsync(ImageGenParams p, CancellationToken ct)
     {
+        WriteCrashFlag("generating", _loadedModelPath);
+        try { return await GenerateCoreAsync(p, ct); }
+        finally { DeleteCrashFlag(); }
+    }
+
+    private async Task<Bitmap> GenerateCoreAsync(ImageGenParams p, CancellationToken ct)
+    {
         if (_model == null)
             throw new InvalidOperationException("No model loaded.");
 
-        var param = ImageGenerationParameter.TextToImage(p.Prompt)
-            .WithNegativePrompt(p.NegativePrompt)
-            .WithSize(p.Width, p.Height)
-            .WithCfg((float)p.CfgScale)
-            .WithSampler(MapSampler(p.SamplerName))
-            .WithSteps(p.Steps)
-            .WithSeed(p.Seed);
-
-        if (p.UseKarras)
-            param = param.WithScheduler(Scheduler.Karras);
-
-        if (p.HiresFix)
+        ImageGenerationParameter param;
+        SKBitmap? inpaintOriginal = null, inpaintMask = null;   // kept for the full-res composite
+        try
         {
-            param.Hires.DenoisingStrength = p.HiresDenoising;
-            param.Hires.Upscaler          = HiresUpscaler.Latent;
-            param.Hires.Scale             = p.HiresScale;
-        }
+            if (!string.IsNullOrEmpty(p.InitImagePath) && p.MaskPng is { Length: > 0 } maskPng)
+            {
+                var initPath = p.InitImagePath;
+                var (init, mask, original, maskBmp) = await Task.Run(() =>
+                {
+                    var original = SKBitmap.Decode(initPath)
+                        ?? throw new InvalidOperationException("Couldn't open the photo to edit. It may be damaged or in an unsupported format.");
+                    SKBitmap? maskBmp = null;
+                    try
+                    {
+                        using var sized = (original.Width == p.Width && original.Height == p.Height
+                            ? original.Copy()
+                            : original.Resize(new SKImageInfo(p.Width, p.Height), SKFilterQuality.High))
+                            ?? throw new InvalidOperationException("Couldn't resize the photo for editing. Try a smaller edit size or a PNG/JPG copy of it.");
+                        maskBmp = PhotoMask.LoadBinaryMask(maskPng, p.Width, p.Height);
+                        if (!PhotoMask.HasAnyPaint(maskBmp))
+                            throw new InvalidOperationException("Paint over the part of the photo you want to change first.");
+                        using var start = p.FillMasked ? PhotoMask.Prefill(sized, maskBmp) : sized.Copy();
+                        return (FromSkia(start), FromSkia(maskBmp), original, maskBmp);
+                    }
+                    catch { maskBmp?.Dispose(); original.Dispose(); throw; }
+                }, ct);
+                inpaintOriginal = original;
+                inpaintMask     = maskBmp;
+                param = ImageGenerationParameter.ImageToImage(p.Prompt, init)
+                    .WithMaskImage(mask)
+                    .WithStrength(Math.Clamp(p.Strength, 0.05f, 1f));
+            }
+            else if (!string.IsNullOrEmpty(p.InitImagePath) && p.UseAsReference)
+            {
+                var reference = await Task.Run(() => LoadHpphImage(p.InitImagePath, p.Width, p.Height), ct)
+                    ?? throw new InvalidOperationException("Couldn't open the photo to edit. It may be damaged or in an unsupported format.");
+                param = ImageGenerationParameter.TextToImage(p.Prompt)
+                    .WithRefImages([reference])
+                    .WithRefImageAutoResize(false);   // already resized to the output size above
+            }
+            else if (!string.IsNullOrEmpty(p.InitImagePath))
+            {
+                // Decode + resize off the UI thread; large screenshots take a moment.
+                var init = await Task.Run(() => LoadHpphImage(p.InitImagePath, p.Width, p.Height), ct)
+                    ?? throw new InvalidOperationException("Couldn't open the photo to edit. It may be damaged or in an unsupported format.");
+                param = ImageGenerationParameter.ImageToImage(p.Prompt, init)
+                    .WithStrength(Math.Clamp(p.Strength, 0.05f, 1f));
+            }
+            else
+            {
+                param = ImageGenerationParameter.TextToImage(p.Prompt);
+            }
 
-        // Attach active LoRAs (applied at runtime, no model reload required)
-        foreach (var ls in ActiveLoras)
+            param = param
+                .WithNegativePrompt(p.NegativePrompt)
+                .WithSize(p.Width, p.Height)
+                .WithCfg((float)p.CfgScale)
+                .WithSampler(MapSampler(p.SamplerName))
+                .WithSteps(p.Steps)
+                .WithSeed(p.Seed);
+
+            if (p.UseKarras)
+                param = param.WithScheduler(Scheduler.Karras);
+
+            if (p.HiresFix)
+            {
+                param.Hires.DenoisingStrength = p.HiresDenoising;
+                param.Hires.Upscaler          = HiresUpscaler.Latent;
+                param.Hires.Scale             = p.HiresScale;
+            }
+
+            // Attach active LoRAs (applied at runtime, no model reload required)
+            foreach (var ls in ActiveLoras)
+            {
+                if (string.IsNullOrEmpty(ls.FileName)) continue;
+                var loraPath = string.IsNullOrEmpty(LoraFolder)
+                    ? ls.FileName
+                    : Path.Combine(LoraFolder, ls.FileName);
+                if (File.Exists(loraPath))
+                    param.Loras.Add(new Lora(loraPath) { Multiplier = ls.Multiplier });
+            }
+
+            // Attach ControlNet control image (optional — requires CN model to be loaded)
+            if (!string.IsNullOrEmpty(ControlNetModelPath) && !string.IsNullOrEmpty(ControlNetImagePath)
+                && File.Exists(ControlNetImagePath))
+            {
+                var cnImage = LoadHpphImage(ControlNetImagePath);
+                if (cnImage != null)
+                    param = param.WithControlNet(cnImage);
+            }
+
+            var image = await Task.Run(() => _model.GenerateImage(param), ct);
+
+            if (image == null)
+                throw new InvalidOperationException("Generation returned null.");
+
+            var pngBytes = image.ToPng();
+            LastImageLooksBlank = LooksBlank(pngBytes);
+
+            if (inpaintOriginal is { } orig && inpaintMask is { } maskSmall && !LastImageLooksBlank)
+            {
+                // Paint an Area: blend only the painted region back into the full-size original.
+                var generatedPng = pngBytes;
+                pngBytes = await Task.Run(() =>
+                {
+                    using var generated = SKBitmap.Decode(generatedPng)
+                        ?? throw new InvalidOperationException("The edited image couldn't be read back for blending.");
+                    using var merged = PhotoMask.Composite(orig, generated, maskSmall);
+                    using var data = merged.Encode(SKEncodedImageFormat.Png, 100);
+                    return data.ToArray();
+                });
+            }
+            return new Bitmap(new MemoryStream(pngBytes));
+        }
+        finally
         {
-            if (string.IsNullOrEmpty(ls.FileName)) continue;
-            var loraPath = string.IsNullOrEmpty(LoraFolder)
-                ? ls.FileName
-                : Path.Combine(LoraFolder, ls.FileName);
-            if (File.Exists(loraPath))
-                param.Loras.Add(new Lora(loraPath) { Multiplier = ls.Multiplier });
+            inpaintOriginal?.Dispose();
+            inpaintMask?.Dispose();
         }
-
-        // Attach ControlNet control image (optional — requires CN model to be loaded)
-        if (!string.IsNullOrEmpty(ControlNetModelPath) && !string.IsNullOrEmpty(ControlNetImagePath)
-            && File.Exists(ControlNetImagePath))
-        {
-            var cnImage = LoadHpphImage(ControlNetImagePath);
-            if (cnImage != null)
-                param = param.WithControlNet(cnImage);
-        }
-
-        var image = await Task.Run(() => _model.GenerateImage(param), ct);
-
-        if (image == null)
-            throw new InvalidOperationException("Generation returned null.");
-
-        var pngBytes = image.ToPng();
-        LastImageLooksBlank = LooksBlank(pngBytes);
-        return new Bitmap(new MemoryStream(pngBytes));
     }
 
     /// <summary>
@@ -435,20 +603,61 @@ public class ImageGenService : IDisposable
         return null;
     }
 
-    // Loads an image file into HPPH.Image<ColorRGB> via SkiaSharp for use as a ControlNet control image
-    private static Image<ColorRGB>? LoadHpphImage(string path)
+    // Loads an image file into HPPH.Image<ColorRGB> via SkiaSharp (ControlNet control images and
+    // photo-edit sources). When width/height are given the image is resized to exactly that size,
+    // because the engine expects the source photo to match the output dimensions.
+    internal static Image<ColorRGB>? LoadHpphImage(string path, int? width = null, int? height = null)
     {
         try
         {
-            using var skBmp = SKBitmap.Decode(path);
-            if (skBmp == null) return null;
-            var px = new ColorRGB[skBmp.Width * skBmp.Height];
-            var skPx = skBmp.Pixels; // SKColor[]
-            for (int i = 0; i < px.Length; i++)
-                px[i] = new ColorRGB(skPx[i].Red, skPx[i].Green, skPx[i].Blue);
-            return Image<ColorRGB>.Create(px.AsSpan(), skBmp.Width, skBmp.Height);
+            using var decoded = SKBitmap.Decode(path);
+            if (decoded == null) return null;
+            SKBitmap? resized = null;
+            if (width is int w && height is int h && w > 0 && h > 0 && (w != decoded.Width || h != decoded.Height))
+                resized = decoded.Resize(new SKImageInfo(w, h), SKFilterQuality.High);
+            try { return FromSkia(resized ?? decoded); }
+            finally { resized?.Dispose(); }
         }
         catch { return null; }
+    }
+
+    /// <summary>Copies a SkiaSharp bitmap (any colour type, incl. Gray8 masks) into an HPPH RGB image for the engine.</summary>
+    internal static Image<ColorRGB> FromSkia(SKBitmap skBmp)
+    {
+        var px = new ColorRGB[skBmp.Width * skBmp.Height];
+        var skPx = skBmp.Pixels; // SKColor[]
+        for (int i = 0; i < px.Length; i++)
+            px[i] = new ColorRGB(skPx[i].Red, skPx[i].Green, skPx[i].Blue);
+        return Image<ColorRGB>.Create(px.AsSpan(), skBmp.Width, skBmp.Height);
+    }
+
+    /// <summary>Reads just an image's pixel size from its header (no full decode). Null if unreadable.</summary>
+    public static (int Width, int Height)? ReadImageSize(string path)
+    {
+        try
+        {
+            using var codec = SKCodec.Create(path);
+            if (codec == null) return null;
+            var info = codec.Info;
+            return info.Width > 0 && info.Height > 0 ? (info.Width, info.Height) : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Picks an output size for editing a photo of <paramref name="srcW"/> x <paramref name="srcH"/>:
+    /// the longer side becomes <paramref name="longSide"/>, the shorter keeps the photo's shape, and
+    /// both are rounded to multiples of 16 (every supported model family accepts that).
+    /// </summary>
+    public static (int Width, int Height) FitEditSize(int srcW, int srcH, int longSide)
+    {
+        longSide = Math.Clamp(longSide, 256, 2048);
+        if (srcW <= 0 || srcH <= 0) return (longSide, longSide);
+        static int Round16(double v) => Math.Max(256, (int)Math.Round(v / 16.0) * 16);
+        var longR = Round16(longSide);
+        return srcW >= srcH
+            ? (longR, Round16(longSide * (double)srcH / srcW))
+            : (Round16(longSide * (double)srcW / srcH), longR);
     }
 
     public void Dispose()

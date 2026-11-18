@@ -1,0 +1,45 @@
+<UserControl x:Class="TalkBuddy.Controls.AttachmentPanel"
+             xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:models="using:TalkBuddy.Models">
+    <StackPanel Spacing="6">
+        <Grid ColumnDefinitions="Auto,8,*,Auto">
+            <Button x:Name="AttachBtn" Content="📎 Attach" Theme="{StaticResource DarkBtn}"
+                    FontFamily="Segoe UI Emoji,Segoe UI" Padding="9,5" Click="AttachBtn_Click"
+                    ToolTip.Tip="Attach PDF, Word (.docx), or text documents to this conversation"/>
+            <TextBlock x:Name="SummaryLabel" Grid.Column="2" Text="Drop PDF, Word, or text documents here"
+                       TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
+                       Foreground="{DynamicResource TextMuted}"/>
+            <Button x:Name="CancelReadBtn" Grid.Column="3" Content="Cancel reading" IsVisible="False"
+                    Theme="{StaticResource DarkBtn}" Click="CancelReadBtn_Click"/>
+        </Grid>
+        <ScrollViewer x:Name="DocumentsScroll" MaxHeight="120" IsVisible="False"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <ItemsControl x:Name="DocumentsList">
+                <ItemsControl.ItemTemplate>
+                    <DataTemplate DataType="models:DocumentAttachment">
+                        <Border Background="{DynamicResource PanelBg}" CornerRadius="5" Padding="8,5" Margin="0,0,0,4">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="2">
+                                    <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" FontSize="12"
+                                               Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock Text="{Binding Description}" FontSize="11" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextMuted}"/>
+                                </StackPanel>
+                                <Button Grid.Column="1" Content="Remove" Margin="8,0,0,0" Padding="8,3" FontSize="11"
+                                        AutomationProperties.Name="{Binding FileName, StringFormat='Remove {0}'}"
+                                        Theme="{StaticResource DarkBtn}" Click="RemoveBtn_Click"
+                                        ToolTip.Tip="Remove this document from the next reply's context"/>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ItemsControl.ItemTemplate>
+            </ItemsControl>
+        </ScrollViewer>
+        <ScrollViewer x:Name="StatusScroll" MaxHeight="80" IsVisible="False"
+                      VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <TextBlock x:Name="StatusLabel" TextWrapping="Wrap" FontSize="12"
+                       Foreground="{DynamicResource TextAccent}"/>
+        </ScrollViewer>
+    </StackPanel>
+</UserControl>

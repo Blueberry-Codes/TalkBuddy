@@ -224,7 +224,7 @@
             <Rectangle x:Name="SidebarDivider" Grid.Column="1" Fill="{DynamicResource ChromeBorder}"/>
 
             <!-- Chat area -->
-            <Grid Grid.Column="2">
+            <Grid x:Name="ChatArea" Grid.Column="2" DragDrop.AllowDrop="True">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*"/>
                     <RowDefinition Height="Auto"/>
@@ -234,14 +234,17 @@
                 <Border Background="{DynamicResource ChromeBg}"
                         BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1"
                         Padding="12,6" Grid.Row="0" ZIndex="1" VerticalAlignment="Top">
-                    <Grid ColumnDefinitions="*,8,Auto">
+                    <Grid ColumnDefinitions="*,8,Auto,8,Auto">
                         <TextBlock x:Name="ChatContextLabel" Grid.Column="0"
                                    Text="—"
                                    Foreground="{DynamicResource TextFaint}"
                                    FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
                                    VerticalAlignment="Center"
                                    TextTrimming="CharacterEllipsis"/>
-                        <Button Grid.Column="2" Content="📋 Copy All" Theme="{StaticResource DarkBtn}"
+                        <Button Grid.Column="2" Content="📝 Memory" Theme="{StaticResource DarkBtn}"
+                                FontFamily="Segoe UI Emoji,Segoe UI" Padding="8,3" FontSize="11"
+                                Click="MemoryBtn_Click" ToolTip.Tip="What I remember: view, edit, and delete saved notes"/>
+                        <Button Grid.Column="4" Content="📋 Copy All" Theme="{StaticResource DarkBtn}"
                                 HorizontalAlignment="Right" Padding="8,3"
                                 FontSize="11" Click="CopyAllBtn_Click"/>
                     </Grid>
@@ -264,6 +267,8 @@
                 <Border Grid.Row="1" Background="{DynamicResource ChromeBg}"
                         BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
                         Padding="12,10">
+                    <StackPanel Spacing="8">
+                    <controls:AttachmentPanel x:Name="AttachmentArea"/>
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
@@ -296,6 +301,7 @@
                                 Margin="8,0,0,0"
                                 Click="SendBtn_Click"/>
                     </Grid>
+                    </StackPanel>
                 </Border>
             </Grid>
         </Grid>

@@ -5,7 +5,9 @@ using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using TalkBuddy.Models;
+using TalkBuddy.Services;
 using TalkBuddy.ViewModels;
+using TalkBuddy.Views;
 
 namespace TalkBuddy.Controls;
 
@@ -15,11 +17,23 @@ public partial class ChatBubble : UserControl
     private DispatcherTimer? _blinkTimer;
     private DispatcherTimer? _thinkTimer;
     private bool _blinkState;
+    private bool _isDetached;
+    private bool _editing;
 
     public ChatBubble()
     {
         InitializeComponent();
         DataContextChanged += OnDataContextChanged;
+        AttachedToVisualTree += (_, _) =>
+        {
+            _isDetached = false;
+            if (_vm is { IsToolActivity: false }) UpdateBubbleState();
+        };
+        DetachedFromVisualTree += (_, _) =>
+        {
+            _isDetached = true;
+            StopAllAnimations();
+        };
     }
 
     private void OnDataContextChanged(object? sender, EventArgs e)
@@ -27,8 +41,19 @@ public partial class ChatBubble : UserControl
         if (_vm is not null)
             _vm.PropertyChanged -= OnVmPropertyChanged;
 
+        StopAllAnimations();
+        _editing = false;
+        UserEditPanel.IsVisible = false;
+        UserText.IsVisible = true;
         _vm = DataContext as ChatBubbleVM;
-        if (_vm is null) return;
+        if (_vm is null)
+        {
+            ToolPill.IsVisible = false;
+            UserBubble.IsVisible = false;
+            UserContainer.IsVisible = false;
+            AssistantContainer.IsVisible = false;
+            return;
+        }
 
         _vm.PropertyChanged += OnVmPropertyChanged;
 
@@ -36,6 +61,7 @@ public partial class ChatBubble : UserControl
         {
             ToolPill.IsVisible           = true;
             UserBubble.IsVisible         = false;
+            UserContainer.IsVisible      = false;
             AssistantContainer.IsVisible = false;
             ToolPillText.Text            = _vm.ToolSummary;
             return;
@@ -46,6 +72,7 @@ public partial class ChatBubble : UserControl
         ToolPill.IsVisible = false;
         var isUser = _vm.Role == MessageRole.User;
         UserBubble.IsVisible         = isUser;
+        UserContainer.IsVisible      = isUser;
         AssistantContainer.IsVisible = !isUser;
 
         UpdateText();
@@ -55,8 +82,9 @@ public partial class ChatBubble : UserControl
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
     {
-        Dispatcher.UIThread.Post(() =>
+        void Update()
         {
+            if (!ReferenceEquals(sender, _vm)) return;
             if (_vm?.IsToolActivity == true)
             {
                 if (e.PropertyName == nameof(ChatBubbleVM.ToolSummary))
@@ -72,9 +100,14 @@ public partial class ChatBubble : UserControl
             else if (e.PropertyName == nameof(ChatBubbleVM.ThinkingContent))
                 UpdateThinking();
             else if (e.PropertyName is nameof(ChatBubbleVM.IsStreaming) or nameof(ChatBubbleVM.IsStopped)
-                                        or nameof(ChatBubbleVM.CanRegenerate))
+                                        or nameof(ChatBubbleVM.CanRegenerate) or nameof(ChatBubbleVM.CanRetry)
+                                        or nameof(ChatBubbleVM.IsLatestUser)
+                                        or nameof(ChatBubbleVM.FailureMessage) or nameof(ChatBubbleVM.ProgressText))
                 UpdateBubbleState();
-        });
+        }
+
+        if (Dispatcher.UIThread.CheckAccess()) Update();
+        else Dispatcher.UIThread.Post(Update);
     }
 
     private void UpdateText()
@@ -83,6 +116,7 @@ public partial class ChatBubble : UserControl
         var content = _vm.Content ?? "";
         UserText.Text      = content;
         AssistantText.Text = content;
+        AssistantText.IsVisible = !string.IsNullOrEmpty(content);
     }
 
     private void UpdateThinking()
@@ -112,6 +146,38 @@ public partial class ChatBubble : UserControl
     }
 
     private void RegenerateActionBtn_Click(object? sender, RoutedEventArgs e) => _vm?.RequestRegenerate();
+    private void RetryUserBtn_Click(object? sender, RoutedEventArgs e) => _vm?.RequestRetry();
+    private void EditUserBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_vm?.CanRetry != true) return;
+        _editing = true;
+        UserEditText.Text = _vm.Content;
+        UserEditPanel.IsVisible = true;
+        UserText.IsVisible = false;
+        UpdateBubbleState();
+        UserEditText.Focus();
+    }
+    private void CancelEditBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        _editing = false; UserEditPanel.IsVisible = false; UserText.IsVisible = true;
+        UpdateBubbleState();
+    }
+    private void SendEditBtn_Click(object? sender, RoutedEventArgs e) => _vm?.RequestEdit(UserEditText.Text?.Trim() ?? "");
+    private void UserEditText_TextChanged(object? sender, TextChangedEventArgs e)
+    {
+        if (SendEditBtn is not null) SendEditBtn.IsEnabled = _vm?.CanRetry == true && !string.IsNullOrWhiteSpace(UserEditText.Text);
+    }
+
+    private async void RememberBubble_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || _vm.IsToolActivity || _vm.IsStreaming || string.IsNullOrWhiteSpace(_vm.Content)) return;
+        if (TopLevel.GetTopLevel(this) is not Window owner) return;
+        var selected = _vm.IsUser ? UserText.SelectedText : AssistantText.SelectedText;
+        var draft = string.IsNullOrWhiteSpace(selected) ? _vm.Content : selected;
+        // Use the main window's store (isolated in tests), never a hard-coded %AppData% one.
+        var store = owner is MainWindow main ? main.Notes : new NotesStore();
+        await new NotesWindow(store, draft).ShowDialog(owner);
+    }
 
     private void ThinkToggle_Click(object? sender, RoutedEventArgs e)
     {
@@ -123,28 +189,46 @@ public partial class ChatBubble : UserControl
     private void UpdateBubbleState()
     {
         if (_vm is null) return;
+        if (_isDetached) { StopAllAnimations(); return; }
+        UserActionRow.IsVisible = _vm.IsUser && !_editing;
+        EditUserBtn.IsVisible = _vm.IsUser && _vm.IsLatestUser;
+        RetryUserBtn.IsVisible = _vm.IsUser && _vm.IsLatestUser;
+        EditUserBtn.IsEnabled = _vm.CanRetry;
+        RetryUserBtn.IsEnabled = _vm.CanRetry;
+        SendEditBtn.IsEnabled = _vm.CanRetry && !string.IsNullOrWhiteSpace(UserEditText.Text);
+        FailurePanel.IsVisible = !string.IsNullOrWhiteSpace(_vm.FailureMessage);
+        FailureText.Text = _vm.FailureMessage;
+        WaitingText.Text = _vm.ProgressText;
 
         var isThinking = _vm.IsStreaming && string.IsNullOrEmpty(_vm.Content);
         var isStreaming = _vm.IsStreaming && !string.IsNullOrEmpty(_vm.Content);
 
-        StopAllAnimations();
-
         if (isThinking)
         {
+            if (_thinkTimer is null)
+            {
+                StopAllAnimations();
+                StartThinkingAnimation();
+            }
             ThinkingDots.IsVisible = true;
             BlinkRect.IsVisible    = false;
             StoppedTag.IsVisible   = false;
-            StartThinkingAnimation();
         }
         else if (isStreaming)
         {
+            // Content updates must not restart the cursor's 500 ms blink cycle.
+            if (_blinkTimer is null)
+            {
+                StopAllAnimations();
+                BlinkRect.IsVisible = true;
+                StartBlinkAnimation();
+            }
             ThinkingDots.IsVisible = false;
-            BlinkRect.IsVisible    = true;
             StoppedTag.IsVisible   = false;
-            StartBlinkAnimation();
         }
         else
         {
+            StopAllAnimations();
             ThinkingDots.IsVisible = false;
             BlinkRect.IsVisible    = false;
             StoppedTag.IsVisible   = _vm.IsStopped;
@@ -153,9 +237,14 @@ public partial class ChatBubble : UserControl
         // Action row appears once a reply has actually finished — not mid-stream, and
         // not on an empty bubble. Regenerate is further gated to the one bubble MainWindow
         // has flagged as CanRegenerate (only ever the most recent assistant reply).
-        var showActions = !_vm.IsStreaming && !string.IsNullOrEmpty(_vm.Content);
+        var hasText = !string.IsNullOrEmpty(_vm.Content);
+        var showActions = !_vm.IsStreaming && (hasText || !string.IsNullOrWhiteSpace(_vm.FailureMessage));
         ActionRow.IsVisible           = showActions;
+        CopyActionBtn.IsVisible       = hasText;
+        RememberActionBtn.IsVisible   = hasText;
         RegenerateActionBtn.IsVisible = showActions && _vm.CanRegenerate;
+        RegenerateActionBtn.Content = string.IsNullOrWhiteSpace(_vm.FailureMessage) ? "↺" : "↻ Retry";
+        RememberAssistantMenu.IsEnabled = showActions && hasText;
     }
 
     private void StartBlinkAnimation()
@@ -165,7 +254,7 @@ public partial class ChatBubble : UserControl
         _blinkTimer.Tick += (_, _) =>
         {
             _blinkState = !_blinkState;
-            BlinkRect.IsVisible = _blinkState;
+            BlinkRect.Opacity = _blinkState ? 1 : 0;
         };
         _blinkTimer.Start();
     }
@@ -194,6 +283,7 @@ public partial class ChatBubble : UserControl
         _blinkTimer?.Stop();
         _blinkTimer = null;
         BlinkRect.IsVisible = false;
+        BlinkRect.Opacity = 1;
 
         _thinkTimer?.Stop();
         _thinkTimer = null;

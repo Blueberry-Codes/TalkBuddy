@@ -88,12 +88,7 @@ public class GbnfAgentRunner
 
             if (turn.IsMessage)
             {
-                // Stream final response in small chunks with a short delay for typewriter feel
-                foreach (var chunk in SplitIntoChunks(turn.Content, 4))
-                {
-                    OnToken?.Invoke(chunk);
-                    await Task.Delay(20); // ~50 chars/sec; no ct so stop doesn't cut off mid-word
-                }
+                await StreamMessageAsync(turn.Content, ct);
                 OnComplete?.Invoke(turn.Content);
                 return;
             }
@@ -311,6 +306,16 @@ public class GbnfAgentRunner
         }
         catch { }
         return null;
+    }
+
+    private async Task StreamMessageAsync(string content, CancellationToken ct)
+    {
+        foreach (var chunk in SplitIntoChunks(content, 4))
+        {
+            ct.ThrowIfCancellationRequested();
+            OnToken?.Invoke(chunk);
+            await Task.Delay(20, ct);
+        }
     }
 
     private static IEnumerable<string> SplitIntoChunks(string text, int size)

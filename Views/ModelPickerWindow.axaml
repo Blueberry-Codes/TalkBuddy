@@ -30,7 +30,7 @@
             <StackPanel Spacing="2">
                 <TextBlock x:Name="VramLabel"
                            FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12"
-                           Foreground="{DynamicResource TextPrimary}"/>
+                           Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
                 <TextBlock x:Name="VramNote"
                            FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
                            Foreground="{DynamicResource TextMuted}"

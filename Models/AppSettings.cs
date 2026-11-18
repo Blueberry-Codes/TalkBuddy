@@ -42,6 +42,12 @@ public class AppSettings
     public bool   ImageHiresFix     { get; set; } = false;
     public float  ImageHiresScale   { get; set; } = 1.5f;
     public float  ImageHiresDenoising { get; set; } = 0.5f;
+    public double ImageEditStrength { get; set; } = 0.55;   // Edit Photo "how much to change"
+    public int    ImageEditLongSide { get; set; } = 768;    // Edit Photo output size (longer side, px)
+    public string ImageEditTool     { get; set; } = "Whole"; // Edit Photo tool: "Whole" (img2img) / "Paint" (inpaint)
+    public double ImageInpaintStrength { get; set; } = 0.85; // "Paint an Area" strength
+    public bool   ImageInpaintFill  { get; set; } = true;    // fill painted area from surroundings first
+    public int    ImageBrushSize    { get; set; } = 24;      // brush radius, screen px
 
     // LLamaSharp / local models
     public string ModelsFolder  { get; set; } = @"E:\Models";

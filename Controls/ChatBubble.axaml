@@ -8,7 +8,7 @@
             <Setter Property="BorderThickness" Value="0"/>
             <Setter Property="Padding" Value="6,3"/>
             <Setter Property="Cursor" Value="Hand"/>
-            <Setter Property="Foreground" Value="{DynamicResource TextFaint}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
             <Setter Property="FontSize" Value="13"/>
             <Setter Property="FontFamily" Value="Segoe UI Emoji,Segoe UI"/>
         </Style>
@@ -30,6 +30,7 @@
         </Border>
 
         <!-- User bubble: right-aligned -->
+        <StackPanel x:Name="UserContainer" HorizontalAlignment="Right" IsVisible="False">
         <Border x:Name="UserBubble" Background="{DynamicResource UserBubbleBg}"
                 BorderBrush="{DynamicResource UserBubbleBorder}" BorderThickness="1"
                 BoxShadow="0 3 16 0 #70000000"
@@ -39,14 +40,35 @@
             <Border.ContextMenu>
                 <ContextMenu FontFamily="Segoe UI" FontSize="13">
                     <MenuItem Header="📋 Copy message" Click="CopyBubble_Click"/>
+                    <MenuItem Header="📝 Remember this" Click="RememberBubble_Click"/>
                 </ContextMenu>
             </Border.ContextMenu>
+            <StackPanel>
             <SelectableTextBlock x:Name="UserText"
                                  Foreground="{DynamicResource UserBubbleFg}" TextWrapping="Wrap"
                                  FontFamily="Segoe UI Emoji,Segoe UI,Segoe UI Symbol"
                                  FontSize="{DynamicResource ChatFontSize}"
                                  SelectionBrush="{DynamicResource SelectionColor}"/>
+            <StackPanel x:Name="UserEditPanel" IsVisible="False" Spacing="8" MinWidth="260" MaxWidth="490">
+                <TextBox x:Name="UserEditText" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="70" MaxHeight="200"
+                         TextChanged="UserEditText_TextChanged" FontSize="{DynamicResource ChatFontSize}"
+                         Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="Sending replaces the latest question and its reply." FontSize="11" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextMuted}"/>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="6">
+                    <Button Content="Cancel" Click="CancelEditBtn_Click" Theme="{StaticResource DarkBtn}"/>
+                    <Button x:Name="SendEditBtn" Content="Send edit" Click="SendEditBtn_Click" Theme="{StaticResource AccentBtn}"/>
+                </StackPanel>
+            </StackPanel>
+            </StackPanel>
         </Border>
+        <StackPanel x:Name="UserActionRow" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,3,4,0">
+            <Button Classes="iconBtn" Content="📋 Copy" Click="CopyBubble_Click" ToolTip.Tip="Copy your message"/>
+            <Button x:Name="EditUserBtn" Classes="iconBtn" Content="Edit" Click="EditUserBtn_Click" IsVisible="False"/>
+            <Button x:Name="RetryUserBtn" Classes="iconBtn" Content="↻ Retry" Click="RetryUserBtn_Click" IsVisible="False"
+                    ToolTip.Tip="Try the latest question again without duplicating it"/>
+        </StackPanel>
+        </StackPanel>
 
         <!-- Assistant bubble + inline action row: left-aligned -->
         <StackPanel x:Name="AssistantContainer" HorizontalAlignment="Left" IsVisible="False">
@@ -58,6 +80,8 @@
                 <Border.ContextMenu>
                     <ContextMenu FontFamily="Segoe UI" FontSize="13">
                         <MenuItem Header="📋 Copy message" Click="CopyBubble_Click"/>
+                        <MenuItem x:Name="RememberAssistantMenu" Header="📝 Remember this"
+                                  Click="RememberBubble_Click"/>
                     </ContextMenu>
                 </Border.ContextMenu>
                 <StackPanel>
@@ -107,6 +131,12 @@
                                          FontSize="{DynamicResource ChatFontSize}"
                                          SelectionBrush="{DynamicResource SelectionColor}"/>
 
+                    <Border x:Name="FailurePanel" IsVisible="False" Margin="0,6,0,0" Padding="8,6" CornerRadius="5"
+                            BorderBrush="{DynamicResource TextAccent}" BorderThickness="1">
+                        <TextBlock x:Name="FailureText" TextWrapping="Wrap" FontSize="13"
+                                   Foreground="{DynamicResource TextPrimary}"/>
+                    </Border>
+
                     <!-- Blinking cursor -->
                     <Rectangle x:Name="BlinkRect" Width="8" Height="14"
                                Fill="{DynamicResource CursorColor}"
@@ -120,6 +150,8 @@
                         <Ellipse x:Name="Dot2" Width="7" Height="7" Fill="{DynamicResource CursorColor}"
                                  Opacity="0.25" Margin="0,0,5,0"/>
                         <Ellipse x:Name="Dot3" Width="7" Height="7" Fill="{DynamicResource CursorColor}" Opacity="0.25"/>
+                        <TextBlock x:Name="WaitingText" Text="Waiting for a reply…" Margin="8,0,0,0" FontSize="12"
+                                   Foreground="{DynamicResource TextMuted}"/>
                     </StackPanel>
 
                     <!-- Stopped tag -->
@@ -137,6 +169,8 @@
                         Margin="4,3,0,0" IsVisible="False">
                 <Button x:Name="CopyActionBtn" Classes="iconBtn" Content="📋"
                         Click="CopyBubble_Click" ToolTip.Tip="Copy message"/>
+                <Button x:Name="RememberActionBtn" Classes="iconBtn" Content="📝 Remember this" Margin="2,0,0,0"
+                        Click="RememberBubble_Click" ToolTip.Tip="Edit and save this message or selected text as a note"/>
                 <Button x:Name="RegenerateActionBtn" Classes="iconBtn" Content="↺"
                         Margin="2,0,0,0" IsVisible="False"
                         Click="RegenerateActionBtn_Click" ToolTip.Tip="Regenerate this response"/>

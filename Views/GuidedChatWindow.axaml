@@ -1,0 +1,41 @@
+<Window x:Class="TalkBuddy.Views.GuidedChatWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Try a first chat (optional)" Width="620" Height="570" MinWidth="480" MinHeight="420"
+        Background="{DynamicResource AppBg}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel Margin="24" Spacing="12">
+            <TextBlock Text="Try a first chat" FontSize="22" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextAccent}"/>
+            <TextBlock Text="This guide is optional. Close it whenever you like and chat normally."
+                       TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="1. Choose a starting point" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimary}" Margin="0,6,0,0"/>
+            <WrapPanel>
+                <Button x:Name="WritingBtn" Content="Help me write" Click="WritingBtn_Click"
+                        Theme="{StaticResource DarkBtn}" Margin="0,0,8,8"/>
+                <Button x:Name="ExplainBtn" Content="Explain something" Click="ExplainBtn_Click"
+                        Theme="{StaticResource DarkBtn}" Margin="0,0,8,8"/>
+                <Button x:Name="StoryBtn" Content="Make a story" Click="StoryBtn_Click"
+                        Theme="{StaticResource DarkBtn}" Margin="0,0,0,8"/>
+            </WrapPanel>
+            <TextBlock Text="2. Make the message your own" FontWeight="SemiBold"
+                       Foreground="{DynamicResource TextPrimary}"/>
+            <TextBox x:Name="PromptText" AcceptsReturn="True" TextWrapping="Wrap" MinHeight="120" MaxHeight="220"
+                     FontSize="{DynamicResource ChatFontSize}" Padding="10" CornerRadius="6"
+                     Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                     BorderBrush="{DynamicResource ChromeBorder}"
+                     Watermark="Choose an idea above or write your own message."/>
+            <TextBlock Text="3. Choose Use in chat, then press Send when you're ready" TextWrapping="Wrap"
+                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock Text="Your message goes into the chat box so you can edit it again. If a model isn't loaded yet, choose one from Select Model first. Nothing is sent by this guide."
+                       TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock x:Name="FeedbackLabel" TextWrapping="Wrap" Foreground="{DynamicResource TextAccent}"/>
+            <WrapPanel HorizontalAlignment="Right">
+                <Button x:Name="CloseBtn" Content="Close guide" Click="CloseBtn_Click"
+                        Theme="{StaticResource DarkBtn}" Margin="0,0,8,0"/>
+                <Button x:Name="UseBtn" Content="Use in chat" Click="UseBtn_Click" Theme="{StaticResource AccentBtn}"/>
+            </WrapPanel>
+        </StackPanel>
+    </ScrollViewer>
+</Window>

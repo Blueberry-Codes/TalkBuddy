@@ -20,7 +20,23 @@ public partial class ImageGenWindow : Window
     private readonly ImageGenService    _imgGen;
     private readonly bool               _ownsImgGen;
     private readonly AppSettings        _settings;
-    private readonly LLamaSharpBackend? _llmBackend;
+    private LLamaSharpBackend? _llmBackend;
+    private readonly Func<bool> _chatBusy;
+    private readonly Action _saveSettings;
+    private readonly Action _reloadSettings;
+    private bool _enhancing;
+    private bool _reloadingChat;
+    public bool IsUsingInference => _busy || _enhancing || _reloadingChat;
+    public bool IsClosed { get; private set; }
+    public event Action? InferenceStateChanged;
+    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); }
+    public void SetChatBackend(LLamaSharpBackend? backend)
+    {
+        if (IsUsingInference) return;
+        _llmBackend = backend;
+        _llmWasUnloadedThisSession = false;
+        RefreshChatAvailability();
+    }
 
     private bool _busy;
     private bool _advancedOpen;
@@ -50,27 +66,25 @@ public partial class ImageGenWindow : Window
     };
 
     // Parameterless constructor required by Avalonia AXAML compiler
-    public ImageGenWindow()
-    {
-        InitializeComponent();
-        _settings   = new AppSettings();
-        _ownsImgGen = true;
-        _imgGen     = new ImageGenService();
-        _imgGen.ProgressUpdated += OnProgressUpdated;
-        Closing += OnWindowClosing;
-    }
+    public ImageGenWindow() : this(new AppSettings()) { }
 
     // imgGen is owned by MainWindow and shared across open/close cycles — do NOT dispose it here
-    public ImageGenWindow(AppSettings settings, LLamaSharpBackend? llmBackend = null, ImageGenService? imgGen = null)
+    public ImageGenWindow(AppSettings settings, LLamaSharpBackend? llmBackend = null, ImageGenService? imgGen = null,
+        Func<bool>? chatBusy = null, Action? saveSettings = null, Action? reloadSettings = null)
     {
         InitializeComponent();
         _settings   = settings;
+        _chatBusy = chatBusy ?? (() => false);
+        _saveSettings = saveSettings ?? settings.Save;
+        _reloadSettings = reloadSettings ?? settings.ReloadFromDisk;
         _llmBackend = llmBackend;
         _ownsImgGen = imgGen == null;
         _imgGen     = imgGen ?? new ImageGenService();
         _imgGen.ProgressUpdated += OnProgressUpdated;
+        InitEditPhoto();
         Opened  += OnOpened;
         Closing += OnWindowClosing;
+        Closed += (_, _) => { IsClosed = true; };
     }
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
@@ -78,13 +92,17 @@ public partial class ImageGenWindow : Window
         if (_closingHandled) return; // Second Close() fired by ReloadLlmAndClose — let it through
 
         _generateCts?.Cancel();
+        _enhanceCts?.Cancel();
         StopDotTimer();
         StopLoadAnim();
         _imgGen.ProgressUpdated -= OnProgressUpdated;
+        // Edit Photo sliders/checkboxes only update settings in memory; persist them now, because
+        // the next open reloads settings from disk.
+        try { _saveSettings(); } catch { }
 
         if (_llmWasUnloadedThisSession && _llmBackend != null
             && !_llmBackend.IsModelLoaded && !string.IsNullOrEmpty(_settings.LastModelPath)
-            && !_busy)
+            && !_busy && !_chatBusy())
         {
             // Reload the chat model before closing so the main chat window is ready immediately
             e.Cancel = true;
@@ -105,14 +123,17 @@ public partial class ImageGenWindow : Window
 
     private async Task ReloadLlmAndClose()
     {
+        _reloadingChat = true;
+        InferenceStateChanged?.Invoke();
         SwapPanel.IsVisible          = true;
         SwapProgress.IsIndeterminate = true;
-        SwapStatus.Text              = "Reloading chat model before closing…";
+        SwapStatus.Text              = "Putting the chat model back in memory so you can chat again. This may take a moment…";
         try
         {
             await _llmBackend!.LoadModelAsync(_settings.LastModelPath!, CancellationToken.None);
         }
         catch { }
+        finally { _reloadingChat = false; InferenceStateChanged?.Invoke(); }
         if (_ownsImgGen) _imgGen.Dispose();
         Close(); // fires OnWindowClosing again; _closingHandled=true so it's a no-op
     }
@@ -120,7 +141,7 @@ public partial class ImageGenWindow : Window
     private async void OnOpened(object? sender, EventArgs e)
     {
         Opened -= OnOpened;
-        _settings.ReloadFromDisk();
+        _reloadSettings();
         LoadControls();
         ScanModels();
         // Restore last selected image model
@@ -134,6 +155,8 @@ public partial class ImageGenWindow : Window
         ScanAndFillEncoderCombos();
         ScanAndFillCnModelCombo();
         UpdateModelRequirements();
+        RefreshChatAvailability();
+        if (ImageGenService.TakeCrashNote() is { } crashNote) ImgStatus.Text = crashNote;
     }
 
     private void LoadControls()
@@ -185,6 +208,7 @@ public partial class ImageGenWindow : Window
         HiresDenoiseCombo.SelectedItem = HiresDenoiseCombo.Items.Cast<string?>()
             .FirstOrDefault(x => x == denoiseSaved) ?? "0.5";
 
+        LoadEditControls();
         _loading = false;
         UpdateModeVisibility();
         UpdateLoraHint();
@@ -237,7 +261,7 @@ public partial class ImageGenWindow : Window
             modelInfos,
             _settings.FavoriteImageModels,
             _selectedModelFile,
-            () => _settings.Save(),
+            () => _saveSettings(),
             "Select Image Model",
             showVramHints: true);
 
@@ -246,7 +270,7 @@ public partial class ImageGenWindow : Window
 
         _selectedModelFile           = result.Id;
         _settings.LastImageModelName = result.Id;
-        _settings.Save();
+        _saveSettings();
         UpdateModelBtn();
 
         var modelPath = string.IsNullOrEmpty(folder) ? result.Id : Path.Combine(folder, result.Id);
@@ -269,7 +293,7 @@ public partial class ImageGenWindow : Window
         if (_loading) return;
         _simpleMode = SimpleModeSwitch.IsChecked == true;
         _settings.ImageStudioSimpleMode = _simpleMode;
-        _settings.Save();
+        _saveSettings();
         UpdateModeVisibility();
     }
 
@@ -279,9 +303,9 @@ public partial class ImageGenWindow : Window
         _settings.ImageGenLowVram = LowVramSwitch.IsChecked == true;
         _imgGen.LowVramMode       = _settings.ImageGenLowVram;
         _imgGen.ForceReloadOnNext(); // model must reload with new VRAM flags
-        _settings.Save();
+        _saveSettings();
         ImgStatus.Text = _settings.ImageGenLowVram
-            ? "Low VRAM on — image model will use CPU offloading; chat model freed from GPU during generation."
+            ? "Low VRAM on: the image model is split between your GPU and system RAM (slower, but bigger models fit), and the chat model may pause to make room. Chat reloads when you close this window or send a message."
             : "Low VRAM off.";
     }
 
@@ -304,6 +328,10 @@ public partial class ImageGenWindow : Window
 
         var karrasNote = profile.Karras ? " + Karras" : "";
         ImgStatus.Text = $"Profile: {tag} — {profile.Width}×{profile.Height}, {profile.Steps} steps, {profile.Sampler}{karrasNote}";
+
+        // Edit mode keeps the photo's shape: use the profile's size as the long side instead.
+        if (_editMode && int.TryParse(profile.Width, out var pw) && int.TryParse(profile.Height, out var ph))
+            ApplyEditLongSide(Math.Max(pw, ph));
     }
 
     // ── Model combo ───────────────────────────────────────────────────────
@@ -364,7 +392,7 @@ public partial class ImageGenWindow : Window
         var folder = _settings.TextEncodersFolder;
         _settings.LastLlmEncoderName = sel == "None" ? "" : sel;
         _imgGen.LlmPath              = sel == "None" || string.IsNullOrEmpty(folder) ? "" : Path.Combine(folder, sel);
-        _settings.Save();
+        _saveSettings();
         UpdateModelRequirements();
     }
 
@@ -374,6 +402,7 @@ public partial class ImageGenWindow : Window
     // exactly what to pick or download. Driven by ModelInspector.
     private void UpdateModelRequirements()
     {
+        UpdateEditHint();   // the 💬 Describe a Change note depends on the selected model
         var folder = _settings.ImageModelsFolder;
         if (string.IsNullOrEmpty(_selectedModelFile) || string.IsNullOrEmpty(folder))
         {
@@ -458,7 +487,7 @@ public partial class ImageGenWindow : Window
         var folder = _settings.TextEncodersFolder;
         _settings.LastClipLName = sel == "None" ? "" : sel;
         _imgGen.ClipLPath       = sel == "None" || string.IsNullOrEmpty(folder) ? "" : Path.Combine(folder, sel);
-        _settings.Save();
+        _saveSettings();
         UpdateModelRequirements();
     }
 
@@ -469,7 +498,7 @@ public partial class ImageGenWindow : Window
         var folder = _settings.TextEncodersFolder;
         _settings.LastClipGName = sel == "None" ? "" : sel;
         _imgGen.ClipGPath       = sel == "None" || string.IsNullOrEmpty(folder) ? "" : Path.Combine(folder, sel);
-        _settings.Save();
+        _saveSettings();
         UpdateModelRequirements();
     }
 
@@ -480,7 +509,7 @@ public partial class ImageGenWindow : Window
         var folder = _settings.TextEncodersFolder;
         _settings.LastT5xxlName = sel == "None" ? "" : sel;
         _imgGen.T5xxlPath       = sel == "None" || string.IsNullOrEmpty(folder) ? "" : Path.Combine(folder, sel);
-        _settings.Save();
+        _saveSettings();
         UpdateModelRequirements();
     }
 
@@ -534,7 +563,7 @@ public partial class ImageGenWindow : Window
             _settings.LastControlNetModelName = selected;
             _imgGen.ControlNetModelPath       = Path.Combine(folder, selected);
         }
-        _settings.Save();
+        _saveSettings();
         // Changing ControlNetModelPath changes the cache key → next Generate reloads with CN model
     }
 
@@ -624,7 +653,7 @@ public partial class ImageGenWindow : Window
             _settings.LastVaeName = selected;
             _imgGen.VaePath       = Path.Combine(folder, selected);
         }
-        _settings.Save();
+        _saveSettings();
         // Changing VaePath changes the _loadedVaePath cache key in ImageGenService,
         // so the next Generate will automatically reload the model with the new VAE.
         UpdateModelRequirements();
@@ -681,7 +710,7 @@ public partial class ImageGenWindow : Window
         if (string.IsNullOrEmpty(name) || string.IsNullOrEmpty(prompt)) return;
 
         _settings.PromptLibrary.Add(new PromptLibraryEntry { Name = name, Prompt = prompt, NegativePrompt = neg });
-        _settings.Save();
+        _saveSettings();
         SaveLibPanel.IsVisible = false;
         ImgStatus.Text = $"Saved \"{name}\" to Prompt Library.";
     }
@@ -715,7 +744,7 @@ public partial class ImageGenWindow : Window
         if (result == null) return; // cancelled
 
         _settings.ActiveLoras = result;
-        _settings.Save();
+        _saveSettings();
         _imgGen.LoraFolder  = _settings.LoraModelsFolder;
         _imgGen.ActiveLoras = result;
         UpdateLoraHint();
@@ -780,7 +809,7 @@ public partial class ImageGenWindow : Window
     {
         if (_loading) return;
         _settings.ImageKarras = KarrasCheck.IsChecked == true;
-        _settings.Save();
+        _saveSettings();
     }
 
     private void HiresCheck_IsCheckedChanged(object? sender, RoutedEventArgs e)
@@ -789,14 +818,14 @@ public partial class ImageGenWindow : Window
         var on = HiresCheck.IsChecked == true;
         HiresOptionsPanel.IsVisible   = on;
         _settings.ImageHiresFix       = on;
-        _settings.Save();
+        _saveSettings();
     }
 
     private void HiresScaleCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
         _settings.ImageHiresScale = HiresScaleCombo.SelectedIndex switch { 0 => 1.25f, 2 => 2.0f, _ => 1.5f };
-        _settings.Save();
+        _saveSettings();
     }
 
     private void HiresDenoiseCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -808,7 +837,7 @@ public partial class ImageGenWindow : Window
                 out var val))
         {
             _settings.ImageHiresDenoising = val;
-            _settings.Save();
+            _saveSettings();
         }
     }
 
@@ -899,7 +928,7 @@ public partial class ImageGenWindow : Window
             {
                 _selectedModelFile           = match;
                 _settings.LastImageModelName = match;
-                _settings.Save();
+                _saveSettings();
                 UpdateModelBtn();
             }
         }
@@ -934,7 +963,7 @@ public partial class ImageGenWindow : Window
         {
             if (totalSteps <= 0) return;
             GenProgressBar.Value = step * 100.0 / totalSteps;
-            ImgStatus.Text = $"Generating… step {step}/{totalSteps}";
+            ImgStatus.Text = $"Generating… step {step}/{totalSteps}" + (_imgGen.WeightsOffloaded ? "  (model split between GPU and system RAM, so this is slower)" : "");
 
             var now = DateTime.Now;
             _stepOneTime ??= now;
@@ -1016,6 +1045,11 @@ public partial class ImageGenWindow : Window
 
     private async void EnhanceBtn_Click(object? sender, RoutedEventArgs e)
     {
+        if (_chatBusy() || IsUsingInference)
+        {
+            ImgStatus.Text = "Finish the current model operation before enhancing a prompt. You can still browse the options.";
+            return;
+        }
         if (_llmBackend == null)
         {
             ImgStatus.Text = "No chat model backend available.";
@@ -1036,6 +1070,9 @@ public partial class ImageGenWindow : Window
 
         _enhanceCts?.Cancel();
         _enhanceCts = new CancellationTokenSource();
+        _enhancing = true;
+        InferenceStateChanged?.Invoke();
+        RefreshChatAvailability();
         EnhanceBtn.IsEnabled = false;
         EnhanceBtn.Content   = "✨ Enhancing…";
         ImgStatus.Text       = "Enhancing prompt with chat model…";
@@ -1061,7 +1098,7 @@ public partial class ImageGenWindow : Window
         _llmBackend.OnError    += OnErr;
         try
         {
-            await _llmBackend.SendAsync(history, _enhanceCts.Token);
+            await Task.Run(() => _llmBackend.SendAsync(history, _enhanceCts.Token));
             var enhanced = result.ToString().Trim();
             if (!string.IsNullOrEmpty(enhanced))
             {
@@ -1079,6 +1116,9 @@ public partial class ImageGenWindow : Window
             EnhanceBtn.Content   = "✨ Enhance";
             _enhanceCts?.Dispose();
             _enhanceCts = null;
+            _enhancing = false;
+            RefreshChatAvailability();
+            InferenceStateChanged?.Invoke();
         }
     }
 
@@ -1093,6 +1133,19 @@ public partial class ImageGenWindow : Window
         CnModelCombo.IsEnabled     = !locked;
         LowVramSwitch.IsEnabled    = !locked;
         RefreshModelsBtn.IsEnabled = !locked;
+        SetEditControlsLocked(locked);
+        RefreshChatAvailability();
+    }
+
+    public void RefreshChatAvailability()
+    {
+        bool chatBusy = _chatBusy();
+        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat);
+        EnhanceBtn.IsEnabled = !chatBusy && !IsUsingInference;
+        if (chatBusy && !IsUsingInference)
+            ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
+        else if (ImgStatus.Text?.StartsWith("Chat is replying.", StringComparison.Ordinal) == true)
+            ImgStatus.Text = "Ready. Browsing options does not unload the chat model.";
     }
 
     // ── Generate ──────────────────────────────────────────────────────────
@@ -1105,8 +1158,46 @@ public partial class ImageGenWindow : Window
             return;
         }
 
+        if (_chatBusy() || _enhancing || _reloadingChat)
+        {
+            ImgStatus.Text = "Wait for the current reply to finish or stop it before generating. Browsing options is available now.";
+            return;
+        }
+
+        if (_loadingPhoto) { ImgStatus.Text = "Wait a moment for the photo to finish opening."; return; }
+        var editing   = _editMode;
+        var editPhoto = _editPhotoPath;
+        if (editing && (editPhoto is null || !File.Exists(editPhoto)))
+        {
+            ImgStatus.Text = "Choose a photo to edit first: click 📂 Choose Photo, or drag one onto the picture area.";
+            return;
+        }
+        // Paint an Area: snapshot the painted mask now (the canvas stays editable after the run).
+        byte[]? maskPng = null;
+        if (editing && PaintTool)
+        {
+            maskPng = MaskLayer.ExportMaskPng();
+            if (maskPng is null)
+            {
+                ImgStatus.Text = "Paint over the part of the photo you want to change first (click 👁 Show Before if you're looking at a result).";
+                return;
+            }
+        }
+        var fillMasked = FillMaskedCheck.IsChecked == true;
+        // 💬 Describe a Change: the photo is a reference the model edits per the instruction.
+        var describing = editing && DescribeTool;
+        if (describing && SelectedModelCannotFollowInstructions())
+        {
+            ImgStatus.Text = "This model can't follow edit instructions (it's a classic SD/SDXL model). Use 🌅 Whole Photo or 🖌 Paint an Area, or pick an edit model like Qwen-Image-Edit or FLUX Kontext.";
+            return;
+        }
+
         var prompt = PromptBox.Text?.Trim() ?? "";
-        if (string.IsNullOrEmpty(prompt)) return;
+        if (string.IsNullOrEmpty(prompt))
+        {
+            if (editing) ImgStatus.Text = "Describe how the picture should look after the edit, for example \"the same scene at sunset\".";
+            return;
+        }
 
         var selectedFile = _selectedModelFile;
         if (string.IsNullOrEmpty(selectedFile))
@@ -1129,13 +1220,14 @@ public partial class ImageGenWindow : Window
             return;
         }
 
+        Avalonia.Media.Imaging.Bitmap? replacedResult = null;   // freed once the new result is on screen
         _busy = true;
+        InferenceStateChanged?.Invoke();
         _generateCts = new CancellationTokenSource();
         SetControlsLocked(true);
         GenerateBtn.Content           = "⏹ Stop";
         ImgStatus.Text                = "";
-        ResultImage.IsVisible         = false;
-        ImagePlaceholder.IsVisible    = true;
+        RefreshImageView();
         SaveBtn.IsVisible             = false;
         GenProgressBar.Value          = 0;
         GenProgressBar.IsVisible      = true;
@@ -1184,8 +1276,13 @@ public partial class ImageGenWindow : Window
                                      System.Globalization.CultureInfo.InvariantCulture,
                                      out var hd) ? hd : 0.5f;
 
-            _settings.ImageWidth           = width;
-            _settings.ImageHeight          = height;
+            // Edit sizes follow the photo; don't overwrite the Create-mode size with them.
+            // (Edit strengths are kept per tool by EditStrengthSlider_ValueChanged.)
+            if (!editing)
+            {
+                _settings.ImageWidth       = width;
+                _settings.ImageHeight      = height;
+            }
             _settings.ImageSteps           = steps;
             _settings.ImageSeed            = seed;
             _settings.ImageCfgScale        = CfgSlider.Value;
@@ -1196,7 +1293,7 @@ public partial class ImageGenWindow : Window
             _settings.ImageHiresDenoising  = hiresDenoise;
             _settings.LastImageModelName   = selectedFile;
             SavePromptToHistory(prompt, NegPromptBox.Text?.Trim() ?? "");
-            _settings.Save();
+            _saveSettings();
 
             var p = new ImageGenParams(
                 Prompt:         prompt,
@@ -1208,17 +1305,22 @@ public partial class ImageGenWindow : Window
                 SamplerName:    sampler,
                 Seed:           seed,
                 UseKarras:      useKarras,
-                HiresFix:       useHires,
+                HiresFix:       useHires && !editing,   // hires fix is a text-to-image second pass
                 HiresScale:     hiresScale,
-                HiresDenoising: hiresDenoise
+                HiresDenoising: hiresDenoise,
+                InitImagePath:  editing ? editPhoto : null,
+                Strength:       (float)EditStrengthSlider.Value,
+                MaskPng:        maskPng,
+                FillMasked:     fillMasked,
+                UseAsReference: describing
             );
 
             var bmp = await _imgGen.GenerateAsync(p, _generateCts.Token);
-            _lastBitmap                = bmp;
-            ResultImage.Source         = bmp;
-            ResultImage.IsVisible      = true;
-            ImagePlaceholder.IsVisible = false;
-            SaveBtn.IsVisible          = true;
+            _lastBitmap = bmp;
+            replacedResult = editing ? _editBitmap : _createBitmap;
+            if (editing) { _editBitmap = bmp; _editSavedPath = null; _showingBefore = false; }
+            else         { _createBitmap = bmp; _createSavedPath = null; }
+            SaveBtn.IsVisible = true;   // the picture area itself is refreshed in finally, once _busy clears
 
             // Auto-save to Generations folder
             var genFolder = string.IsNullOrEmpty(_settings.GenerationsFolder)
@@ -1233,9 +1335,11 @@ public partial class ImageGenWindow : Window
                 var raw      = prompt.Length > 30 ? prompt[..30] : prompt;
                 var safe     = new string(raw.Select(c => char.IsLetterOrDigit(c) || c == ' ' ? c : '_').ToArray())
                                    .Trim().Replace(' ', '_');
-                var autoPath = Path.Combine(genFolder, $"talkbuddy_{stamp}_{safe}.png");
+                var prefix   = editing ? "talkbuddy_edit" : "talkbuddy";
+                var autoPath = Path.Combine(genFolder, $"{prefix}_{stamp}_{safe}.png");
                 await Task.Run(() => { using var fs = File.Create(autoPath); bmp.Save(fs); });
                 autoSaved = true;
+                if (editing) _editSavedPath = autoPath; else _createSavedPath = autoPath;
             }
             catch { }
 
@@ -1283,10 +1387,14 @@ public partial class ImageGenWindow : Window
             TimeRemainingLabel.IsVisible = false;
             SetControlsLocked(false);
             _busy = false;
+            RefreshChatAvailability();
+            InferenceStateChanged?.Invoke();
             _generateCts?.Dispose();
             _generateCts             = null;
-            GenerateBtn.Content      = "✨ Generate";
+            GenerateBtn.Content      = GenerateIdleLabel;
             GenProgressBar.IsVisible = false;
+            RefreshImageView();
+            ReleaseUnused(replacedResult);
             if (_pendingDispose && _ownsImgGen) { _pendingDispose = false; _imgGen.Dispose(); }
         }
     }

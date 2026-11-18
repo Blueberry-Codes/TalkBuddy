@@ -1,10 +1,12 @@
 using System.Collections.Generic;
 using Avalonia.Controls;
+using Avalonia.Interactivity;
 
 namespace TalkBuddy.Views;
 
 public partial class HowToWindow : Window
 {
+    private readonly Func<string, bool>? _useStarter;
     private record HelpEntry(string Title, string Body);
 
     private static readonly Dictionary<string, HelpEntry> _content = new()
@@ -24,6 +26,85 @@ public partial class HowToWindow : Window
             To get started, pick a chat model from the dropdown at the top of the window, type a message in the box at the bottom, and click Send (or press Ctrl+Enter). The AI will start responding right away.
 
             If you're not sure where to begin, try asking it something simple like "Tell me a fun fact" or "Help me write a short birthday message."
+            """),
+
+        ["Retrying and Editing Messages"] = new("Retrying and Editing Messages",
+            """
+            Your messages have a Copy action underneath. Your most recent question also has Edit and Retry.
+
+            • Retry asks the same question again, replacing its latest reply without adding a duplicate question. Text you've already typed for your next message is kept.
+            • Edit opens a small editor on your latest question. Send edit replaces that question and its reply; Cancel leaves them unchanged. Your next-message draft is kept separately.
+            • The latest assistant reply still has a Regenerate action. A failed or empty reply shows an explanation and a labelled Retry action too.
+
+            If the model finishes without an answer or an operation fails, TalkBuddy keeps the question and shows what happened. These notices are saved with the conversation. An older saved question with no reply can also be retried after reopening it.
+
+            While the model is working, a waiting indicator and elapsed seconds remain visible. Use Stop if you want to cancel. Retry becomes available after the model has stopped and released its resources; TalkBuddy does not start a second generation on top of one that is still stopping.
+
+            You can open Image Studio just to browse options while chat is replying. Browsing does not load image models or pause chat. Generate and Enhance are available after chat finishes or stops; chat waits while an image operation or prompt enhancement uses the shared model/GPU. Changing the selected chat model keeps your current conversation; use New Chat for a fresh start.
+            """),
+
+        ["Optional Guided Chat"] = new("Optional Guided Chat",
+            """
+            The first-chat guide is completely optional. It never opens by itself and never blocks normal chat.
+
+            To try it, click "Try a guided chat (optional)" above this Help window's topic list. Choose writing, explaining, or storytelling, then edit the sample message to suit you.
+
+            "Use in chat" puts your message into the main chat box. It does not send anything. Choose a model if needed, edit the message again if you like, and press Send when you're ready.
+
+            If you already have a draft or an answer is in progress, the guide keeps your current work and asks you to finish or clear it first. Close the guide whenever you like. You can open it again from Help at any time.
+            """),
+
+        ["Model Memory Guide"] = new("Model Memory Guide",
+            """
+            When you select a chat model in the model picker, a plain-English guide explains how comfortably it may run on your computer.
+
+            • "Should run comfortably on your GPU" means the file size appears to leave room on a supported NVIDIA GPU.
+            • "May fit across your NVIDIA GPUs" means Auto GPU mode may be able to share the model across them.
+            • "Main-memory mode may be slower" means CPU mode is selected, or a supported NVIDIA GPU wasn't detected.
+            • "A smaller model may be a better fit" means the model is large compared with your computer's main memory.
+
+            This is a rough size guide, not a guarantee or a speed measurement. Other apps, context length, and the model itself affect memory use. CPU/GPU setting changes apply when you reload the model. Ollama and llama.cpp entries show a server note because the server may run on a different computer.
+
+            Image Studio may pause the chat model to make room for images in Low VRAM mode. It reloads when you close Image Studio or send another chat message. The first reply after that can take longer while the model is put back in memory.
+            """),
+
+        ["Attaching Documents"] = new("Attaching Documents",
+            """
+            Click "📎 Attach" above the chat box, or drop documents into the chat area. Choose a PDF, a Word .docx file, or plain text such as .txt, .md, .csv, .json, .log, .xml, or .yaml. Older .doc files must be saved as .docx first.
+
+            Ask a question after attaching, such as "When is the meeting?" or "Summarize the key points." Attachments work with all three chat backends. Agent Tools and a workspace folder are not required.
+
+            The document list shows what is included:
+            • Up to 3 documents can be attached to one conversation.
+            • Each original file must be 20 MB or smaller.
+            • Up to 8,000 characters of document text are included in total, in the order you add documents. Long documents show "First ... characters included." Ask about the included section, or attach a shorter extract to cover another section.
+            • Scanned PDFs containing only images need text recognition (OCR) first. Password-protected, damaged, or overly complex documents may not be readable.
+
+            Everything is read locally. A snapshot of the included text is saved with this conversation, so reopening it does not depend on the original file being in the same place. Chat exports list the document names and excerpt sizes.
+
+            "Remove" stops including a document as a source for future replies. It does not erase earlier messages or facts already mentioned in the conversation. Starting a new chat clears the document list. Reopening an older chat restores that chat's own documents.
+
+            While a document is being read, wait for it to finish or use Cancel reading before sending. Document editing is paused during a model reply. Very long chats may still exceed a model's context capacity; a shorter chat or document extract can help.
+            """),
+
+        ["What I Remember"] = new("What I Remember",
+            """
+            Memory is a small collection of notes you'd like TalkBuddy to keep across conversations and Souls. The notes stay on your computer.
+
+            Click "📝 Memory" above the chat to see your saved notes. This button is available in Simplified mode too.
+
+            To add a note:
+            • Click "New note," write a short fact or preference, then click "Save note."
+            • Or choose "Remember this" below an AI reply or from a message's right-click menu. If you selected some text in the message, that selection becomes the draft. Otherwise, the whole message becomes the draft. Edit it before saving.
+
+            To change or remove a note, select it in the list. Edit the text and choose "Save note," or choose "Delete note." Save or discard a draft before selecting a different note.
+
+            All saved notes share an 8,000-character limit. A message you save yourself can use the space available in that budget; it is not limited to 500 characters. The counter shows how much room is available for the current note, including space recovered when editing it. If it will not fit, shorten it or make room by deleting an old note. Notes written by the AI are kept short.
+
+            How the AI uses these notes:
+            With Agent Tools enabled and a workspace set in Settings, you can ask the AI to remember something or read your saved notes. Notes are not automatically added to every reply. Opening, editing, or deleting notes yourself does not require a loaded model or Agent Tools.
+
+            If the AI saves a note while you're editing, TalkBuddy will ask you to reload the latest notes and keep your draft. Removing a saved note does not erase text already present in your conversations.
             """),
 
         ["Your First Chat"] = new("Your First Chat",
@@ -825,10 +906,16 @@ public partial class HowToWindow : Window
             """),
     };
 
-    public HowToWindow()
+    public HowToWindow() : this(null) { }
+
+    public HowToWindow(Func<string, bool>? useStarter)
     {
+        _useStarter = useStarter;
         InitializeComponent();
     }
+
+    private async void GuidedChatBtn_Click(object? sender, RoutedEventArgs e) =>
+        await new GuidedChatWindow(_useStarter).ShowDialog(this);
 
     private void HelpTree_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

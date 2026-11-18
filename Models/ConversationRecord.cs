@@ -10,4 +10,5 @@ public class ConversationRecord
     public string   SoulName  { get; set; } = "";
 
     public List<ConversationMessage> Messages { get; set; } = [];
+    public List<DocumentAttachment> Attachments { get; set; } = [];
 }
