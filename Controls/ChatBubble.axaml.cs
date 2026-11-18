@@ -138,9 +138,9 @@ public partial class ChatBubble : UserControl
         // equivalent feedback today, but the icon button is the one users will watch.
         if (sender == CopyActionBtn)
         {
-            CopyActionBtn.Content = "✅";
+            CopyActionBtn.Content = "copied";
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
-            timer.Tick += (_, _) => { CopyActionBtn.Content = "📋"; timer.Stop(); };
+            timer.Tick += (_, _) => { CopyActionBtn.Content = "copy"; timer.Stop(); };
             timer.Start();
         }
     }
@@ -243,7 +243,7 @@ public partial class ChatBubble : UserControl
         CopyActionBtn.IsVisible       = hasText;
         RememberActionBtn.IsVisible   = hasText;
         RegenerateActionBtn.IsVisible = showActions && _vm.CanRegenerate;
-        RegenerateActionBtn.Content = string.IsNullOrWhiteSpace(_vm.FailureMessage) ? "↺" : "↻ Retry";
+        RegenerateActionBtn.Content = "try again";
         RememberAssistantMenu.IsEnabled = showActions && hasText;
     }
 

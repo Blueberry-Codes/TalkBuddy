@@ -9,8 +9,8 @@
     <Version>0.92.0</Version>
     <!-- Avalonia's source generator needs this -->
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <!-- Prevent duplicate assembly attributes -->
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- Assembly info is generated from <Version> (the window shows it); no hand-written AssemblyInfo exists -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <!-- StableDiffusion.NET.Backend.Cpu ships avx/avx2/avx512 variants of stable-diffusion.dll;
          the SDK picks the best one at runtime — suppress the publish conflict error. -->
@@ -47,7 +47,9 @@
     <Compile Update="**\*.axaml.cs">
       <DependentUpon>%(Filename)</DependentUpon>
     </Compile>
-    <!-- Avalonia SDK auto-adds **\*.axaml to AvaloniaXaml — no explicit AvaloniaResource include needed -->
+    <!-- Avalonia SDK auto-adds **\*.axaml to AvaloniaXaml, so no explicit AvaloniaResource include is needed for views -->
+    <!-- Bundled fonts (Fraunces, SIL OFL 1.1: see Assets/Fonts/OFL.txt) so Hearth works fully offline -->
+    <AvaloniaResource Include="Assets\Fonts\*.ttf" />
 
     <!-- Exclude ALL .xaml files — old WPF backups in _archive/; not processed by Avalonia pipeline -->
     <AvaloniaResource Remove="**\*.xaml" />

@@ -87,8 +87,10 @@ public class AppSettings
     public string LastImageModelName  { get; set; } = "";
     public bool   ShowWelcomeOnLaunch { get; set; } = true;
     public int    ChatFontSize        { get; set; } = 14;  // 12 = Small, 14 = Medium, 18 = Large
-    public string ThemeName           { get; set; } = "Dark"; // Dark, Banana, Boujee, Cyberpunk, Opulent
+    public string ThemeName           { get; set; } = "Hearth"; // Hearth (default), Dark, Obsidian, Banana, Boujee, Cyberpunk, Opulent, HighContrast
     public bool   SimplifiedMode        { get; set; } = false;
+    public bool   JournalOpen           { get; set; } = true;   // Hearth: full journal (true) or the slim dot rail (false)
+    public bool   GentleAnimations      { get; set; } = true;   // breathing orb and fades; off = still, for motion sensitivity
     public bool   OfflineMode           { get; set; } = false;
 
     // Agent tools (Ollama / llama.cpp only)

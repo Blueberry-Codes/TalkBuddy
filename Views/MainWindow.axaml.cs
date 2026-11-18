@@ -84,6 +84,7 @@ public partial class MainWindow : Window
         BubbleList.ItemsSource = _bobbles;
         SendBtn.IsEnabled = false;
         ConvoList.ItemsSource = _filteredConvos;
+        InitHearth();
 
         // Catch Enter in the TextBox before it inserts a newline
         InputBox.AddHandler(KeyDownEvent, InputBox_KeyDown, RoutingStrategies.Tunnel);
@@ -192,7 +193,7 @@ public partial class MainWindow : Window
 
     private void UpdateCurrentSoulLabel(SoulPreset soul)
     {
-        SoulPickerBtn.Content = $"🧠 {soul.Name} ▼";
+        ApplySoulLook(soul);
     }
 
     private async Task InitAsync()
@@ -437,9 +438,7 @@ public partial class MainWindow : Window
 
     private void SetModelDisplay(ModelInfo? model)
     {
-        ModelPickerBtn.Content = model is not null
-            ? AppHelpers.TruncateName(model.DisplayName) + " ▼"
-            : "Select Model ▼";
+        ModelChipText.Text = model is not null ? AppHelpers.TruncateName(model.DisplayName, 34) : "Choose a model";
     }
 
     private async Task LoadModelCoreAsync(ModelInfo model, bool preserveConversation = false)
@@ -969,10 +968,8 @@ public partial class MainWindow : Window
     private void UpdateToolsBtn()
     {
         var on = _settings.ToolsEnabled;
-        ToolsToggleBtn.Content = on ? "🛠 Tools ON" : "🛠 Tools";
-        ToolsToggleBtn.Theme   = on
-            ? (Avalonia.Styling.ControlTheme)Application.Current!.Resources["AccentBtn"]!
-            : (Avalonia.Styling.ControlTheme)Application.Current!.Resources["DarkBtn"]!;
+        ToolsLabel.Text = on ? "Tools on" : "Tools";
+        ToolsToggleBtn.Classes.Set("on", on);   // HearthPill glows amber when on
     }
 
     // ── Simplified mode ─────────────────────────────────────────────────────
@@ -986,14 +983,10 @@ public partial class MainWindow : Window
 
     private void ApplySimplifiedMode(bool simplified)
     {
-        SidebarBorder.IsVisible    = !simplified;
-        SidebarDivider.IsVisible   = !simplified;
+        // Simple view hides the journal/rail and the model choice; the presence stays.
         ModelPickerPanel.IsVisible = !simplified;
-
-        ContentGrid.ColumnDefinitions[0].Width = simplified ? new GridLength(0) : new GridLength(200);
-        ContentGrid.ColumnDefinitions[1].Width = simplified ? new GridLength(0) : new GridLength(1);
-
-        SimplifiedToggleBtn.Content = simplified ? "⊞ Full View" : "⊟ Simplify";
+        ApplyJournalMode();
+        SimplifiedText.Text = simplified ? "Full view" : "Simple view";
     }
 
     // ── Legacy soul editor (kept for direct keyboard shortcut access) ─────────
@@ -1110,20 +1103,22 @@ public partial class MainWindow : Window
         UpdateChatAvailability();
         StopBtn.IsVisible     = sending;
         StopBtn.IsEnabled = sending;
+        SetPresenceMood(sending ? Controls.OrbMood.Thinking : Controls.OrbMood.Idle);
         if (!sending) UpdateStatus();
         else SetStatus("Thinking…");
     }
 
     private void SetStatus(string text) => StatusText.Text = text;
 
+    /// <summary>The quiet status line under the soul's name in the header.</summary>
     private void SetChatContext(string soul, string model, bool historical = false)
     {
-        var parts = new[] { soul, model }.Where(s => !string.IsNullOrEmpty(s));
-        var label = string.Join("  ·  ", parts);
-        if (string.IsNullOrEmpty(label))
-            ChatContextLabel.Text = "—";
-        else
-            ChatContextLabel.Text = historical ? $"📜 {label}  (historical)" : $"🧠 {label}";
+        _contextText = string.IsNullOrEmpty(model)
+            ? "Choose a model to start talking"
+            : historical
+                ? $"from an earlier chat  ·  {model}"
+                : $"{model}  ·  private, on this computer";
+        if (HeaderOrb.Mood == Controls.OrbMood.Idle) ChatContextLabel.Text = _contextText;
     }
 
     private void UpdateStatus()

@@ -144,7 +144,7 @@ public partial class SettingsWindow : Window
     }
 
     // Original appearance, restored if the dialog closes without saving
-    private string _origTheme = "Dark";
+    private string _origTheme = "Hearth";
     private int _origFont = 14;
     private bool _saved;
 
@@ -177,7 +177,7 @@ public partial class SettingsWindow : Window
         return $"{gpus.Count} GPUs detected  ·  {total / 1_073_741_824.0:F1} GB total — can split large models across GPUs";
     }
 
-    private static readonly string[] _themeNames = ["Dark", "Banana", "Boujee", "Cyberpunk", "Opulent", "HighContrast", "Obsidian"];
+    private static readonly string[] _themeNames = ["Hearth", "Dark", "Banana", "Boujee", "Cyberpunk", "Opulent", "HighContrast", "Obsidian"];
 
     // ── Tool set (index order must match the ComboBoxItems in SettingsWindow.axaml) ──
 
@@ -210,7 +210,7 @@ public partial class SettingsWindow : Window
     }
 
     private string SelectedTheme() =>
-        ThemeCombo.SelectedIndex >= 0 ? _themeNames[ThemeCombo.SelectedIndex] : "Dark";
+        ThemeCombo.SelectedIndex >= 0 ? _themeNames[ThemeCombo.SelectedIndex] : "Hearth";
 
     private void RadioFont_Checked(object? sender, RoutedEventArgs e)
     {

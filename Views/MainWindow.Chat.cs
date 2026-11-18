@@ -110,6 +110,7 @@ public partial class MainWindow
             if (tokens.TryFlush(out var content, out var count))
             {
                 bubble.Content = content;
+                if (!string.IsNullOrEmpty(content) && HeaderOrb.Mood == Controls.OrbMood.Thinking) SetPresenceMood(Controls.OrbMood.Speaking);
                 if (clock.Elapsed.TotalSeconds > 0.5 && count > 3 && !_wasStopped)
                     SetStatus($"Generating… {count / clock.Elapsed.TotalSeconds:F1} tok/s");
                 ScrollToBottom();

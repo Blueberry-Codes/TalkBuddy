@@ -24,10 +24,16 @@ public class App : Application
         base.OnFrameworkInitializationCompleted();
     }
 
+    private static int _chatFontPx = 14;
+    private static double _replyScale = 1.0;
+
     public static void ApplyFontSize(int px)
     {
         if (Current is null) return;
+        _chatFontPx = px;
         Current.Resources["ChatFontSize"] = (double)px;
+        // Replies can be set a little larger than the interface (Hearth's letter style).
+        Current.Resources["ReplyFontSize"] = Math.Round(px * _replyScale);
     }
 
     public static void ApplyTheme(string name)
@@ -44,9 +50,11 @@ public class App : Application
             "Opulent"      => ApplyOpulent,
             "HighContrast" => ApplyHighContrast,
             "Obsidian"     => ApplyObsidian,
-            _              => ApplyDark,
+            "Dark"         => ApplyDark,
+            _              => ApplyHearth,
         };
         apply(Current.Resources);
+        ApplyLayoutTokens(Current.Resources, name is "Dark" or "Banana" or "Boujee" or "Cyberpunk" or "Opulent" or "HighContrast" or "Obsidian" ? name : "Hearth");
     }
 
     // ── helpers ─────────────────────────────────────────────────────────────
@@ -271,6 +279,103 @@ public class App : Application
         B(r, "AccentBg",      "#0044CC");
         B(r, "AccentBgHover", "#0055EE");
         B(r, "AccentBorder",  "#FFFF00");
+    }
+
+    // ── Hearth (default) ─────────────────────────────────────────────────────
+    // Warm night: deep ink, candle amber, soft glass edges. Replies set in Fraunces.
+
+    private static void ApplyHearth(IResourceDictionary r)
+    {
+        B(r, "AppBg",     "#0E0D16");
+        B(r, "ChromeBg",  "#16141F");
+        B(r, "SidebarBg", "#13111B");
+        B(r, "PanelBg",   "#181621");
+        B(r, "InputBg",   "#1D1A28");
+
+        B(r, "ChromeBorder", "#2E2A36");
+        B(r, "CardBorder",   "#FFC98A");
+
+        B(r, "TextPrimary", "#EDE6DA");
+        B(r, "TextMuted",   "#A79E92");   // 4.5:1+ on the ink background, even at small sizes
+        B(r, "TextFaint",   "#6E665C");
+        B(r, "TextAccent",  "#FFC98A");
+
+        B(r, "UserBubbleBg",     "#1D1A28");
+        B(r, "UserBubbleFg",     "#D9D0C2");
+        B(r, "UserBubbleBorder", "#3A3442");
+        B(r, "AsstBubbleBg",     "#00000000");   // replies read like a letter: no bubble
+        B(r, "AsstBubbleFg",     "#EDE6DA");
+        B(r, "AsstBubbleBorder", "#00000000");
+        B(r, "ThinkPillBg",      "#15131D");
+        B(r, "ThinkPillBorder",  "#3A3442");
+        B(r, "ThinkText",        "#8C8378");
+        B(r, "CursorColor",      "#FFC98A");
+        B(r, "SelectionColor",   "#5A3A1A");
+
+        B(r, "ListHover",    "#1F1C29");
+        B(r, "ListSelected", "#2A2230");
+
+        B(r, "BtnBg",      "#00000000");
+        B(r, "BtnBgHover", "#221E2B");
+        B(r, "BtnBorder",  "#3A3442");
+        B(r, "BtnFg",      "#CFC6B8");
+
+        B(r, "AccentBg",      "#FF9F45");
+        B(r, "AccentBgHover", "#FFB466");
+        B(r, "AccentBorder",  "#FFC98A");
+
+        // Hearth layout tokens (other themes get derived values in ApplyLayoutTokens).
+        B(r, "TextSecondary", "#CFC6B8");
+        B(r, "AccentFg",      "#1A1420");
+        B(r, "GlassBg",       "#F5181621");
+        B(r, "GlassEdge",     "#33FFD6AA");
+        B(r, "AccentSoftBg",  "#1AFF9F45");
+    }
+
+    // ── Layout tokens shared by every theme ──────────────────────────────────
+    // The Hearth layout (presence orb, glass cards, rails) needs a few extra brushes.
+    // Themes that don't define them get sensible values derived from their own palette.
+
+    private static void ApplyLayoutTokens(IResourceDictionary r, string theme)
+    {
+        static Color C(IResourceDictionary d, string key, string fallback) =>
+            d.TryGetValue(key, out var v) && v is ISolidColorBrush b ? b.Color : Color.Parse(fallback);
+        static Color WithAlpha(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
+
+        if (theme != "Hearth")
+        {
+            r["TextSecondary"] = new SolidColorBrush(C(r, "TextPrimary", "#CCCCCC"));
+            r["AccentFg"]      = new SolidColorBrush(C(r, "UserBubbleFg", "#FFFFFF"));
+            r["GlassBg"]       = new SolidColorBrush(WithAlpha(C(r, "PanelBg", "#202020"), 0xF2));
+            r["GlassEdge"]     = new SolidColorBrush(C(r, "ChromeBorder", "#404040"));
+            r["AccentSoftBg"]  = new SolidColorBrush(WithAlpha(C(r, "AccentBg", "#3A6FCC"), 0x1F));
+        }
+
+        // Presence orb colours for the app's default personality, per theme.
+        var (core, edge, deep) = theme switch
+        {
+            "Obsidian"     => ("#F2D27A", "#C4960E", "#3A2808"),
+            "Banana"       => ("#FFF6C2", "#E8C21C", "#6B5A08"),
+            "Boujee"       => ("#FFD9E8", "#E0679A", "#5A1636"),
+            "Cyberpunk"    => ("#C9FFFB", "#00E5D0", "#3A0A5A"),
+            "Opulent"      => ("#F3E3A6", "#D4A818", "#200A3C"),
+            "HighContrast" => ("#FFFFFF", "#FFE600", "#000000"),
+            "Dark"         => ("#B9D6FF", "#3A6FCC", "#0D1526"),
+            _              => ("#FFE2B5", "#FF9F45", "#8A3D12"),   // Hearth amber
+        };
+        r["OrbCore"] = Color.Parse(core);
+        r["OrbEdge"] = Color.Parse(edge);
+        r["OrbDeep"] = Color.Parse(deep);
+
+        // Replies: Hearth reads like a letter (Fraunces, light, a touch larger); other themes
+        // keep their familiar interface font. Emoji/symbol fonts stay as fallbacks.
+        bool letter = theme == "Hearth";
+        r["ReplyFont"] = letter
+            ? new FontFamily("avares://TalkBuddy/Assets/Fonts#Fraunces 9pt, Segoe UI Emoji, Segoe UI Symbol")
+            : new FontFamily("Segoe UI Emoji, Segoe UI, Segoe UI Symbol");
+        r["ReplyWeight"] = letter ? FontWeight.Light : FontWeight.Normal;
+        _replyScale = letter ? 1.22 : 1.0;
+        r["ReplyFontSize"] = Math.Round(_chatFontPx * _replyScale);
     }
 
     // ── Obsidian ─────────────────────────────────────────────────────────────

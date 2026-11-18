@@ -477,6 +477,98 @@ Check("A deliberately stopped question stays out of model context, but a failed 
     partial.AddUserMessage("Q2");
     Require(partial.GetInferenceHistory().Count == 3, "A stopped reply with partial text should keep its exchange.");
 });
+Check("Hearth main window: presence, popup chips, tools pill, slash commands, journal and dot rail", () =>
+{
+    using var f = new Fixture();
+    for (int i = 0; i < 12; i++)
+    {
+        var rec = new ConversationRecord { Title = "Chat " + i, SoulName = i % 2 == 0 ? "TalkBuddy Default" : "Creative Writer", ModelName = "Test model" };
+        rec.Messages.Add(new ConversationMessage(MessageRole.User, "hello"));
+        f.Conversations.Save(rec);
+    }
+    var main = OpenMain(f, new ControlledBackend());
+    // Empty page: big orb + greeting, header orb hidden.
+    Require(Find<StackPanel>(main, "EmptyState").IsVisible && !Find<PresenceOrb>(main, "HeaderOrb").IsVisible, "Empty state not shown.");
+    Require(Find<TextBlock>(main, "SoulNameText").Text == Find<TextBlock>(main, "SoulChipText").Text, "Header and popup disagree about the soul.");
+    Require(Find<TextBlock>(main, "VersionText").Text!.StartsWith("v0.", StringComparison.Ordinal), "Version not shown.");
+
+    // Presence popup opens from the name.
+    Click(Find<AButton>(main, "PresenceBtn"));
+    Require(Find<Avalonia.Controls.Primitives.Popup>(main, "PresencePopup").IsOpen, "Talking-with popup did not open.");
+    Click(Find<AButton>(main, "PresenceBtn"));
+
+    // Tools pill lights up.
+    var settingsTools = (AppSettings)GetField(main, "_settings")!;
+    bool before = settingsTools.ToolsEnabled;
+    Click(Find<AButton>(main, "ToolsToggleBtn"));
+    Require(Find<AButton>(main, "ToolsToggleBtn").Classes.Contains("on") != before, "Tools pill did not change state.");
+    Click(Find<AButton>(main, "ToolsToggleBtn"));
+
+    // "/" opens the command palette; other text closes it.
+    var input = Find<ATextBox>(main, "InputBox");
+    input.Text = "/"; Drain();
+    Require(Find<Avalonia.Controls.Primitives.Popup>(main, "CommandPopup").IsOpen, "Typing / did not open commands.");
+    input.Text = "hello"; Drain();
+    Require(!Find<Avalonia.Controls.Primitives.Popup>(main, "CommandPopup").IsOpen, "Commands stayed open.");
+    input.Text = "";
+
+    // Journal hides to the dot rail: 9 dots plus "+3".
+    Click(Find<AButton>(main, "JournalHideBtn"));
+    Require(!Find<Avalonia.Controls.Border>(main, "SidebarBorder").IsVisible && Find<Avalonia.Controls.Border>(main, "JournalRail").IsVisible, "Rail did not replace the journal.");
+    var dots = (System.Collections.IEnumerable)Find<ItemsControl>(main, "RailDots").ItemsSource!;
+    Require(dots.Cast<object>().Count() == 9 && Find<TextBlock>(main, "RailMoreText").Text == "+3", "Rail dot limit wrong.");
+    Click(Find<AButton>(main, "JournalOpenBtn"));
+    Require(Find<Avalonia.Controls.Border>(main, "SidebarBorder").IsVisible, "Journal did not come back.");
+
+    // Sending turns the empty page into a conversation.
+    input.Text = "Hi there"; Click(Find<AButton>(main, "SendBtn")); Until(() => Find<AButton>(main, "SendBtn").IsEnabled);
+    Require(!Find<StackPanel>(main, "EmptyState").IsVisible && Find<PresenceOrb>(main, "HeaderOrb").IsVisible
+        && Find<PresenceOrb>(main, "HeaderOrb").Mood == OrbMood.Idle, "Conversation state wrong after a reply.");
+    main.Close();
+});
+Check("Hearth foundations: bundled Fraunces fonts load, Hearth tokens exist, and the presence orb renders", () =>
+{
+    TalkBuddy.App.ApplyTheme("Hearth");
+    try
+    {
+        var res = Application.Current!.Resources;
+        var serif = (Avalonia.Media.FontFamily)res["SerifFont"]!;
+        var display = (Avalonia.Media.FontFamily)res["DisplayFont"]!;
+        Require(Avalonia.Media.FontManager.Current.TryGetGlyphTypeface(new Avalonia.Media.Typeface(serif, Avalonia.Media.FontStyle.Normal, Avalonia.Media.FontWeight.Light), out var g1)
+            && g1.FamilyName.StartsWith("Fraunces", StringComparison.Ordinal), "Bundled Fraunces (reading cut) did not load.");
+        Require(Avalonia.Media.FontManager.Current.TryGetGlyphTypeface(new Avalonia.Media.Typeface(display), out var g2)
+            && g2.FamilyName.StartsWith("Fraunces", StringComparison.Ordinal), "Bundled Fraunces (display cut) did not load.");
+        Require(res["OrbEdge"] is Avalonia.Media.Color edge && edge == Avalonia.Media.Color.Parse("#FF9F45"), "Hearth orb colours missing.");
+        foreach (var key in new[] { "GlassBg", "GlassEdge", "TextSecondary", "AccentFg", "AccentSoftBg" })
+            Require(res.ContainsKey(key), $"Hearth layout token {key} missing.");
+
+        TalkBuddy.App.ApplyTheme("Obsidian");
+        Require(res["GlassEdge"] is Avalonia.Media.ISolidColorBrush && res["OrbEdge"] is Avalonia.Media.Color oe && oe == Avalonia.Media.Color.Parse("#C4960E"),
+            "Other themes did not get derived layout tokens.");
+        TalkBuddy.App.ApplyTheme("Hearth");
+
+        PresenceOrb Orb(string core, string edgeHex, string deep, OrbMood mood) => new PresenceOrb
+        {
+            Width = 96, Height = 96, Mood = mood,
+            Core = Avalonia.Media.Color.Parse(core), Edge = Avalonia.Media.Color.Parse(edgeHex), Deep = Avalonia.Media.Color.Parse(deep),
+        };
+        var brush = (string k) => (Avalonia.Media.IBrush)res[k]!;
+        var root = new StackPanel { Spacing = 34, Margin = new Thickness(60, 70, 60, 40) };
+        var orbRow = new StackPanel { Orientation = Avalonia.Layout.Orientation.Horizontal, Spacing = 120, HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center };
+        orbRow.Children.Add(Orb("#FFE2B5", "#FF9F45", "#8A3D12", OrbMood.Idle));
+        orbRow.Children.Add(Orb("#EDE4FF", "#8B6CFF", "#2E1C78", OrbMood.Thinking));
+        orbRow.Children.Add(Orb("#E3F7EA", "#4FB07A", "#154A2E", OrbMood.Speaking));
+        root.Children.Add(orbRow);
+        root.Children.Add(new TextBlock { Text = "Good evening. I'm here whenever you're ready.", FontFamily = display, FontWeight = Avalonia.Media.FontWeight.Light, FontSize = 32, Foreground = brush("TextPrimary"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
+        root.Children.Add(new TextBlock { Text = "Perfect. I counted 38 names on the list, so 40 gives you a little room. Here is a gentle shape for the evening.", FontFamily = serif, FontWeight = Avalonia.Media.FontWeight.Light, FontSize = 19, LineHeight = 32, TextWrapping = Avalonia.Media.TextWrapping.Wrap, Foreground = brush("TextPrimary"), MaxWidth = 680 });
+        root.Children.Add(new TextBlock { Text = "Interface labels stay in Inter  ·  Llama 3.1 8B  ·  private, on this computer", FontFamily = (Avalonia.Media.FontFamily)res["SansFont"]!, FontSize = 13, Foreground = brush("TextMuted"), HorizontalAlignment = Avalonia.Layout.HorizontalAlignment.Center });
+        var win = new Window { Width = 900, Height = 560, Background = brush("AppBg"), Content = root };
+        win.Show(); Drain();
+        if (args.Contains("--previews")) SavePreview(win, "hearth-foundations.png");
+        win.Close();
+    }
+    finally { TalkBuddy.App.ApplyTheme("Dark"); }
+});
 Check("Agent file tools refuse paths that go through a junction out of the workspace", () =>
 {
     using var f = new Fixture();
@@ -724,6 +816,36 @@ Check("Edit Photo mode loads a photo, fits its size, compares, and restores Crea
 
 if (args.Contains("--previews"))
 {
+    // Hearth main window: empty start, a conversation, and the slim journal rail.
+    TalkBuddy.App.ApplyTheme("Hearth");
+    try
+    {
+        using var hf = new Fixture();
+        string[] titles = ["Planning Saturday", "The lantern market", "Why the sky is blue", "A note for Pat", "Sunday dinner ideas",
+            "Poem for the newsletter", "Fixing the printer", "Venue rules summary", "Gift ideas for Mom", "Dragon bedtime story", "Garden planning", "Thank-you speech"];
+        string[] souls = ["TalkBuddy Default", "Creative Writer", "Gentle Guide"];
+        for (int i = 0; i < titles.Length; i++)
+        {
+            var rec = new ConversationRecord { Title = titles[i], SoulName = souls[i % 3], ModelName = "Llama 3.1 8B" };
+            rec.Messages.Add(new ConversationMessage(MessageRole.User, "hello"));
+            hf.Conversations.Save(rec);
+            var path = System.IO.Path.Combine(hf.Root, "conversations", rec.Id + ".json");
+            var json = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(path))!;
+            json["UpdatedAt"] = DateTime.UtcNow.AddHours(-i * 11);
+            File.WriteAllText(path, json.ToJsonString());
+        }
+        var hearth = OpenMain(hf, new ControlledBackend());
+        hearth.Width = 1180; hearth.Height = 780; Drain();
+        SavePreview(hearth, "hearth-empty.png");
+        Find<ATextBox>(hearth, "InputBox").Text = "We're having our grand opening Saturday at the Lantern Lounge. Can you help me plan it?";
+        Click(Find<AButton>(hearth, "SendBtn")); Until(() => Find<AButton>(hearth, "SendBtn").IsEnabled);
+        SavePreview(hearth, "hearth-chat.png");
+        Invoke(hearth, "JournalHideBtn_Click", null, new RoutedEventArgs());
+        SavePreview(hearth, "hearth-chat-rail.png");
+        hearth.Close();
+    }
+    finally { TalkBuddy.App.ApplyTheme("Dark"); }
+
     using var f = new Fixture();
     var main = OpenMain(f, new ControlledBackend());
     Pump(Find<AttachmentPanel>(main, "AttachmentArea").AddFilesAsync(new[] { f.Write("meeting-notes.txt", "The meeting is on Friday at 10 AM."), f.Write("long-report.txt", new string('a', 9000)) }));

@@ -11,6 +11,9 @@ public class ConversationItemVM : INotifyPropertyChanged
     public string ModelName { get; set; } = "";
     public string SoulName  { get; set; } = "";
 
+    /// <summary>The soul's glow colour, used for the journal dot (Hearth design).</summary>
+    public Avalonia.Media.IBrush SoulBrush => TalkBuddy.Services.SoulColors.For(SoulName).EdgeBrush;
+
     public string ModelSoulLabel =>
         string.Join(" · ", new[] { SoulName, ModelName }.Where(s => !string.IsNullOrEmpty(s)));
     public bool HasModelSoul => !string.IsNullOrEmpty(ModelSoulLabel);

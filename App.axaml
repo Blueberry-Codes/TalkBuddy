@@ -9,6 +9,14 @@
     <Application.Resources>
         <!-- ── Global font size (updated at runtime by App.ApplyFontSize) ── -->
         <x:Double x:Key="ChatFontSize">14</x:Double>
+        <!-- Hearth typography: Fraunces (bundled, offline) for replies and titles, Inter for UI -->
+        <FontFamily x:Key="SerifFont">avares://TalkBuddy/Assets/Fonts#Fraunces 9pt</FontFamily>
+        <FontFamily x:Key="DisplayFont">avares://TalkBuddy/Assets/Fonts#Fraunces 72pt</FontFamily>
+        <FontFamily x:Key="SansFont">fonts:Inter#Inter, Segoe UI</FontFamily>
+        <!-- Reply text: set per theme by App.ApplyLayoutTokens (Hearth = Fraunces letter style) -->
+        <FontFamily x:Key="ReplyFont">Segoe UI Emoji, Segoe UI, Segoe UI Symbol</FontFamily>
+        <FontWeight x:Key="ReplyWeight">Normal</FontWeight>
+        <x:Double x:Key="ReplyFontSize">14</x:Double>
 
         <!-- ── Theme palette (Dark defaults — updated at runtime by App.ApplyTheme) ── -->
         <!-- Surfaces -->
@@ -97,6 +105,95 @@
             <Style Selector="^:pressed /template/ Border#PART_Bg">
                 <Setter Property="Background" Value="{DynamicResource AccentBg}"/>
             </Style>
+        </ControlTheme>
+
+        <!-- ══ Hearth controls ══════════════════════════════════════════════
+             Calm, borderless-by-default buttons for the Hearth layout. Colours come from
+             theme tokens (App.ApplyLayoutTokens), so every theme can wear this layout. -->
+
+        <!-- Round, borderless icon button (header icons, rail) -->
+        <ControlTheme x:Key="HearthGhost" TargetType="Button">
+            <Setter Property="Background"      Value="Transparent"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding"         Value="0"/>
+            <Setter Property="Width"           Value="38"/>
+            <Setter Property="Height"          Value="38"/>
+            <Setter Property="CornerRadius"    Value="19"/>
+            <Setter Property="Cursor"          Value="Hand"/>
+            <Setter Property="FontFamily"      Value="{StaticResource SansFont}"/>
+            <Setter Property="FontSize"        Value="13"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Bg" Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}" Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover /template/ Border#PART_Bg">
+                <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            </Style>
+            <Style Selector="^:pointerover">
+                <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+            </Style>
+            <Style Selector="^:disabled">
+                <Setter Property="Opacity" Value="0.4"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- Pill button (Tools, chips, secondary actions); add class "on" for the lit state -->
+        <ControlTheme x:Key="HearthPill" TargetType="Button" BasedOn="{StaticResource HearthGhost}">
+            <Setter Property="Width"        Value="NaN"/>
+            <Setter Property="Height"       Value="36"/>
+            <Setter Property="Padding"      Value="14,0"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Style Selector="^.on /template/ Border#PART_Bg">
+                <Setter Property="Background"  Value="{DynamicResource AccentSoftBg}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+                <Setter Property="BoxShadow"   Value="0 0 18 0 #40FF9F45"/>
+            </Style>
+            <Style Selector="^.on">
+                <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- Primary action: glowing accent pill -->
+        <ControlTheme x:Key="HearthAccent" TargetType="Button" BasedOn="{StaticResource HearthPill}">
+            <Setter Property="Background"   Value="{DynamicResource AccentBg}"/>
+            <Setter Property="BorderBrush"  Value="Transparent"/>
+            <Setter Property="Foreground"   Value="{DynamicResource AccentFg}"/>
+            <Setter Property="FontWeight"   Value="SemiBold"/>
+            <Style Selector="^:pointerover /template/ Border#PART_Bg">
+                <Setter Property="Background" Value="{DynamicResource AccentBgHover}"/>
+            </Style>
+            <Style Selector="^:pointerover">
+                <Setter Property="Foreground" Value="{DynamicResource AccentFg}"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- Plain row button (command palette, menus): left-aligned, no border -->
+        <ControlTheme x:Key="HearthRow" TargetType="Button" BasedOn="{StaticResource HearthGhost}">
+            <Setter Property="Width"           Value="NaN"/>
+            <Setter Property="Height"          Value="NaN"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="CornerRadius"    Value="12"/>
+            <Setter Property="Padding"         Value="12,9"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+            <Setter Property="Foreground"      Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Bg" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}"
+                            Padding="{TemplateBinding Padding}">
+                        <ContentPresenter HorizontalAlignment="Stretch" VerticalAlignment="Center"
+                                          Content="{TemplateBinding Content}" ContentTemplate="{TemplateBinding ContentTemplate}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
         </ControlTheme>
     </Application.Resources>
 </Application>

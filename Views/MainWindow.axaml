@@ -4,257 +4,363 @@
         xmlns:controls="using:TalkBuddy.Controls"
         xmlns:vm="using:TalkBuddy.ViewModels"
         xmlns:models="using:TalkBuddy.Models"
-        Title="TalkBuddy" Height="720" Width="1000"
-        MinHeight="500" MinWidth="700"
+        Title="TalkBuddy" Height="760" Width="1100"
+        MinHeight="520" MinWidth="760"
         Background="{DynamicResource AppBg}"
+        FontFamily="{StaticResource SansFont}"
         WindowStartupLocation="CenterScreen">
 
+    <!-- Hearth layout: journal (or slim dot rail) on the left; the soul's presence, Tools and
+         icons on top; letter-style conversation in the middle; a floating command bar below.
+         Every named control from the previous layout is kept so the chat logic is unchanged. -->
+
     <Window.Resources>
-        <!-- Conversation list item context menu -->
-        <ContextMenu x:Key="ConvoMenu" FontFamily="Segoe UI" FontSize="13">
+        <ContextMenu x:Key="ConvoMenu" FontFamily="{StaticResource SansFont}" FontSize="13">
             <MenuItem Header="Rename" Click="ConvoRename_Click"/>
             <MenuItem Header="Delete" Click="ConvoDelete_Click"/>
         </ContextMenu>
+
+        <!-- 24×24 line icons (drawn by controls:HearthIcon) -->
+        <StreamGeometry x:Key="IconPicture">M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z M21 16l-5 -5l-9 9 M7 10a2 2 0 1 0 4 0a2 2 0 1 0 -4 0</StreamGeometry>
+        <StreamGeometry x:Key="IconMemory">M6 3h9l3 3v15h-12z M9 10h6 M9 14h6 M9 18h3</StreamGeometry>
+        <StreamGeometry x:Key="IconSettings">M9 12a3 3 0 1 0 6 0a3 3 0 1 0 -6 0 M12 2v3 M12 19v3 M2 12h3 M19 12h3 M4.9 4.9l2.1 2.1 M17 17l2.1 2.1 M4.9 19.1l2.1 -2.1 M17 7l2.1 -2.1</StreamGeometry>
+        <StreamGeometry x:Key="IconMore">M5 12h0.01 M12 12h0.01 M19 12h0.01</StreamGeometry>
+        <StreamGeometry x:Key="IconJournal">M4 19.5a2.5 2.5 0 0 1 2.5 -2.5h13.5v-14h-13.5a2.5 2.5 0 0 0 -2.5 2.5z M4 19.5a2.5 2.5 0 0 0 2.5 2.5h13.5v-5</StreamGeometry>
+        <StreamGeometry x:Key="IconPlus">M12 5v14 M5 12h14</StreamGeometry>
+        <StreamGeometry x:Key="IconHide">M6 4h12a3 3 0 0 1 3 3v10a3 3 0 0 1 -3 3h-12a3 3 0 0 1 -3 -3v-10a3 3 0 0 1 3 -3z M9 4v16 M15 10l-2 2l2 2</StreamGeometry>
+        <StreamGeometry x:Key="IconWrench">M14.7 6.3a4 4 0 0 0 -5.4 5.4l-6.3 6.3l3 3l6.3 -6.3a4 4 0 0 0 5.4 -5.4l-2.5 2.5l-2.4 -0.6l-0.6 -2.4z</StreamGeometry>
+        <StreamGeometry x:Key="IconSend">M12 19v-14 M5 12l7 -7l7 7</StreamGeometry>
+        <StreamGeometry x:Key="IconChevron">M6 9l6 6l6 -6</StreamGeometry>
+        <StreamGeometry x:Key="IconSearch">M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M20 20l-3.5 -3.5</StreamGeometry>
+        <StreamGeometry x:Key="IconRefresh">M3 12a9 9 0 0 1 15.5 -6.3l2.5 2.3 M21 3v5h-5 M21 12a9 9 0 0 1 -15.5 6.3l-2.5 -2.3 M3 21v-5h5</StreamGeometry>
+        <StreamGeometry x:Key="IconPin">M9 4h6l-1 6l3 3h-10l3 -3z M12 13v7</StreamGeometry>
     </Window.Resources>
 
     <Window.Styles>
-        <!-- ListBox item appearance -->
-        <Style Selector="ListBoxItem">
+        <!-- Journal rows -->
+        <Style Selector="ListBox#ConvoList ListBoxItem">
             <Setter Property="Background"   Value="Transparent"/>
             <Setter Property="Foreground"   Value="{DynamicResource TextPrimary}"/>
-            <Setter Property="Padding"      Value="8,6"/>
+            <Setter Property="Padding"      Value="10,9"/>
             <Setter Property="Margin"       Value="0,1"/>
             <Setter Property="Cursor"       Value="Hand"/>
-            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="CornerRadius" Value="12"/>
             <Setter Property="ContextMenu"  Value="{StaticResource ConvoMenu}"/>
         </Style>
-        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
+        <Style Selector="ListBox#ConvoList ListBoxItem:pointerover /template/ ContentPresenter">
             <Setter Property="Background" Value="{DynamicResource ListHover}"/>
         </Style>
-        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-            <Setter Property="Background" Value="{DynamicResource ListSelected}"/>
+        <Style Selector="ListBox#ConvoList ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background"  Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+
+        <!-- Borderless text boxes (search, command bar): the surrounding card is the frame -->
+        <Style Selector="TextBox.bare">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextAccent}"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource SelectionColor}"/>
+        </Style>
+        <Style Selector="TextBox.bare /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.bare /template/ TextBlock#PART_Watermark">
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+
+        <!-- Glass card used by the popups -->
+        <Style Selector="Border.glass">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="20"/>
+            <Setter Property="BoxShadow" Value="0 24 70 0 #A0000000"/>
+        </Style>
+        <Style Selector="TextBlock.cmdkey">
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+            <Setter Property="Width" Value="92"/>
+            <Setter Property="FontSize" Value="15"/>
         </Style>
     </Window.Styles>
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="48"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="28"/>
-        </Grid.RowDefinitions>
+    <Grid x:Name="ContentGrid" ColumnDefinitions="Auto,0,*">
 
-        <!-- ══ Row 0: Header ══ -->
-        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
-            <Grid Margin="16,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-
-                <TextBlock Grid.Column="0" Text="TalkBuddy"
-                           Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
-                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
-
-                <StackPanel x:Name="ModelPickerPanel" Grid.Column="1" Orientation="Horizontal"
-                            HorizontalAlignment="Center" VerticalAlignment="Center">
-                    <TextBlock Text="Model:" Foreground="{DynamicResource TextMuted}" FontSize="13"
-                               FontFamily="Segoe UI" VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <Button x:Name="ModelPickerBtn" Width="200" Margin="0,0,8,0"
-                            Content="Select Model ▼"
-                            Theme="{StaticResource DarkBtn}"
-                            HorizontalContentAlignment="Left"
-                            Padding="8,4" FontFamily="Segoe UI" FontSize="13"
-                            Click="ModelPickerBtn_Click"
-                            ToolTip.Tip="Click to browse and select a model"/>
-                    <Button x:Name="RefreshModelsBtn" Content="⟳"
-                            Theme="{StaticResource DarkBtn}"
-                            Padding="8,4" Click="RefreshModelsBtn_Click"
-                            ToolTip.Tip="Refresh model list"/>
-                    <Rectangle Width="1" Fill="{DynamicResource ChromeBorder}" Margin="12,6,12,6"/>
-                    <Button x:Name="SoulPickerBtn"
-                            Content="🧠 Select Soul ▼"
-                            Theme="{StaticResource DarkBtn}"
-                            HorizontalContentAlignment="Left"
-                            FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                            Padding="8,4" MinWidth="160"
-                            Click="SoulPickerBtn_Click"
-                            ToolTip.Tip="Browse and select a soul personality"/>
-                    <Button x:Name="PinModelBtn" Content="📌"
-                            Theme="{StaticResource DarkBtn}"
-                            FontFamily="Segoe UI Emoji,Segoe UI"
-                            Padding="6,4" Margin="4,0,0,0"
-                            ToolTip.Tip="Bind Soul to Model"
-                            Click="PinModelBtn_Click"/>
-                </StackPanel>
-
-                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
-                    <Button x:Name="ToolsToggleBtn"
-                            Content="🛠 Tools" Theme="{StaticResource DarkBtn}"
-                            FontFamily="Segoe UI Emoji,Segoe UI"
-                            Margin="0,0,8,0" Click="ToolsToggleBtn_Click"
-                            ToolTip.Tip="Toggle Agent Tools on or off. Requires Ollama or llama.cpp and a workspace folder set in Settings."/>
-                    <Button x:Name="SimplifiedToggleBtn"
-                            Content="⊟ Simplify" Theme="{StaticResource DarkBtn}"
-                            Margin="0,0,8,0" Click="SimplifiedToggleBtn_Click"
-                            ToolTip.Tip="Hide sidebar and model picker for a cleaner view"/>
-                    <Button Content="📖 How-To" Theme="{StaticResource DarkBtn}"
-                            Margin="0,0,8,0" Click="HowToBtn_Click"
-                            FontFamily="Segoe UI Emoji,Segoe UI"
-                            ToolTip.Tip="Open the help guide"/>
-                    <Button Content="⚙ Settings" Theme="{StaticResource DarkBtn}"
-                            Click="SettingsBtn_Click"/>
-                </StackPanel>
-            </Grid>
-        </Border>
-
-        <!-- ══ Row 1: Content ══ -->
-        <Grid x:Name="ContentGrid" Grid.Row="1">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="200"/>
-                <ColumnDefinition Width="1"/>
-                <ColumnDefinition Width="*"/>
-            </Grid.ColumnDefinitions>
-
-            <!-- Sidebar -->
-            <Border x:Name="SidebarBorder" Grid.Column="0"
+        <!-- ══ Left: the Journal, or the slim dot rail ══ -->
+        <Panel Grid.Column="0">
+            <Border x:Name="SidebarBorder" Width="296"
                     Background="{DynamicResource SidebarBg}"
-                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,1,0">
-                <Grid>
-                    <Grid.RowDefinitions>
-                        <RowDefinition Height="Auto"/>
-                        <RowDefinition Height="*"/>
-                        <RowDefinition Height="Auto"/>
-                    </Grid.RowDefinitions>
+                    BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
+                <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="16,20,14,14">
+                    <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,0,0">
+                        <TextBlock Text="Journal" FontFamily="{StaticResource DisplayFont}" FontSize="26"
+                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                        <Button x:Name="JournalHideBtn" Grid.Column="1" Theme="{StaticResource HearthGhost}"
+                                Width="34" Height="34" Click="JournalHideBtn_Click"
+                                ToolTip.Tip="Hide the journal (keeps a slim strip of recent chats)">
+                            <controls:HearthIcon Data="{StaticResource IconHide}" Size="16"/>
+                        </Button>
+                    </Grid>
 
-                    <!-- Top controls -->
-                    <StackPanel Grid.Row="0" Margin="10,10,10,0">
-                        <TextBlock x:Name="BoundModelLabel" Text=""
-                                   Foreground="{DynamicResource TextFaint}" FontSize="10"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
-                                   Margin="0,0,0,4" TextTrimming="CharacterEllipsis"/>
-                        <Button Content="＋ New Chat" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                Margin="0,0,0,8" Click="NewChatBtn_Click"/>
+                    <Button Grid.Row="1" Theme="{StaticResource HearthPill}" Classes="on" Height="42"
+                            HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Margin="0,16,0,0"
+                            Click="NewChatBtn_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:HearthIcon Data="{StaticResource IconPlus}" Size="14" StrokeWidth="2.2"/>
+                            <TextBlock Text="New conversation" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
 
-                        <!-- Search box -->
-                        <Grid Margin="0,0,0,6">
-                            <TextBox x:Name="ConvoSearch"
-                                     Background="{DynamicResource InputBg}"
-                                     BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                                     Foreground="{DynamicResource TextPrimary}" Padding="6,5" CornerRadius="5"
-                                     FontFamily="Segoe UI" FontSize="12"
-                                     TextChanged="ConvoSearch_TextChanged"/>
-                            <TextBlock x:Name="SearchHint" Text="🔍 Search chats…"
-                                       IsHitTestVisible="False" Foreground="{DynamicResource TextFaint}"
-                                       FontFamily="Segoe UI Emoji, Segoe UI" FontSize="12"
-                                       Padding="8,5" VerticalAlignment="Center"/>
+                    <Border Grid.Row="2" Margin="0,12,0,6" CornerRadius="12" Height="38"
+                            Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+                        <Grid ColumnDefinitions="Auto,*" Margin="10,0">
+                            <controls:HearthIcon Data="{StaticResource IconSearch}" Size="14" StrokeWidth="2"
+                                                 TextElement.Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <Panel Grid.Column="1">
+                                <TextBox x:Name="ConvoSearch" Classes="bare" FontSize="13" Padding="8,0"
+                                         VerticalContentAlignment="Center" TextChanged="ConvoSearch_TextChanged"/>
+                                <TextBlock x:Name="SearchHint" Text="Search your journal" IsHitTestVisible="False"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="13" Margin="10,0"
+                                           VerticalAlignment="Center"/>
+                            </Panel>
                         </Grid>
-                    </StackPanel>
-
-                    <!-- Conversation list -->
-                    <Border Grid.Row="1" BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,1">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto"
-                                      HorizontalScrollBarVisibility="Disabled">
-                            <ListBox x:Name="ConvoList"
-                                     Background="Transparent" BorderThickness="0"
-                                     Padding="4,4"
-                                     SelectionChanged="ConvoList_SelectionChanged"
-                                     FontFamily="Segoe UI" FontSize="12">
-                                <ListBox.ItemTemplate>
-                                    <DataTemplate DataType="vm:ConversationItemVM">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Title}"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Foreground="{DynamicResource TextPrimary}" FontSize="12"/>
-                                            <TextBlock Text="{Binding DateLabel}"
-                                                       Foreground="{DynamicResource TextFaint}" FontSize="10"
-                                                       Margin="0,2,0,0"/>
-                                            <TextBlock Text="{Binding ModelSoulLabel}"
-                                                       IsVisible="{Binding HasModelSoul}"
-                                                       Foreground="{DynamicResource TextFaint}" FontSize="9"
-                                                       FontStyle="Italic"
-                                                       TextTrimming="CharacterEllipsis"
-                                                       Margin="0,1,0,0"/>
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ListBox.ItemTemplate>
-                            </ListBox>
-                        </ScrollViewer>
                     </Border>
 
-                    <!-- Bottom buttons -->
-                    <StackPanel Grid.Row="2" Margin="10,8,10,10">
-                        <Button x:Name="ImageGenBtn" Content="🎨 Image Studio" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                FontFamily="Segoe UI Emoji,Segoe UI"
-                                Margin="0,0,0,6" Click="ImageGenBtn_Click"/>
-                        <Button x:Name="SoulForgeBtn" Content="🔥 Soul Forge" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                FontFamily="Segoe UI Emoji,Segoe UI"
-                                Margin="0,0,0,6" Click="SoulForgeBtn_Click"
-                                ToolTip.Tip="Generate new soul personalities using AI and procedural tools"/>
-                        <Button x:Name="SoulManagerBtn" Content="📚 Soul Manager" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                FontFamily="Segoe UI Emoji,Segoe UI"
-                                Margin="0,0,0,6" Click="SoulManagerBtn_Click"
-                                ToolTip.Tip="Create, edit, import and manage soul personalities"/>
-                        <Button Content="💾 Export Chat" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                Click="ExportBtn_Click"/>
-                        <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,4,0,4"/>
-                        <Button x:Name="OnlineFeaturesBtn" Content="🌐 Online Features"
-                                Theme="{StaticResource AccentBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                FontFamily="Segoe UI Emoji,Segoe UI"
-                                Margin="0,0,0,6"
-                                Click="OnlineFeaturesBtn_Click"
-                                ToolTip.Tip="Open TalkBuddy Online — model downloads, auto setup, and more"/>
-                        <Button Content="ℹ About" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
-                                FontFamily="Segoe UI Emoji,Segoe UI"
-                                Click="AboutBtn_Click"
-                                ToolTip.Tip="About TalkBuddy"/>
-                    </StackPanel>
+                    <ListBox x:Name="ConvoList" Grid.Row="3" Background="Transparent" BorderThickness="0"
+                             SelectionChanged="ConvoList_SelectionChanged"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate DataType="vm:ConversationItemVM">
+                                <Grid ColumnDefinitions="Auto,*">
+                                    <Ellipse Width="9" Height="9" Fill="{Binding SoulBrush}" VerticalAlignment="Top"
+                                             Margin="0,7,10,0"/>
+                                    <StackPanel Grid.Column="1" Spacing="2">
+                                        <TextBlock Text="{Binding Title}" TextTrimming="CharacterEllipsis"
+                                                   FontFamily="{StaticResource SerifFont}" FontSize="15"
+                                                   Foreground="{DynamicResource TextPrimary}"/>
+                                        <TextBlock Text="{Binding DateLabel}" FontSize="11"
+                                                   Foreground="{DynamicResource TextMuted}"/>
+                                        <TextBlock Text="{Binding ModelSoulLabel}" IsVisible="{Binding HasModelSoul}"
+                                                   FontSize="11" FontStyle="Italic" TextTrimming="CharacterEllipsis"
+                                                   Foreground="{DynamicResource TextMuted}"/>
+                                    </StackPanel>
+                                </Grid>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <TextBlock x:Name="BoundModelLabel" Grid.Row="4" Text="" Margin="4,8,0,0"
+                               Foreground="{DynamicResource TextMuted}" FontSize="11"
+                               TextTrimming="CharacterEllipsis"/>
                 </Grid>
             </Border>
 
-            <!-- Column divider -->
-            <Rectangle x:Name="SidebarDivider" Grid.Column="1" Fill="{DynamicResource ChromeBorder}"/>
+            <Border x:Name="JournalRail" Width="64" IsVisible="False"
+                    Background="{DynamicResource SidebarBg}"
+                    BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
+                <StackPanel Margin="0,18,0,0" Spacing="12" HorizontalAlignment="Center">
+                    <Button x:Name="JournalOpenBtn" Theme="{StaticResource HearthGhost}" BorderThickness="0"
+                            Width="42" Height="42" CornerRadius="12" HorizontalAlignment="Center"
+                            Click="JournalOpenBtn_Click" ToolTip.Tip="Open the journal">
+                        <controls:HearthIcon Data="{StaticResource IconJournal}" Size="20"/>
+                    </Button>
+                    <Button Theme="{StaticResource HearthPill}" Classes="on" Width="38" Height="38" Padding="0"
+                            CornerRadius="19" HorizontalAlignment="Center" HorizontalContentAlignment="Center"
+                            Click="NewChatBtn_Click" ToolTip.Tip="New conversation">
+                        <controls:HearthIcon Data="{StaticResource IconPlus}" Size="16" StrokeWidth="2.2"/>
+                    </Button>
+                    <Rectangle Width="28" Height="1" Fill="{DynamicResource GlassEdge}" Margin="0,2,0,2"/>
+                    <ItemsControl x:Name="RailDots">
+                        <ItemsControl.ItemTemplate>
+                            <DataTemplate DataType="vm:RailDotVM">
+                                <Button Theme="{StaticResource HearthGhost}" BorderThickness="0" Width="64" Height="26"
+                                        CornerRadius="0" Margin="{Binding Margin}" Click="RailDot_Click">
+                                    <ToolTip.Tip>
+                                        <StackPanel Spacing="3">
+                                            <TextBlock Text="{Binding Title}" FontFamily="{StaticResource SerifFont}" FontSize="15"/>
+                                            <TextBlock Text="{Binding Meta}" FontSize="11" Opacity="0.75"/>
+                                        </StackPanel>
+                                    </ToolTip.Tip>
+                                    <Ellipse Width="{Binding Size}" Height="{Binding Size}" Fill="{Binding Brush}"
+                                             Stroke="#C8FFE2BD" StrokeThickness="{Binding Ring}"/>
+                                </Button>
+                            </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                    </ItemsControl>
+                    <Button x:Name="RailMoreBtn" Theme="{StaticResource HearthGhost}" Width="32" Height="32"
+                            CornerRadius="16" HorizontalAlignment="Center" IsVisible="False"
+                            Click="JournalOpenBtn_Click" ToolTip.Tip="Show older conversations">
+                        <TextBlock x:Name="RailMoreText" Text="+0" FontSize="11" FontWeight="SemiBold"/>
+                    </Button>
+                </StackPanel>
+            </Border>
+        </Panel>
 
-            <!-- Chat area -->
-            <Grid x:Name="ChatArea" Grid.Column="2" DragDrop.AllowDrop="True">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*"/>
-                    <RowDefinition Height="Auto"/>
-                </Grid.RowDefinitions>
+        <Rectangle x:Name="SidebarDivider" Grid.Column="1" Width="0"/>
 
-                <!-- Chat header with copy button -->
-                <Border Background="{DynamicResource ChromeBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1"
-                        Padding="12,6" Grid.Row="0" ZIndex="1" VerticalAlignment="Top">
-                    <Grid ColumnDefinitions="*,8,Auto,8,Auto">
-                        <TextBlock x:Name="ChatContextLabel" Grid.Column="0"
-                                   Text="—"
-                                   Foreground="{DynamicResource TextFaint}"
-                                   FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
-                                   VerticalAlignment="Center"
-                                   TextTrimming="CharacterEllipsis"/>
-                        <Button Grid.Column="2" Content="📝 Memory" Theme="{StaticResource DarkBtn}"
-                                FontFamily="Segoe UI Emoji,Segoe UI" Padding="8,3" FontSize="11"
-                                Click="MemoryBtn_Click" ToolTip.Tip="What I remember: view, edit, and delete saved notes"/>
-                        <Button Grid.Column="4" Content="📋 Copy All" Theme="{StaticResource DarkBtn}"
-                                HorizontalAlignment="Right" Padding="8,3"
-                                FontSize="11" Click="CopyAllBtn_Click"/>
-                    </Grid>
-                </Border>
+        <!-- ══ Right: presence header, conversation, command bar ══ -->
+        <Grid x:Name="ChatArea" Grid.Column="2" DragDrop.AllowDrop="True" RowDefinitions="Auto,*,Auto,Auto">
 
-                <!-- Message list -->
-                <ScrollViewer x:Name="ChatScroll" Grid.Row="0"
-                              VerticalScrollBarVisibility="Auto"
-                              ScrollChanged="ChatScroll_ScrollChanged">
-                    <ItemsControl x:Name="BubbleList" Margin="0,40,0,20">
+            <!-- Header -->
+            <Grid Grid.Row="0" Height="76" ColumnDefinitions="*,Auto,*" Margin="20,0,18,0">
+                <Button x:Name="PresenceBtn" Grid.Column="1" Theme="{StaticResource HearthRow}" CornerRadius="999"
+                        Padding="8,6,18,6" Click="PresenceBtn_Click"
+                        ToolTip.Tip="Who you're talking with, and which model">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:PresenceOrb x:Name="HeaderOrb" Width="40" Height="40" GlowReach="1.6"/>
+                        <StackPanel VerticalAlignment="Center" Spacing="1">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <TextBlock x:Name="SoulNameText" Text="TalkBuddy" FontFamily="{StaticResource SerifFont}" FontSize="20"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                                <controls:HearthIcon Data="{StaticResource IconChevron}" Size="13" StrokeWidth="2.2"
+                                                     TextElement.Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <TextBlock x:Name="ChatContextLabel" Text="" FontSize="12" MaxWidth="420"
+                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
+                    </StackPanel>
+                </Button>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button x:Name="ToolsToggleBtn" Theme="{StaticResource HearthPill}" Click="ToolsToggleBtn_Click"
+                            ToolTip.Tip="Let TalkBuddy read, write and organize files in your workspace folder. Asks before changing anything.">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <controls:HearthIcon Data="{StaticResource IconWrench}" Size="14"/>
+                            <TextBlock x:Name="ToolsLabel" Text="Tools" FontSize="13" FontWeight="Medium" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="ImageGenBtn" Theme="{StaticResource HearthGhost}" Click="ImageGenBtn_Click"
+                            ToolTip.Tip="Pictures: make or edit images">
+                        <controls:HearthIcon Data="{StaticResource IconPicture}" Size="17"/>
+                    </Button>
+                    <Button Theme="{StaticResource HearthGhost}" Click="MemoryBtn_Click"
+                            ToolTip.Tip="What I remember: view, edit, and delete saved notes">
+                        <controls:HearthIcon Data="{StaticResource IconMemory}" Size="17"/>
+                    </Button>
+                    <Button Theme="{StaticResource HearthGhost}" Click="SettingsBtn_Click" ToolTip.Tip="Settings">
+                        <controls:HearthIcon Data="{StaticResource IconSettings}" Size="17"/>
+                    </Button>
+                    <Button x:Name="MoreBtn" Theme="{StaticResource HearthGhost}" Click="MoreBtn_Click" ToolTip.Tip="More">
+                        <controls:HearthIcon Data="{StaticResource IconMore}" Size="18" StrokeWidth="3"/>
+                    </Button>
+                </StackPanel>
+
+                <!-- "Talking with ... using ..." -->
+                <Popup x:Name="PresencePopup" PlacementTarget="{Binding #PresenceBtn}" Placement="Bottom"
+                       VerticalOffset="6" IsLightDismissEnabled="True">
+                    <Border Classes="glass" Width="580" Padding="16">
+                        <StackPanel Spacing="14">
+                            <WrapPanel HorizontalAlignment="Center">
+                                <TextBlock Text="Talking with" Foreground="{DynamicResource TextMuted}" FontSize="14"
+                                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Button x:Name="SoulPickerBtn" Theme="{StaticResource HearthPill}" Height="40" Padding="6,0,14,0"
+                                        Click="SoulPickerBtn_Click" ToolTip.Tip="Choose a personality">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <controls:PresenceOrb x:Name="ChipOrb" Width="24" Height="24" GlowReach="0" Animate="False"/>
+                                        <TextBlock x:Name="SoulChipText" Text="TalkBuddy" FontSize="14" FontWeight="Medium"
+                                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                        <controls:HearthIcon Data="{StaticResource IconChevron}" Size="12" StrokeWidth="2.4" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <TextBlock Text="using" Foreground="{DynamicResource TextMuted}" FontSize="14"
+                                           VerticalAlignment="Center" Margin="10,0"/>
+                                <StackPanel x:Name="ModelPickerPanel" Orientation="Horizontal" Spacing="6">
+                                    <Button x:Name="ModelPickerBtn" Theme="{StaticResource HearthPill}" Height="40"
+                                            Click="ModelPickerBtn_Click" ToolTip.Tip="Choose a model">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <TextBlock x:Name="ModelChipText" Text="Choose a model" FontSize="14" FontWeight="Medium"
+                                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                                       MaxWidth="220" TextTrimming="CharacterEllipsis"/>
+                                            <controls:HearthIcon Data="{StaticResource IconChevron}" Size="12" StrokeWidth="2.4" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="RefreshModelsBtn" Theme="{StaticResource HearthGhost}" Width="34" Height="34"
+                                            Click="RefreshModelsBtn_Click" ToolTip.Tip="Look for new models"
+                                            VerticalAlignment="Center">
+                                        <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="14"/>
+                                    </Button>
+                                </StackPanel>
+                                <Border CornerRadius="999" Height="30" Padding="11,0" Margin="10,0,0,0" VerticalAlignment="Center"
+                                        Background="#1F7FC88C">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <Ellipse Width="7" Height="7" Fill="#7FC88C" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="ReadyText" Text="Ready" FontSize="12" FontWeight="SemiBold"
+                                                   Foreground="#A8DDB4" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Border>
+                            </WrapPanel>
+                            <Rectangle Height="1" Fill="{DynamicResource GlassEdge}"/>
+                            <Button x:Name="PinModelBtn" Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center"
+                                    Click="PinModelBtn_Click" ToolTip.Tip="Always use this model whenever this personality is chosen">
+                                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                                    <controls:HearthIcon Data="{StaticResource IconPin}" Size="15"/>
+                                    <TextBlock x:Name="PinText" Text="Always use this model with this personality" FontSize="13"
+                                               VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+
+                <!-- More -->
+                <Popup x:Name="MorePopup" PlacementTarget="{Binding #MoreBtn}" Placement="BottomEdgeAlignedRight"
+                       VerticalOffset="6" IsLightDismissEnabled="True">
+                    <Border Classes="glass" Width="250" Padding="6">
+                        <StackPanel>
+                            <Button x:Name="SoulManagerBtn" Theme="{StaticResource HearthRow}" Click="SoulManagerBtn_Click">
+                                <TextBlock Text="Souls" FontSize="14"/>
+                            </Button>
+                            <Button x:Name="SoulForgeBtn" Theme="{StaticResource HearthRow}" Click="SoulForgeBtn_Click">
+                                <TextBlock Text="Soul Forge" FontSize="14"/>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="CopyAllBtn_Click">
+                                <TextBlock Text="Copy the whole chat" FontSize="14"/>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="ExportBtn_Click">
+                                <TextBlock Text="Save this chat as a file" FontSize="14"/>
+                            </Button>
+                            <Rectangle Height="1" Fill="{DynamicResource GlassEdge}" Margin="8,4"/>
+                            <Button x:Name="OnlineFeaturesBtn" Theme="{StaticResource HearthRow}" Click="OnlineFeaturesBtn_Click">
+                                <TextBlock Text="Online helper" FontSize="14"/>
+                            </Button>
+                            <Button x:Name="SimplifiedToggleBtn" Theme="{StaticResource HearthRow}" Click="SimplifiedToggleBtn_Click">
+                                <TextBlock x:Name="SimplifiedText" Text="Simple view" FontSize="14"/>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="HowToBtn_Click">
+                                <TextBlock Text="How-To guide" FontSize="14"/>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="AboutBtn_Click">
+                                <TextBlock Text="About TalkBuddy" FontSize="14"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+
+            <!-- Conversation -->
+            <Panel Grid.Row="1">
+                <ScrollViewer x:Name="ChatScroll" VerticalScrollBarVisibility="Auto"
+                              HorizontalScrollBarVisibility="Disabled" ScrollChanged="ChatScroll_ScrollChanged">
+                    <ScrollViewer.OpacityMask>
+                        <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                            <GradientStop Color="Transparent" Offset="0"/>
+                            <GradientStop Color="Black" Offset="0.07"/>
+                            <GradientStop Color="Black" Offset="1"/>
+                        </LinearGradientBrush>
+                    </ScrollViewer.OpacityMask>
+                    <ItemsControl x:Name="BubbleList" MaxWidth="780" Margin="24,40,24,24">
                         <ItemsControl.ItemTemplate>
                             <DataTemplate DataType="vm:ChatBubbleVM">
                                 <controls:ChatBubble DataContext="{Binding}"/>
@@ -263,61 +369,108 @@
                     </ItemsControl>
                 </ScrollViewer>
 
-                <!-- Input area -->
-                <Border Grid.Row="1" Background="{DynamicResource ChromeBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                        Padding="12,10">
-                    <StackPanel Spacing="8">
-                    <controls:AttachmentPanel x:Name="AttachmentArea"/>
-                    <Grid>
-                        <Grid.ColumnDefinitions>
-                            <ColumnDefinition Width="*"/>
-                            <ColumnDefinition Width="Auto"/>
-                            <ColumnDefinition Width="Auto"/>
-                        </Grid.ColumnDefinitions>
+                <!-- Empty state: just you and the presence -->
+                <StackPanel x:Name="EmptyState" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            Spacing="22" Margin="24,0,24,40" MaxWidth="640">
+                    <controls:PresenceOrb x:Name="BigOrb" Width="124" Height="124" HorizontalAlignment="Center" Margin="0,0,0,10"/>
+                    <TextBlock x:Name="GreetingText" Text="Good evening. I'm here whenever you're ready to talk."
+                               FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28"
+                               Foreground="{DynamicResource TextPrimary}" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <StackPanel Spacing="4" HorizontalAlignment="Center">
+                        <Button Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Click="Suggestion_Click"
+                                Tag="Tell me a little about what you can do.">
+                            <TextBlock Text="Tell me what you can do" FontFamily="{StaticResource SerifFont}" FontStyle="Italic"
+                                       FontSize="17" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Click="Suggestion_Click"
+                                Tag="Help me plan something. ">
+                            <TextBlock Text="Help me plan something" FontFamily="{StaticResource SerifFont}" FontStyle="Italic"
+                                       FontSize="17" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                        </Button>
+                        <Button Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Click="Suggestion_Click"
+                                Tag="Explain something I've always wondered about: ">
+                            <TextBlock Text="Explain something I've always wondered" FontFamily="{StaticResource SerifFont}" FontStyle="Italic"
+                                       FontSize="17" Foreground="{DynamicResource TextSecondary}" HorizontalAlignment="Center"/>
+                        </Button>
+                    </StackPanel>
+                </StackPanel>
+            </Panel>
 
-                        <TextBox x:Name="InputBox"
-                                 Grid.Column="0"
-                                 AcceptsReturn="True"
-                                 TextWrapping="Wrap"
-                                 MaxHeight="120"
-                                 Background="{DynamicResource InputBg}"
-                                 Foreground="{DynamicResource TextPrimary}"
-                                 CaretBrush="{DynamicResource TextAccent}"
-                                 BorderBrush="{DynamicResource BtnBorder}"
-                                 BorderThickness="1"
-                                 CornerRadius="8"
-                                 Padding="10,8"
-                                 FontFamily="Segoe UI" FontSize="14"
-                                 VerticalAlignment="Center"/>
-
-                        <Button x:Name="StopBtn" Grid.Column="1"
-                                Content="■ Stop" Theme="{StaticResource DarkBtn}"
-                                Margin="8,0,0,0" IsVisible="False"
-                                Click="StopBtn_Click"/>
-
-                        <Button x:Name="SendBtn" Grid.Column="2"
-                                Content="Send ▶" Theme="{StaticResource AccentBtn}"
-                                Margin="8,0,0,0"
-                                Click="SendBtn_Click"/>
-                    </Grid>
+            <!-- Command bar -->
+            <Grid Grid.Row="2" Margin="24,4,24,6" MaxWidth="780">
+                <Border x:Name="Composer" CornerRadius="22" Padding="16,10,10,10"
+                        Background="{DynamicResource GlassBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"
+                        BoxShadow="0 18 50 0 #80000000">
+                    <StackPanel Spacing="6">
+                        <controls:AttachmentPanel x:Name="AttachmentArea"/>
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                            <Ellipse x:Name="ComposerDot" Width="10" Height="10" Fill="{DynamicResource AccentBg}"
+                                     VerticalAlignment="Center" Margin="0,0,10,0"/>
+                            <TextBox x:Name="InputBox" Grid.Column="1" Classes="bare"
+                                     AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" MinHeight="40"
+                                     FontSize="15" Padding="4,9" VerticalContentAlignment="Center"
+                                     Watermark="Say something, or type / for commands"
+                                     TextChanged="InputBox_TextChanged"/>
+                            <Button x:Name="CommandBtn" Grid.Column="2" Theme="{StaticResource HearthGhost}"
+                                    Margin="6,0,0,0" VerticalAlignment="Bottom" Click="CommandBtn_Click" ToolTip.Tip="Commands">
+                                <TextBlock Text="/" FontFamily="{StaticResource SerifFont}" FontSize="18"
+                                           Foreground="{DynamicResource TextAccent}"/>
+                            </Button>
+                            <Button x:Name="StopBtn" Grid.Column="3" Theme="{StaticResource HearthPill}" Classes="on"
+                                    Height="42" Margin="8,0,0,0" IsVisible="False" VerticalAlignment="Bottom"
+                                    Click="StopBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <Border Width="10" Height="10" CornerRadius="2" Background="{DynamicResource TextAccent}" VerticalAlignment="Center"/>
+                                    <TextBlock Text="Stop" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="SendBtn" Grid.Column="4" Theme="{StaticResource HearthAccent}"
+                                    Width="42" Height="42" Padding="0" CornerRadius="21" Margin="8,0,0,0"
+                                    HorizontalContentAlignment="Center" VerticalAlignment="Bottom"
+                                    Click="SendBtn_Click" ToolTip.Tip="Send">
+                                <controls:HearthIcon Data="{StaticResource IconSend}" Size="18" StrokeWidth="2.4"/>
+                            </Button>
+                        </Grid>
                     </StackPanel>
                 </Border>
+
+                <Popup x:Name="CommandPopup" PlacementTarget="{Binding #Composer}" Placement="TopEdgeAlignedLeft"
+                       VerticalOffset="-8" IsLightDismissEnabled="True">
+                    <Border Classes="glass" Width="560" Padding="8">
+                        <StackPanel>
+                            <Button Theme="{StaticResource HearthRow}" Click="ImageGenBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/picture"/><TextBlock Text="Make or change a picture" FontSize="14"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="SoulPickerBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/soul"/><TextBlock Text="Switch personality" FontSize="14"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="ModelPickerBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/model"/><TextBlock Text="Choose a model" FontSize="14"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="MemoryBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/memory"/><TextBlock Text="What I remember" FontSize="14"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="JournalOpenBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/journal"/><TextBlock Text="Show past conversations" FontSize="14"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="NewChatBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/new"/><TextBlock Text="Start a new conversation" FontSize="14"/></StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="ExportBtn_Click">
+                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/export"/><TextBlock Text="Save this chat as a file" FontSize="14"/></StackPanel>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+                </Popup>
+            </Grid>
+
+            <!-- Quiet status line -->
+            <Grid Grid.Row="3" ColumnDefinitions="*,Auto" Margin="28,0,28,8" Height="20">
+                <TextBlock x:Name="StatusText" Text="Ready" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                <TextBlock x:Name="VersionText" Grid.Column="1" Text="" FontSize="11"
+                           Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
             </Grid>
         </Grid>
-
-        <!-- ══ Row 2: Status bar ══ -->
-        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0">
-            <Grid Margin="16,0">
-                <TextBlock x:Name="StatusText" Text="Ready"
-                           Foreground="{DynamicResource TextMuted}" FontSize="11"
-                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                <TextBlock Text="v0.2.0"
-                           Foreground="{DynamicResource TextFaint}" FontSize="11"
-                           FontFamily="Segoe UI" VerticalAlignment="Center"
-                           HorizontalAlignment="Right"/>
-            </Grid>
-        </Border>
     </Grid>
 </Window>
