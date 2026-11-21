@@ -9,8 +9,8 @@ public partial class MainWindow
     private ImageGenWindow? _imageStudio;
     private bool _loadingChatModel;
     private bool StudioIsWorking => _imageStudio?.IsUsingInference == true;
-    /// <summary>Nothing is using the model right now: no chat turn, chat-model load, or image inference.</summary>
-    private bool ModelIsFree => _isIdle && !_loadingChatModel && !StudioIsWorking;
+    /// <summary>Nothing is using the model right now: no chat turn, chat-model load, image inference, or soul hello.</summary>
+    private bool ModelIsFree => _isIdle && !_loadingChatModel && !StudioIsWorking && !_soulSampleActive;
     /// <summary>A chat turn (send, retry, regenerate, edit) may start now.</summary>
     private bool CanStartTurn => ModelIsFree && _modelLoaded && !Documents.IsBusy;
 
@@ -23,7 +23,7 @@ public partial class MainWindow
             return;
         }
         var studio = new ImageGenWindow(_settings, _backend as LLamaSharpBackend,
-            _imgGen ??= new ImageGenService(), chatBusy: () => !_isIdle || _loadingChatModel,
+            _imgGen ??= new ImageGenService(), chatBusy: () => !_isIdle || _loadingChatModel || _soulSampleActive,
             saveSettings: _saveSettings, reloadSettings: _initializeNormally ? _settings.ReloadFromDisk : () => { });
         _imageStudio = studio;
         studio.InferenceStateChanged += () =>

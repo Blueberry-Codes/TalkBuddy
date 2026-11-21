@@ -73,7 +73,9 @@ public class SoulManager
     }
 
     // Single writer for soul files so every window escapes values the same way.
-    public static string BuildFileText(string name, string desc, string author, string version, string body)
+    // glow and forge are optional extras (see SoulPreset.Glow / SoulPreset.Forge); older readers ignore them.
+    public static string BuildFileText(string name, string desc, string author, string version, string body,
+                                       string? glow = null, IReadOnlyDictionary<string, string>? forge = null)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("---");
@@ -81,10 +83,20 @@ public class SoulManager
         if (!string.IsNullOrEmpty(desc))   sb.AppendLine($"description: {Quote(desc)}");
         if (!string.IsNullOrEmpty(author)) sb.AppendLine($"author: {Quote(author)}");
         sb.AppendLine($"version: {Quote(version)}");
+        if (!string.IsNullOrEmpty(glow))   sb.AppendLine($"glow: {Quote(glow)}");
+        if (forge is not null)
+            foreach (var (key, value) in forge)
+                if (IsForgeKey(key) && !string.IsNullOrEmpty(value)) sb.AppendLine($"{ForgePrefix}{key}: {Quote(value)}");
         sb.AppendLine("---");
         sb.AppendLine(body);
         return sb.ToString();
     }
+
+    private const string ForgePrefix = "forge_";
+
+    // Recipe keys are written as frontmatter keys, so keep them to plain identifiers.
+    private static bool IsForgeKey(string key)
+        => key.Length > 0 && key.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
     private static SoulPreset? ParseSoulFile(string path)
     {
@@ -116,6 +128,11 @@ public class SoulManager
                 fields[key] = Unquote(line[(colon + 1)..]);
             }
 
+            var forge = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var (key, value) in fields)
+                if (key.StartsWith(ForgePrefix, StringComparison.OrdinalIgnoreCase) && key.Length > ForgePrefix.Length)
+                    forge[key[ForgePrefix.Length..]] = value;
+
             return new SoulPreset
             {
                 Name         = fields.GetValueOrDefault("name", Path.GetFileNameWithoutExtension(path)),
@@ -123,7 +140,9 @@ public class SoulManager
                 Author       = fields.GetValueOrDefault("author", ""),
                 Version      = fields.GetValueOrDefault("version", "1.0"),
                 SystemPrompt = body,
-                FilePath     = path
+                FilePath     = path,
+                Glow         = fields.GetValueOrDefault("glow", ""),
+                Forge        = forge
             };
         }
         catch { return null; }

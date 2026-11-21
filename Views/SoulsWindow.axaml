@@ -1,0 +1,530 @@
+<Window x:Class="TalkBuddy.Views.SoulsWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        x:CompileBindings="False"
+        Title="Souls" Width="1180" Height="800" MinWidth="960" MinHeight="640"
+        Background="{DynamicResource AppBg}" FontFamily="{StaticResource SansFont}"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Opened="Window_Opened">
+
+    <!-- Hearth "Souls": the Soul Manager and Soul Forge in one place. Your souls as glowing cards on
+         the left; the open soul on the right, with its glow, its forged personality (roll, keep, pick),
+         the exact words TalkBuddy is told, and a real "say hello" from the loaded model. -->
+
+    <Window.Resources>
+        <StreamGeometry x:Key="IconDice">M7 3h10a4 4 0 0 1 4 4v10a4 4 0 0 1 -4 4h-10a4 4 0 0 1 -4 -4v-10a4 4 0 0 1 4 -4z M8.5 8.5h0.01 M15.5 15.5h0.01 M15.5 8.5h0.01 M8.5 15.5h0.01 M12 12h0.01</StreamGeometry>
+        <StreamGeometry x:Key="IconLock">M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M8 11v-4a4 4 0 0 1 8 0v4</StreamGeometry>
+        <StreamGeometry x:Key="IconUnlock">M7 11h10a2 2 0 0 1 2 2v6a2 2 0 0 1 -2 2h-10a2 2 0 0 1 -2 -2v-6a2 2 0 0 1 2 -2z M8 11v-4a4 4 0 0 1 7.7 -1.5</StreamGeometry>
+        <StreamGeometry x:Key="IconStar">M12 2.8l2.7 6.1l6.6 0.6l-5 4.4l1.5 6.5l-5.8 -3.5l-5.8 3.5l1.5 -6.5l-5 -4.4l6.6 -0.6z</StreamGeometry>
+        <StreamGeometry x:Key="IconTrash">M4 7h16 M10 11v6 M14 11v6 M6 7l1 13h10l1 -13 M9 7v-3h6v3</StreamGeometry>
+        <StreamGeometry x:Key="IconImport">M12 4v11 M7 10l5 5l5 -5 M5 20h14</StreamGeometry>
+        <StreamGeometry x:Key="IconPlus">M12 5v14 M5 12h14</StreamGeometry>
+        <StreamGeometry x:Key="IconSearch">M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M20 20l-3.5 -3.5</StreamGeometry>
+        <StreamGeometry x:Key="IconChevron">M6 9l6 6l6 -6</StreamGeometry>
+        <StreamGeometry x:Key="IconBack">M15 6l-6 6l6 6</StreamGeometry>
+        <StreamGeometry x:Key="IconKeep">M9 4h6l-1 6l3 3h-10l3 -3z M12 13v7</StreamGeometry>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="Border.glass">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+        </Style>
+        <Style Selector="Border.tile">
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="Padding" Value="14,8,8,8"/>
+            <Setter Property="Margin" Value="0,0,0,10"/>
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="10"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="LetterSpacing" Value="1.4"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+
+        <!-- Borderless text boxes (name, description, author) -->
+        <Style Selector="TextBox.bare">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="2,4"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextAccent}"/>
+        </Style>
+        <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement, TextBox.bare:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.underline">
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+        </Style>
+        <Style Selector="TextBox.underline:focus /template/ Border#PART_BorderElement">
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+        </Style>
+
+        <!-- Trait values read like words in a sentence, not like form fields -->
+        <Style Selector="ComboBox.trait">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0,2,26,2"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="HorizontalAlignment" Value="Stretch"/>
+            <Setter Property="FontFamily" Value="{StaticResource SerifFont}"/>
+            <Setter Property="FontSize" Value="16"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="Transitions">
+                <Transitions><BrushTransition Property="Foreground" Duration="0:0:0.2"/></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ComboBox.trait:pointerover /template/ Border#Background">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="StackPanel.rolling ComboBox.trait">
+            <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+        </Style>
+        <Style Selector="StackPanel.rolling TextBlock.traitText">
+            <Setter Property="Foreground" Value="{DynamicResource TextAccent}"/>
+        </Style>
+
+        <!-- Dice wobble while rolling -->
+        <!-- Each dice icon gets its own RotateTransform in code (SoulsWindow.Window_Opened). -->
+        <Style Selector="Button.rolling controls|HearthIcon.dice">
+            <Style.Animations>
+                <Animation Duration="0:0:0.35" IterationCount="Infinite">
+                    <KeyFrame Cue="0%"><Setter Property="RotateTransform.Angle" Value="-14"/></KeyFrame>
+                    <KeyFrame Cue="50%"><Setter Property="RotateTransform.Angle" Value="14"/></KeyFrame>
+                    <KeyFrame Cue="100%"><Setter Property="RotateTransform.Angle" Value="-14"/></KeyFrame>
+                </Animation>
+            </Style.Animations>
+        </Style>
+
+        <!-- "Keep" pins on trait tiles: faint until switched on -->
+        <Style Selector="Button.keep">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="Button.keep.on">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+
+        <!-- Soul cards -->
+        <Style Selector="ListBox#SoulList">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBox#SoulList ListBoxItem">
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Margin" Value="0,0,10,10"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="RenderTransform" Value="translateY(0px)"/>
+            <Setter Property="Transitions">
+                <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.2"/></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="ListBox#SoulList ListBoxItem:pointerover">
+            <Setter Property="RenderTransform" Value="translateY(-2px)"/>
+        </Style>
+        <Style Selector="ListBox#SoulList ListBoxItem:pointerover /template/ ContentPresenter,
+                         ListBox#SoulList ListBoxItem:selected /template/ ContentPresenter,
+                         ListBox#SoulList ListBoxItem:selected:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <!-- Soft glow in the open soul's colour -->
+        <Border x:Name="Ambient" IsHitTestVisible="False"/>
+
+        <Grid RowDefinitions="Auto,*" Margin="24,16,24,20">
+
+            <!-- Header -->
+            <Panel Grid.Row="0" Margin="0,0,0,14">
+                <Button x:Name="BackBtn" Theme="{StaticResource HearthPill}" Height="40" Padding="10,0,16,0"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Click="BackBtn_Click"
+                        ToolTip.Tip="Close the souls and go back to the chat">
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                        <controls:PresenceOrb x:Name="BackOrb" Width="18" Height="18" GlowReach="0.9" Animate="False" VerticalAlignment="Center"/>
+                        <TextBlock Text="Back to TalkBuddy" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <StackPanel HorizontalAlignment="Center" Spacing="2">
+                    <TextBlock Text="Souls" FontFamily="{StaticResource DisplayFont}" FontSize="28" HorizontalAlignment="Center"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Text="Who TalkBuddy can be" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="14"
+                               HorizontalAlignment="Center" Foreground="{DynamicResource TextSecondary}"/>
+                </StackPanel>
+            </Panel>
+
+            <Grid Grid.Row="1" ColumnDefinitions="370,26,*">
+
+                <!-- ═══ Library ═══ -->
+                <Grid Grid.Column="0" RowDefinitions="Auto,*,Auto">
+                    <Border CornerRadius="12" Height="38" Padding="12,0" Margin="0,0,10,12"
+                            Background="{DynamicResource GlassBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <controls:HearthIcon Data="{StaticResource IconSearch}" Size="14" StrokeWidth="2"
+                                                 TextElement.Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <TextBox x:Name="ListSearch" Grid.Column="1" Classes="bare" Margin="6,0,0,0" FontSize="13"
+                                     VerticalAlignment="Center" Watermark="Search souls"
+                                     TextChanged="ListSearch_TextChanged"/>
+                        </Grid>
+                    </Border>
+
+                    <ListBox x:Name="SoulList" Grid.Row="1" SelectionMode="Single"
+                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             SelectionChanged="SoulList_SelectionChanged">
+                        <ListBox.ItemsPanel>
+                            <ItemsPanelTemplate><UniformGrid Columns="2"/></ItemsPanelTemplate>
+                        </ListBox.ItemsPanel>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <Border CornerRadius="16" MinHeight="118" BorderThickness="1"
+                                        Background="{Binding CardBg}" BorderBrush="{Binding CardBorder}"
+                                        ToolTip.Tip="{Binding Tip}">
+                                    <Panel>
+                                        <!-- Forge a new soul -->
+                                        <Rectangle IsVisible="{Binding IsNewCard}" RadiusX="16" RadiusY="16"
+                                                   Stroke="{DynamicResource AccentBorder}" StrokeThickness="1" StrokeDashArray="4,3"
+                                                   Margin="-1"/>
+                                        <StackPanel IsVisible="{Binding IsNewCard}" Spacing="8"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <Border Width="38" Height="38" CornerRadius="19" HorizontalAlignment="Center"
+                                                    BorderBrush="{DynamicResource AccentBorder}" BorderThickness="1.5">
+                                                <controls:HearthIcon Data="{StaticResource IconPlus}" Size="16" StrokeWidth="2.2"
+                                                                     TextElement.Foreground="{DynamicResource TextAccent}"
+                                                                     HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <TextBlock Text="Forge a new soul" FontFamily="{StaticResource SerifFont}" FontSize="15"
+                                                       Foreground="{DynamicResource TextAccent}" HorizontalAlignment="Center"/>
+                                        </StackPanel>
+
+                                        <!-- A soul -->
+                                        <StackPanel IsVisible="{Binding IsSoul}" Spacing="6" Margin="12,14,12,12"
+                                                    HorizontalAlignment="Center" VerticalAlignment="Center">
+                                            <controls:PresenceOrb Width="38" Height="38" GlowReach="1.2" Animate="False"
+                                                                  HorizontalAlignment="Center"
+                                                                  Core="{Binding Core}" Edge="{Binding Edge}" Deep="{Binding Deep}"/>
+                                            <TextBlock Text="{Binding Name}" FontFamily="{StaticResource SerifFont}" FontSize="15"
+                                                       Foreground="{DynamicResource TextPrimary}" TextAlignment="Center"
+                                                       TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"/>
+                                            <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                                                       TextAlignment="Center" TextWrapping="Wrap" MaxLines="2"
+                                                       TextTrimming="CharacterEllipsis" LineHeight="15"/>
+                                        </StackPanel>
+                                        <controls:HearthIcon IsVisible="{Binding IsLocked}" Data="{StaticResource IconLock}"
+                                                             Size="12" StrokeWidth="2" Margin="10,9,0,0"
+                                                             HorizontalAlignment="Left" VerticalAlignment="Top"
+                                                             TextElement.Foreground="{DynamicResource TextMuted}"/>
+                                        <Path IsVisible="{Binding IsFavorite}" Data="{StaticResource IconStar}"
+                                              Fill="{DynamicResource TextAccent}" Width="12" Height="12" Stretch="Uniform"
+                                              Margin="0,9,10,0" HorizontalAlignment="Right" VerticalAlignment="Top"/>
+                                        <Border IsVisible="{Binding IsActive}" CornerRadius="999" Padding="7,1" Margin="0,0,0,6"
+                                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                                                Background="{DynamicResource AccentSoftBg}">
+                                            <TextBlock Text="talking now" FontSize="10" Foreground="{DynamicResource TextAccent}"/>
+                                        </Border>
+                                    </Panel>
+                                </Border>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+
+                    <Button x:Name="ImportBtn" Grid.Row="2" Theme="{StaticResource HearthPill}" Margin="0,8,10,0"
+                            HorizontalAlignment="Left" Click="ImportBtn_Click"
+                            ToolTip.Tip="Add a soul someone shared with you (a .md soul file)">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <controls:HearthIcon Data="{StaticResource IconImport}" Size="14" StrokeWidth="2" VerticalAlignment="Center"/>
+                            <TextBlock Text="Import a soul file" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </Grid>
+
+                <!-- ═══ The open soul ═══ -->
+                <ScrollViewer Grid.Column="2" x:Name="EditorScroll" HorizontalScrollBarVisibility="Disabled"
+                              VerticalScrollBarVisibility="Auto">
+                    <StackPanel Spacing="14" Margin="0,0,12,4">
+
+                        <!-- Presence, name, description, glow -->
+                        <Grid ColumnDefinitions="Auto,*">
+                            <controls:PresenceOrb x:Name="BigOrb" Width="96" Height="96" Margin="36,30,34,10" GlowReach="1.7"
+                                                  VerticalAlignment="Top"/>
+                            <StackPanel Grid.Column="1" Spacing="6">
+                                <Grid ColumnDefinitions="*,Auto,Auto">
+                                    <TextBox x:Name="NameBox" Classes="bare underline" FontFamily="{StaticResource DisplayFont}"
+                                             FontSize="32" MinHeight="52" Watermark="Name this soul" MaxLength="60"
+                                             TextChanging="NameBox_TextChanging"/>
+                                    <Button x:Name="RollNameBtn" Grid.Column="1" Theme="{StaticResource HearthGhost}"
+                                            Width="40" Height="40" CornerRadius="12" Margin="8,0,0,0"
+                                            Foreground="{DynamicResource TextAccent}" Click="RollNameBtn_Click"
+                                            ToolTip.Tip="Roll a new name">
+                                        <controls:HearthIcon Classes="dice" Data="{StaticResource IconDice}" Size="18" StrokeWidth="2"/>
+                                    </Button>
+                                    <Button x:Name="NameStyleBtn" Grid.Column="2" Theme="{StaticResource HearthGhost}"
+                                            Width="30" Height="40" CornerRadius="12" Margin="4,0,0,0"
+                                            ToolTip.Tip="What kind of names to roll">
+                                        <controls:HearthIcon Data="{StaticResource IconChevron}" Size="12" StrokeWidth="2.4"/>
+                                        <Button.Flyout>
+                                            <Flyout Placement="BottomEdgeAlignedRight">
+                                                <StackPanel Spacing="10" Width="260" Margin="4">
+                                                    <TextBlock Text="NAME STYLE" Classes="label"/>
+                                                    <ComboBox x:Name="GenreACombo" HorizontalAlignment="Stretch"/>
+                                                    <TextBlock Text="Family name from" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                                                    <ComboBox x:Name="GenreBCombo" HorizontalAlignment="Stretch"/>
+                                                    <CheckBox x:Name="FirstLastCheck" Content="First and family name" IsChecked="True"/>
+                                                </StackPanel>
+                                            </Flyout>
+                                        </Button.Flyout>
+                                    </Button>
+                                </Grid>
+                                <TextBox x:Name="DescBox" Classes="bare" FontFamily="{StaticResource SerifFont}" FontStyle="Italic"
+                                         FontSize="16" Foreground="{DynamicResource TextSecondary}" MaxLength="160"
+                                         Watermark="One line about this soul" TextChanging="DescBox_TextChanging"/>
+                                <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2,0,0">
+                                    <StackPanel x:Name="GlowPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"/>
+                                    <TextBlock Grid.Column="2" Text="made by" FontSize="12" Margin="12,0,6,0"
+                                               Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                    <TextBox x:Name="AuthorBox" Grid.Column="3" Classes="bare underline" FontSize="12" Width="130"
+                                             MaxLength="40" Watermark="you" VerticalAlignment="Center"
+                                             TextChanging="AnyField_TextChanging"/>
+                                </Grid>
+                            </StackPanel>
+                        </Grid>
+
+                        <Border x:Name="BuiltInNote" IsVisible="False" CornerRadius="12" Padding="14,9"
+                                Background="{DynamicResource AccentSoftBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+                            <Grid ColumnDefinitions="Auto,*">
+                                <controls:HearthIcon Data="{StaticResource IconLock}" Size="14" StrokeWidth="2"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="BuiltInText" Grid.Column="1" Margin="10,0,0,0" FontSize="13" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            </Grid>
+                        </Border>
+
+                        <!-- Personality -->
+                        <Border Classes="glass" Padding="18,16">
+                            <StackPanel Spacing="12">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="Personality" FontFamily="{StaticResource SerifFont}" FontSize="20"
+                                               Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                                    <Button x:Name="RollAllBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Classes="on"
+                                            Height="38" Padding="16,0" Click="RollAllBtn_Click"
+                                            ToolTip.Tip="Roll every trait you haven't kept">
+                                        <StackPanel Orientation="Horizontal" Spacing="8">
+                                            <controls:HearthIcon Classes="dice" Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"
+                                                                 VerticalAlignment="Center"/>
+                                            <TextBlock Text="Roll everything" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+
+                                <!-- Hand-written souls: offer the forge instead of showing traits they don't have -->
+                                <Border x:Name="HandWrittenPanel" Classes="tile" Margin="0" Padding="14,12">
+                                    <Grid ColumnDefinitions="*,Auto">
+                                        <TextBlock Text="This soul was written by hand. Keep editing its words below, or let the forge shape a personality for it."
+                                                   TextWrapping="Wrap" FontFamily="{StaticResource SerifFont}" FontSize="15"
+                                                   Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                                        <Button x:Name="ForgeItBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Margin="14,0,0,0"
+                                                Click="ForgeItBtn_Click" VerticalAlignment="Center"
+                                                ToolTip.Tip="Roll a personality and rewrite the words from it (nothing is saved until you Save)">
+                                            <TextBlock Text="Shape with the forge"/>
+                                        </Button>
+                                    </Grid>
+                                </Border>
+
+                                <StackPanel x:Name="ForgePanel" Spacing="0">
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <Border Classes="tile">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="ARCHETYPE" Classes="label"/>
+                                                    <ComboBox x:Name="ArchetypeCombo" Classes="trait" SelectionChanged="TraitCombo_Changed"/>
+                                                </StackPanel>
+                                                <Button x:Name="KeepBtn0" Grid.Column="1" Classes="keep" Tag="0" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                                <Button Grid.Column="2" Tag="0" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new archetype"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                            </Grid>
+                                        </Border>
+                                        <Border Grid.Column="2" Classes="tile">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="TONE" Classes="label"/>
+                                                    <ComboBox x:Name="ToneCombo" Classes="trait" SelectionChanged="TraitCombo_Changed"/>
+                                                </StackPanel>
+                                                <Button x:Name="KeepBtn1" Grid.Column="1" Classes="keep" Tag="1" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                                <Button Grid.Column="2" Tag="1" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new tone"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                            </Grid>
+                                        </Border>
+                                    </Grid>
+                                    <Grid ColumnDefinitions="*,10,*">
+                                        <Border Classes="tile">
+                                            <Grid ColumnDefinitions="*,Auto,Auto">
+                                                <StackPanel Spacing="1">
+                                                    <TextBlock Text="FAVORITE SUBJECT" Classes="label"/>
+                                                    <ComboBox x:Name="DomainCombo" Classes="trait" SelectionChanged="TraitCombo_Changed"/>
+                                                </StackPanel>
+                                                <Button x:Name="KeepBtn2" Grid.Column="1" Classes="keep" Tag="2" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                                <Button Grid.Column="2" Tag="2" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new subject"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                            </Grid>
+                                        </Border>
+                                        <Border Grid.Column="2" Classes="tile">
+                                            <StackPanel Spacing="6">
+                                                <TextBlock Text="HOW MUCH THEY SAY" Classes="label"/>
+                                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                                    <Button x:Name="LengthShortBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="12,0" Click="LengthBtn_Click" Content="Short"/>
+                                                    <Button x:Name="LengthBalancedBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="12,0" Click="LengthBtn_Click" Content="Balanced"/>
+                                                    <Button x:Name="LengthLongBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="12,0" Click="LengthBtn_Click" Content="Long"/>
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </Grid>
+                                    <Border Classes="tile">
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="A QUIRK" Classes="label"/>
+                                                <ComboBox x:Name="Quirk1Combo" Classes="trait" SelectionChanged="TraitCombo_Changed"/>
+                                            </StackPanel>
+                                            <Button x:Name="KeepBtn3" Grid.Column="1" Classes="keep" Tag="3" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                            <Button Grid.Column="2" Tag="3" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new quirk"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="tile">
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="ANOTHER QUIRK" Classes="label"/>
+                                                <ComboBox x:Name="Quirk2Combo" Classes="trait" SelectionChanged="TraitCombo_Changed"/>
+                                            </StackPanel>
+                                            <Button x:Name="KeepBtn4" Grid.Column="1" Classes="keep" Tag="4" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                            <Button Grid.Column="2" Tag="4" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new quirk"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="tile">
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Spacing="1">
+                                                <TextBlock Text="WAY OF SPEAKING" Classes="label"/>
+                                                <ComboBox x:Name="SpeechCombo" Classes="trait" SelectionChanged="TraitCombo_Changed"/>
+                                            </StackPanel>
+                                            <Button x:Name="KeepBtn5" Grid.Column="1" Classes="keep" Tag="5" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                            <Button Grid.Column="2" Tag="5" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new way of speaking"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                        </Grid>
+                                    </Border>
+                                    <Border Classes="tile">
+                                        <Grid ColumnDefinitions="*,Auto,Auto">
+                                            <StackPanel Spacing="3">
+                                                <TextBlock Text="BACKSTORY" Classes="label"/>
+                                                <TextBlock x:Name="OriginText" Classes="traitText" FontFamily="{StaticResource SerifFont}" FontSize="16"
+                                                           TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}" Margin="0,2,0,4"/>
+                                            </StackPanel>
+                                            <Button x:Name="KeepBtn6" Grid.Column="1" Classes="keep" Tag="6" Theme="{StaticResource HearthGhost}" Width="30" Height="30" Margin="4,0,0,0" Click="KeepBtn_Click" ToolTip.Tip="Keep this when rolling everything"><controls:HearthIcon Data="{StaticResource IconKeep}" Size="13" StrokeWidth="2"/></Button>
+                                            <Button Grid.Column="2" Tag="6" Theme="{StaticResource HearthGhost}" Width="34" Height="34" CornerRadius="10" Margin="4,0,0,0" Foreground="{DynamicResource TextAccent}" Click="RerollBtn_Click" ToolTip.Tip="Roll a new backstory (sometimes none)"><controls:HearthIcon Data="{StaticResource IconDice}" Size="15" StrokeWidth="2"/></Button>
+                                        </Grid>
+                                    </Border>
+                                </StackPanel>
+
+                                <StackPanel Spacing="6">
+                                    <TextBlock Text="WHAT TALKBUDDY IS TOLD (YOU CAN EDIT THIS)" Classes="label"/>
+                                    <TextBox x:Name="PromptBox" AcceptsReturn="True" TextWrapping="Wrap"
+                                             MinHeight="120" MaxHeight="280" Padding="12,10"
+                                             Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
+                                             BorderBrush="{DynamicResource GlassEdge}" CornerRadius="12"
+                                             CaretBrush="{DynamicResource TextAccent}"
+                                             FontFamily="{StaticResource SerifFont}" FontWeight="Light" FontSize="15"
+                                             VerticalContentAlignment="Top" ScrollViewer.VerticalScrollBarVisibility="Auto"
+                                             TextChanging="PromptBox_TextChanging"/>
+                                    <Grid x:Name="HandEditedNote" ColumnDefinitions="*,Auto" IsVisible="False">
+                                        <TextBlock Text="You've changed these words yourself, so rolling traits won't rewrite them."
+                                                   FontSize="12" TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"
+                                                   VerticalAlignment="Center"/>
+                                        <Button x:Name="RewriteBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Height="30"
+                                                Padding="12,0" Margin="10,0,0,0" Click="RewriteBtn_Click"
+                                                ToolTip.Tip="Replace the words with ones written from the personality above">
+                                            <TextBlock Text="Rewrite from personality" FontSize="12"/>
+                                        </Button>
+                                    </Grid>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- A taste of how they talk: a real reply from the loaded model -->
+                        <Border CornerRadius="18" Padding="18,14" BorderThickness="1" BorderBrush="{DynamicResource GlassEdge}"
+                                Background="{DynamicResource GlassBg}">
+                            <StackPanel Spacing="10">
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBlock Text="A TASTE OF HOW THEY TALK" Classes="label" VerticalAlignment="Center"/>
+                                    <Button x:Name="HelloBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Height="32"
+                                            Click="HelloBtn_Click"
+                                            ToolTip.Tip="Ask the loaded model to say hello as this soul (uses the words above, saved or not)">
+                                        <TextBlock x:Name="HelloText" Text="Say hello" FontSize="12"/>
+                                    </Button>
+                                </Grid>
+                                <Border HorizontalAlignment="Right" CornerRadius="12" Padding="12,7" BorderThickness="1"
+                                        BorderBrush="{DynamicResource GlassEdge}" Background="{DynamicResource InputBg}">
+                                    <TextBlock Text="Hi! Who are you?" FontSize="13" Foreground="{DynamicResource TextSecondary}"/>
+                                </Border>
+                                <SelectableTextBlock x:Name="SampleText" TextWrapping="Wrap" FontFamily="{StaticResource SerifFont}"
+                                                     FontWeight="Light" FontSize="17" LineHeight="28"
+                                                     Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- Actions -->
+                        <Grid ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto" Margin="0,2,0,0">
+                            <Button x:Name="TalkBtn" Theme="{StaticResource HearthAccent}" Height="44" Padding="22,0"
+                                    CornerRadius="22" Click="TalkBtn_Click">
+                                <TextBlock x:Name="TalkText" Text="Talk with" FontSize="14" FontWeight="SemiBold"/>
+                            </Button>
+                            <Button x:Name="SaveBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Height="44" Padding="20,0"
+                                    CornerRadius="22" Margin="10,0,0,0" Click="SaveBtn_Click">
+                                <TextBlock x:Name="SaveText" Text="Save soul" FontSize="14"/>
+                            </Button>
+                            <Button x:Name="FavBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" Height="44" Padding="16,0"
+                                    CornerRadius="22" Margin="10,0,0,0" Click="FavBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="8">
+                                    <controls:HearthIcon x:Name="FavIcon" Data="{StaticResource IconStar}" Size="14" StrokeWidth="2" VerticalAlignment="Center"/>
+                                    <TextBlock x:Name="FavText" Text="Add to favorites" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="DiscardBtn" Grid.Column="3" Theme="{StaticResource HearthPill}" Height="44" Padding="16,0"
+                                    CornerRadius="22" Margin="10,0,0,0" Click="DiscardBtn_Click" IsVisible="False"
+                                    ToolTip.Tip="Go back to how this soul was when you opened it">
+                                <TextBlock Text="Undo changes" FontSize="13"/>
+                            </Button>
+                            <TextBlock x:Name="StatusText" Grid.Column="4" FontSize="12" Margin="14,0" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <Button x:Name="LockBtn" Grid.Column="5" Theme="{StaticResource HearthGhost}" Width="40" Height="40"
+                                    Click="LockBtn_Click">
+                                <controls:HearthIcon x:Name="LockIcon" Data="{StaticResource IconUnlock}" Size="16" StrokeWidth="2"/>
+                            </Button>
+                            <Button x:Name="DeleteBtn" Grid.Column="6" Theme="{StaticResource HearthGhost}" Width="40" Height="40"
+                                    Margin="8,0,0,0" Click="DeleteBtn_Click" ToolTip.Tip="Delete this soul">
+                                <controls:HearthIcon Data="{StaticResource IconTrash}" Size="16" StrokeWidth="2"/>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </ScrollViewer>
+            </Grid>
+        </Grid>
+
+        <!-- Questions (unsaved changes, delete) float over everything -->
+        <Border x:Name="AskScrim" IsVisible="False" Background="#99000000">
+            <Border Classes="glass" MaxWidth="520" Padding="22,18" VerticalAlignment="Center" HorizontalAlignment="Center"
+                    BoxShadow="0 24 70 0 #A0000000">
+                <StackPanel Spacing="14">
+                    <TextBlock x:Name="AskText" TextWrapping="Wrap" FontFamily="{StaticResource SerifFont}" FontSize="17"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <WrapPanel HorizontalAlignment="Right">
+                        <Button x:Name="AskCancelBtn" Theme="{StaticResource HearthPill}" Margin="0,0,8,6" Click="AskBtn_Click" Tag="cancel"/>
+                        <Button x:Name="AskSecondBtn" Theme="{StaticResource HearthPill}" Margin="0,0,8,6" Click="AskBtn_Click" Tag="second"/>
+                        <Button x:Name="AskFirstBtn" Theme="{StaticResource HearthAccent}" Height="38" Padding="18,0"
+                                Margin="0,0,0,6" Click="AskBtn_Click" Tag="first"/>
+                    </WrapPanel>
+                </StackPanel>
+            </Border>
+        </Border>
+    </Panel>
+</Window>

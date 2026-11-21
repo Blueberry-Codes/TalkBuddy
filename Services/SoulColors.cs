@@ -28,6 +28,45 @@ public static class SoulColors
 
     private static readonly OrbColors[] Palette = [Amber, Violet, Sage, Teal, Rose, Ember, Sky, Gold];
 
+    /// <summary>The glows a soul can wear, by the name stored in its <c>glow:</c> frontmatter.</summary>
+    public static readonly IReadOnlyList<(string Name, OrbColors Colors)> Choices =
+    [
+        ("Amber", Amber), ("Violet", Violet), ("Sage", Sage), ("Teal", Teal),
+        ("Rose", Rose), ("Ember", Ember), ("Sky", Sky), ("Gold", Gold),
+    ];
+
+    // Souls that picked their own glow (soul name -> colours). Replaced whenever the soul list loads.
+    private static Dictionary<string, OrbColors> _chosen = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Colours for a glow name, or null when the name isn't one of <see cref="Choices"/>.</summary>
+    public static OrbColors? ByGlowName(string? glow)
+    {
+        foreach (var (name, colors) in Choices)
+            if (name.Equals(glow?.Trim(), StringComparison.OrdinalIgnoreCase)) return colors;
+        return null;
+    }
+
+    /// <summary>The glow name the soul would get on its own (built-in colour or one picked from its name).</summary>
+    public static string DefaultGlowName(string? soulName)
+    {
+        var auto = Automatic(soulName);
+        foreach (var (name, colors) in Choices)
+            if (ReferenceEquals(colors, auto)) return name;
+        return "Amber";
+    }
+
+    /// <summary>Remembers each soul's chosen glow so the header, journal and pickers all agree.</summary>
+    public static void UseSoulGlows(IEnumerable<TalkBuddy.Models.SoulPreset> souls)
+    {
+        var map = new Dictionary<string, OrbColors>(StringComparer.OrdinalIgnoreCase);
+        foreach (var soul in souls)
+            if (ByGlowName(soul.Glow) is { } c && !string.IsNullOrWhiteSpace(soul.Name)) map[soul.Name.Trim()] = c;
+        _chosen = map;
+    }
+
+    /// <summary>Colours for a soul, honouring its own <c>glow:</c> choice before the soul list is loaded too.</summary>
+    public static OrbColors For(TalkBuddy.Models.SoulPreset soul) => ByGlowName(soul.Glow) ?? For(soul.Name);
+
     private static readonly Dictionary<string, OrbColors> BuiltIn = new(StringComparer.OrdinalIgnoreCase)
     {
         ["TalkBuddy Default"] = Amber,
@@ -42,6 +81,12 @@ public static class SoulColors
     };
 
     public static OrbColors For(string? soulName)
+    {
+        if (!string.IsNullOrWhiteSpace(soulName) && _chosen.TryGetValue(soulName.Trim(), out var chosen)) return chosen;
+        return Automatic(soulName);
+    }
+
+    private static OrbColors Automatic(string? soulName)
     {
         if (string.IsNullOrWhiteSpace(soulName)) return Amber;
         if (BuiltIn.TryGetValue(soulName.Trim(), out var c)) return c;

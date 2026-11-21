@@ -180,6 +180,7 @@ public partial class MainWindow : Window
     {
         var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
         _souls.LoadFromDirectory(soulsDir);
+        SoulColors.UseSoulGlows(_souls.Souls);
 
         var last = _souls.FindByName(_settings.LastSoulName) ?? _souls.Souls.FirstOrDefault();
         if (last is not null)
@@ -300,50 +301,6 @@ public partial class MainWindow : Window
         SetStatus($"📌 Bound {_models.Active.DisplayName} → {soul.Name}");
     }
 
-    private async void SoulPickerBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        var dlg = new SoulPickerWindow(
-            _souls.Souls,
-            _settings.FavoriteSouls,
-            _souls.Active?.Name,
-            _saveSettings);
-        var selected = await dlg.ShowDialog<SoulPreset?>(this);
-        if (selected is not null)
-            ApplySoul(selected);
-    }
-
-    private SoulForgeWindow? _forgeWindow;
-
-    private void SoulForgeBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        // One Forge at a time: a second one would have its own independent preview state.
-        if (_forgeWindow is not null)
-        {
-            if (_forgeWindow.WindowState == WindowState.Minimized) _forgeWindow.WindowState = WindowState.Normal;
-            _forgeWindow.Activate();
-            return;
-        }
-
-        var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
-        var forge = new SoulForgeWindow(soulsDir, onPreview: previewSoul =>
-        {
-            if (previewSoul is not null)
-            {
-                _chat.SetSystemPrompt(previewSoul.SystemPrompt);
-                SetChatContext($"[Preview] {previewSoul.Name}", _models.Active?.DisplayName ?? "");
-            }
-            else
-            {
-                var active = _souls.Active;
-                if (active is not null) _chat.SetSystemPrompt(active.SystemPrompt);
-                UpdateStatus();
-            }
-        });
-        _forgeWindow = forge;
-        forge.Closed += (_, _) => { _forgeWindow = null; LoadSouls(); UpdateStatus(); };
-        forge.Show(this);
-    }
-
     // Keeps name-keyed settings in step when Soul Manager renames (newName set) or deletes (null) a soul.
     private void OnSoulRenamed(string oldName, string? newName)
     {
@@ -361,16 +318,6 @@ public partial class MainWindow : Window
             _settings.LastSoulName = newName ?? "";
 
         _saveSettings();
-    }
-
-    private async void SoulManagerBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        var soulsDir = Path.Combine(AppContext.BaseDirectory, "Souls");
-        var dlg = new SoulManagerWindow(soulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings, OnSoulRenamed);
-        var selected = await dlg.ShowDialog<SoulPreset?>(this);
-        LoadSouls();   // re-resolves the active soul via LastSoulName, which OnSoulRenamed keeps current
-        if (selected is not null)
-            ApplySoul(selected);
     }
 
     // ── Model ───────────────────────────────────────────────────────────────
@@ -988,9 +935,6 @@ public partial class MainWindow : Window
         ApplyJournalMode();
         SimplifiedText.Text = simplified ? "Full view" : "Simple view";
     }
-
-    // ── Legacy soul editor (kept for direct keyboard shortcut access) ─────────
-    // SoulManagerBtn_Click and SoulForgeBtn_Click above are the primary entry points.
 
     // ── Image Gen ───────────────────────────────────────────────────────────
 

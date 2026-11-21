@@ -65,7 +65,7 @@ public partial class MainWindow
 
     private void ApplySoulLook(SoulPreset soul)
     {
-        _soulColors = SoulColors.For(soul.Name);
+        _soulColors = SoulColors.For(soul);
         foreach (var orb in new[] { HeaderOrb, BigOrb, ChipOrb })
         {
             orb.Core = _soulColors.Core;

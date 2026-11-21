@@ -814,6 +814,156 @@ Check("Edit Photo mode loads a photo, fits its size, compares, and restores Crea
     studio.Close();
 });
 
+Check("Souls keep their glow and forge recipe in the file, and every orb uses the chosen glow", () =>
+{
+    var recipe = new SoulRecipe("Sage", "warm and unhurried", "baking and sweets", SoulForge.Quirks[0], SoulForge.Quirks[1],
+                                SoulForge.SpeechPatterns[0], 2, SoulForge.DomainRelationships[0].Replace("{domain}", "baking and sweets"));
+    var text = SoulManager.BuildFileText("Hazel Bramble", recipe.Summary, "SoulForge", "1.0", SoulForge.BuildPrompt(recipe, "Hazel Bramble"), "Violet", recipe.ToFields());
+    var soul = SoulManager.ParseText(text)!;
+    Require(soul.Glow == "Violet" && SoulRecipe.FromFields(soul.Forge) == recipe, "Glow or recipe did not round-trip.");
+    Require(SoulForge.FindOriginTemplate(recipe.Origin, recipe.Domain) == SoulForge.DomainRelationships[0], "Backstory template not recovered.");
+    Require(SoulForge.BuildPrompt(recipe, "Hazel Bramble").StartsWith("Your name is Hazel Bramble.", StringComparison.Ordinal), "Prompt lost the name.");
+    Require(SoulRecipe.FromFields(SoulManager.ParseText("---\nname: \"Plain\"\n---\nHi")!.Forge) is null, "A hand-written soul looked forged.");
+    Require(!typeof(SoulForge).GetFields().Where(fi => fi.FieldType == typeof(string[])).SelectMany(fi => (string[])fi.GetValue(null)!).Any(v => v.Contains('\u2014')),
+        "Forge word lists contain an em dash.");
+    try
+    {
+        SoulColors.UseSoulGlows([soul]);
+        Require(SoulColors.For("Hazel Bramble") == SoulColors.Violet && SoulColors.For(soul) == SoulColors.Violet, "Chosen glow not used by name.");
+        Require(SoulColors.For("Creative Writer") == SoulColors.Violet && SoulColors.DefaultGlowName("Gentle Guide") == "Sage", "Built-in colours changed.");
+    }
+    finally { SoulColors.UseSoulGlows([]); }
+});
+Check("Souls window: forge a soul, keep traits, save it, copy a built-in, guard unsaved work, and say hello", () =>
+{
+    using var f = new Fixture();
+    var dir = System.IO.Path.Combine(f.Root, "Souls");
+    Directory.CreateDirectory(dir);
+    File.WriteAllText(System.IO.Path.Combine(dir, "default.md"), SoulManager.BuildFileText("TalkBuddy Default", "Friendly, clear and patient", "Blueberry", "1.0", "You are TalkBuddy."));
+    File.WriteAllText(System.IO.Path.Combine(dir, "pat.md"), SoulManager.BuildFileText("Pat", "A helper", "me", "1.0", "You are Pat."));
+    var favorites = new List<string>(); var locked = new List<string>(); int saves = 0;
+    var renames = new List<(string, string?)>();
+    string? helloPrompt = null;
+    SoulsWindow.SayHelloHandler hello = async (prompt, onToken, ct) =>
+    {
+        helloPrompt = prompt; onToken("Hello, "); await Task.Delay(20, ct); onToken("friend."); return "Hello, friend. I'm here.";
+    };
+    var win = new SoulsWindow(dir, favorites, locked, () => saves++, (a, b) => renames.Add((a, b)), activeName: "TalkBuddy Default",
+                              animate: false, sayHello: hello);
+    win.Show(); Drain();
+    List<object> Cards() => ((System.Collections.IEnumerable)Find<ListBox>(win, "SoulList").ItemsSource!).Cast<object>().ToList();
+    object Card(string shown) => Cards().First(c => (string)c.GetType().GetProperty("Name")!.GetValue(c)! == shown);
+    Require(Cards().Count == 3, $"Expected the new-soul card and two souls, got {Cards().Count}.");
+    Require(Find<ATextBox>(win, "NameBox").Text == "TalkBuddy Default" && Find<Avalonia.Controls.Border>(win, "BuiltInNote").IsVisible
+        && Find<Avalonia.Controls.Border>(win, "HandWrittenPanel").IsVisible && !Find<StackPanel>(win, "ForgePanel").IsVisible, "Active built-in soul not opened as hand-written.");
+    Require(!Find<AButton>(win, "DeleteBtn").IsEnabled && !Find<AButton>(win, "SaveBtn").IsEnabled, "Built-in soul could be deleted, or looked unsaved.");
+
+    // Forge a new one.
+    Find<ListBox>(win, "SoulList").SelectedItem = Cards()[0]; Drain();
+    var name = Find<ATextBox>(win, "NameBox").Text!;
+    var prompt = Find<ATextBox>(win, "PromptBox");
+    Require(name.Length > 0 && Find<StackPanel>(win, "ForgePanel").IsVisible && prompt.Text!.StartsWith($"Your name is {name}.", StringComparison.Ordinal),
+        "New soul was not forged with its name in the words.");
+    var archetype = Find<ComboBox>(win, "ArchetypeCombo");
+    var keptArchetype = (string)archetype.SelectedItem!;
+    Click(Find<AButton>(win, "KeepBtn0"));
+    for (int i = 0; i < 6; i++) Click(Find<AButton>(win, "RollAllBtn"));
+    Require((string)archetype.SelectedItem! == keptArchetype, "A kept trait was rolled.");
+    Find<ATextBox>(win, "NameBox").Text = "Juniper Hearthstone"; Drain();
+    Require(prompt.Text!.StartsWith("Your name is Juniper Hearthstone.", StringComparison.Ordinal), "Renaming did not rewrite the words.");
+    Click(Find<StackPanel>(win, "GlowPanel").Children.OfType<AButton>().First(b => (string)b.Tag! == "Teal"));
+
+    // Say hello uses the unsaved words.
+    Click(Find<AButton>(win, "HelloBtn"));
+    Until(() => Find<SelectableTextBlock>(win, "SampleText").Text == "Hello, friend. I'm here.");
+    Require(helloPrompt == prompt.Text && Find<TextBlock>(win, "HelloText").Text == "Say hello", "Hello did not use the current words or did not finish.");
+
+    // Typing over the words stops the traits from rewriting them.
+    prompt.Text += "\nAlways mention tea."; Drain();
+    Require(Find<Grid>(win, "HandEditedNote").IsVisible, "Hand-edit note missing.");
+    Click(Find<AButton>(win, "RollAllBtn"));
+    Require(prompt.Text!.EndsWith("Always mention tea.", StringComparison.Ordinal), "Rolling overwrote hand-edited words.");
+
+    Click(Find<AButton>(win, "SaveBtn"));
+    var saved = SoulManager.ParseText(File.ReadAllText(System.IO.Path.Combine(dir, "juniper_hearthstone.md")))!;
+    Require(saved.Glow == "Teal" && SoulRecipe.FromFields(saved.Forge)?.Archetype == keptArchetype && saved.SystemPrompt.Contains("Always mention tea."),
+        "Saved soul lost its glow, recipe or words.");
+    Require(Find<ATextBox>(win, "NameBox").Text == "Juniper Hearthstone" && Find<StackPanel>(win, "ForgePanel").IsVisible
+        && Find<Grid>(win, "HandEditedNote").IsVisible && Find<AButton>(win, "DeleteBtn").IsEnabled, "Saved soul did not reopen with its traits.");
+
+    // Favorite and lock.
+    Click(Find<AButton>(win, "FavBtn"));
+    Require(favorites.SequenceEqual(["Juniper Hearthstone"]) && saves > 0, "Favorite not saved.");
+    Click(Find<AButton>(win, "LockBtn"));
+    Require(locked.Contains("Juniper Hearthstone") && !Find<AButton>(win, "DeleteBtn").IsEnabled, "Lock did not protect the soul.");
+    Click(Find<AButton>(win, "LockBtn"));
+
+    // Unsaved change, then switching souls asks first; Keep editing stays put.
+    Find<ATextBox>(win, "DescBox").Text = "Changed my mind"; Drain();
+    Find<ListBox>(win, "SoulList").SelectedItem = Card("Pat"); Drain();
+    Require(Find<Avalonia.Controls.Border>(win, "AskScrim").IsVisible, "Switching with unsaved changes did not ask.");
+    Click(Find<AButton>(win, "AskCancelBtn"));
+    Require(Find<ATextBox>(win, "NameBox").Text == "Juniper Hearthstone" && Find<ATextBox>(win, "DescBox").Text == "Changed my mind", "Keep editing lost the draft.");
+    Click(Find<AButton>(win, "DiscardBtn"));
+    Require(Find<ATextBox>(win, "DescBox").Text != "Changed my mind" && !Find<AButton>(win, "DiscardBtn").IsVisible, "Undo changes did not restore the soul.");
+
+    // Renaming carries settings over.
+    Find<ATextBox>(win, "NameBox").Text = "Juniper"; Drain();
+    Click(Find<AButton>(win, "SaveBtn"));
+    Require(renames.Contains(("Juniper Hearthstone", "Juniper")) && favorites.SequenceEqual(["Juniper"]), "Rename did not carry favorites over.");
+
+    // Editing the built-in saves a copy and leaves the original alone.
+    Find<ListBox>(win, "SoulList").SelectedItem = Card("TalkBuddy"); Drain();
+    Require(Find<TextBlock>(win, "SaveText").Text == "Save as my copy", "Built-in save label wrong.");
+    Find<ATextBox>(win, "PromptBox").Text = "You are TalkBuddy, but sillier."; Drain();
+    Click(Find<AButton>(win, "SaveBtn"));
+    Require(File.ReadAllText(System.IO.Path.Combine(dir, "default.md")).Contains("You are TalkBuddy.")
+        && Find<ATextBox>(win, "NameBox").Text == "TalkBuddy Default (custom)", "Built-in edit did not become a copy.");
+
+    // Import refuses a duplicate name, accepts a new one.
+    var dup = (Task<bool>)Invoke(win, "ImportContentAsync", "---\nname: \"Pat\"\n---\nHi", "pat2.md")!; Pump(dup);
+    Require(!dup.Result, "Duplicate import accepted.");
+    var ok = (Task<bool>)Invoke(win, "ImportContentAsync", "\uFEFF---\nname: \"Wren\"\n---\nYou are Wren.", "wren.md")!; Pump(ok);
+    Require(ok.Result && Find<ATextBox>(win, "NameBox").Text == "Wren", "Import did not open the new soul.");
+
+    // Talk with: returns the soul and closes.
+    Click(Find<AButton>(win, "TalkBtn"));
+    Require(!win.IsVisible, "Talk with did not close the window.");
+});
+Check("Soul picker switches with one click and can hand off to the Souls window", () =>
+{
+    var souls = new List<SoulPreset> { new() { Name = "TalkBuddy Default", Description = "Friendly" }, new() { Name = "Creative Writer", Glow = "Gold" } };
+    var favs = new List<string> { "Creative Writer" }; int saves = 0;
+    var picker = new SoulPickerWindow(souls, favs, "TalkBuddy Default", () => saves++);
+    picker.Show(); Drain();
+    var rows = picker.Rows.ToList();
+    Require(rows.Count == 2 && ((SoulPreset)rows[0].Tag!).Name == "Creative Writer", "Favorites are not first.");
+    Require(Find<TextBlock>(picker, "FavsHeader").IsVisible && rows[1].Classes.Contains("current"), "Current soul not marked.");
+    Find<ATextBox>(picker, "SearchBox").Text = "zzz"; Drain();
+    Require(Find<TextBlock>(picker, "EmptyLabel").IsVisible && !picker.Rows.Any(), "Empty search not shown.");
+    Find<ATextBox>(picker, "SearchBox").Text = ""; Drain();
+    Click(Find<AButton>(picker, "LibraryBtn"));
+    Require(picker.OpenLibraryRequested && !picker.IsVisible, "Library hand-off did not close the picker.");
+});
+Check("Say hello borrows the chat model like a turn and gives it back", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend { Hold = true };
+    var main = OpenMain(f, backend);
+    var tokens = new List<string>();
+    var task = (Task<string>)Invoke(main, "SoulSayHelloAsync", "You are Wren.", (Action<string>)(t => { lock (tokens) tokens.Add(t); }), CancellationToken.None)!;
+    Until(() => backend.SendCount == 1);
+    Require(!Find<AButton>(main, "SendBtn").IsEnabled && !Find<AButton>(main, "ModelPickerBtn").IsEnabled, "Chat stayed available while the soul was saying hello.");
+    var again = (Task<string>)Invoke(main, "SoulSayHelloAsync", "You are Wren.", (Action<string>)(_ => { }), CancellationToken.None)!;
+    Until(() => again.IsCompleted);
+    Require(again.IsFaulted && again.Exception!.InnerException is InvalidOperationException, "A second hello did not wait its turn.");
+    backend.Release();
+    Pump(task);
+    Require(task.Result == "Final response" && backend.LastHistory[0].Content == "You are Wren." && backend.LastHistory[1].Role == MessageRole.User
+        && tokens.Contains("Partial response"), "Hello did not use the soul's words or return the reply.");
+    Require(Find<AButton>(main, "SendBtn").IsEnabled, "Chat did not come back after hello.");
+    main.Close();
+});
 if (args.Contains("--previews"))
 {
     // Hearth main window: empty start, a conversation, and the slim journal rail.
@@ -870,6 +1020,22 @@ if (args.Contains("--previews"))
         Click(Find<AButton>(lightbox, "AdvancedToggleBtn"));
         SavePreview(lightbox, "lightbox-advanced.png");
         lightbox.Close();
+
+        // Souls: a freshly forged soul next to the library, and the quick picker.
+        var soulsDir = Path.Combine(hf.Root, "Souls");
+        Directory.CreateDirectory(soulsDir);
+        foreach (var src in Directory.GetFiles(Path.Combine(AppContext.BaseDirectory, "Souls"), "*.md")) File.Copy(src, Path.Combine(soulsDir, Path.GetFileName(src)));
+        var soulsWin = new SoulsWindow(soulsDir, ["Creative Writer"], [], () => { }, activeName: "TalkBuddy Default", startNew: true, animate: false);
+        soulsWin.Show(); Drain();
+        SavePreview(soulsWin, "souls-forge.png");
+        Invoke(soulsWin, "LoadCard", ((System.Collections.IEnumerable)Find<ListBox>(soulsWin, "SoulList").ItemsSource!).Cast<object>().ElementAt(1));
+        SavePreview(soulsWin, "souls-builtin.png");
+        soulsWin.Close();
+        var soulLib = new SoulManager(); soulLib.LoadFromDirectory(soulsDir);
+        var pickerWin = new SoulPickerWindow(soulLib.Souls, ["Creative Writer"], "TalkBuddy Default", () => { });
+        pickerWin.Show(); Drain();
+        SavePreview(pickerWin, "souls-picker.png");
+        pickerWin.Close();
 
         // Settings: section list switches sections (Save is not pressed: it writes the real settings file).
         var settingsWin = new SettingsWindow(new AppSettings { GentleAnimations = false });
