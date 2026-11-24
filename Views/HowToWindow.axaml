@@ -2,7 +2,7 @@
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
-        Title="📖 TalkBuddy Help" Height="640" Width="920"
+        Title="TalkBuddy help" Height="640" Width="920"
         MinHeight="460" MinWidth="680"
         WindowStartupLocation="CenterOwner"
         Classes="hearth">
@@ -38,9 +38,12 @@
 
                     <TreeViewItem IsExpanded="True">
                         <TreeViewItem.Header>
-                            <TextBlock Text="📘 Getting Started" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Getting started" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Welcome to TalkBuddy"/>
                         <TreeViewItem Header="Your First Chat"/>
@@ -53,9 +56,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="💬 Chat" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconChatBubble}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Chat" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Starting a New Conversation"/>
                         <TreeViewItem Header="Your Conversation History"/>
@@ -69,9 +75,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="🧠 Souls" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconOrb}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Souls" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="What Are Souls?"/>
                         <TreeViewItem Header="Switching Souls"/>
@@ -82,9 +91,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="🎨 Image Studio" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconPicture}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Pictures" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="What is Image Studio?"/>
                         <TreeViewItem Header="Loading an Image Model"/>
@@ -99,9 +111,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="⚙ Settings and Themes" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconPanel}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Settings and themes" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Changing the Theme"/>
                         <TreeViewItem Header="Text Size and Accessibility"/>
@@ -111,9 +126,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="🔧 Troubleshooting" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconWrench}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Troubleshooting" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Model Won't Load"/>
                         <TreeViewItem Header="App Feels Slow or Stuck"/>
@@ -125,9 +143,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="⚙️ Agent Tools" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconWrench}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Tools" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="What Are Agent Tools?"/>
                         <TreeViewItem Header="Setting Up Agent Tools"/>
@@ -135,9 +156,12 @@
 
                     <TreeViewItem>
                         <TreeViewItem.Header>
-                            <TextBlock Text="🌐 Online Features" FontWeight="SemiBold" FontSize="11"
-                                       Foreground="{DynamicResource TextAccent}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI"/>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconGlobe}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Online helper" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Downloading New Models"/>
                         <TreeViewItem Header="Setting Up Ollama"/>
@@ -159,14 +183,13 @@
                 <RowDefinition Height="*"/>
             </Grid.RowDefinitions>
 
-            <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
-                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1"
-                    Padding="28,16">
+            <Border Grid.Row="0" Background="Transparent"
+                    BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,0,1"
+                    Padding="30,14,30,14">
                 <TextBlock x:Name="ContentTitle"
-                           Text="Select a topic from the left"
-                           FontSize="18" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextAccent}"
-                           FontFamily="Segoe UI Emoji,Segoe UI"
+                           Text="Pick a topic on the left"
+                           FontSize="26" FontFamily="{StaticResource DisplayFont}"
+                           Foreground="{DynamicResource TextPrimary}"
                            TextWrapping="Wrap"/>
             </Border>
 
@@ -174,9 +197,8 @@
                           HorizontalScrollBarVisibility="Disabled">
                 <SelectableTextBlock x:Name="ContentBody" Margin="28,20,36,28"
                                      Text="Choose a category on the left, then click any topic to read about it."
-                                     FontSize="14" LineHeight="24"
+                                     FontSize="14.5" LineHeight="25"
                                      Foreground="{DynamicResource TextPrimary}"
-                                     FontFamily="Segoe UI Emoji,Segoe UI"
                                      TextWrapping="Wrap"/>
             </ScrollViewer>
         </Grid>

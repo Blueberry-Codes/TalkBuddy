@@ -148,6 +148,27 @@ public class App : Application
         // point their accent resources at the theme's accent so every window matches.
         var accent = C(r, "AccentBg", "#3A6FCC");
         var accentHover = C(r, "AccentBgHover", accent.ToString());
+        // Fluent's "system accent" otherwise follows the Windows accent colour (green, blue...) and
+        // leaks into tree selections and a few other controls; point it at the theme's accent too.
+        r["SystemAccentColor"] = accent;
+        r["SystemAccentColorLight1"] = Mix(accent, Colors.White, 0.18);
+        r["SystemAccentColorLight2"] = Mix(accent, Colors.White, 0.34);
+        r["SystemAccentColorLight3"] = Mix(accent, Colors.White, 0.5);
+        r["SystemAccentColorDark1"] = Mix(accent, Colors.Black, 0.18);
+        r["SystemAccentColorDark2"] = Mix(accent, Colors.Black, 0.34);
+        r["SystemAccentColorDark3"] = Mix(accent, Colors.Black, 0.5);
+        foreach (var key in new[] { "TreeViewItemBackground", "TreeViewItemBorderBrush", "TreeViewItemBorderBrushPointerOver",
+                                    "TreeViewItemBorderBrushSelected", "TreeViewItemBorderBrushSelectedPointerOver",
+                                    "TreeViewItemBorderBrushPressed", "TreeViewItemBorderBrushSelectedPressed" })
+            r[key] = new SolidColorBrush(Colors.Transparent);
+        foreach (var key in new[] { "TreeViewItemBackgroundPointerOver", "TreeViewItemBackgroundPressed" })
+            r[key] = new SolidColorBrush(C(r, "ListHover", "#202020"));
+        foreach (var key in new[] { "TreeViewItemBackgroundSelected", "TreeViewItemBackgroundSelectedPointerOver", "TreeViewItemBackgroundSelectedPressed" })
+            r[key] = new SolidColorBrush(C(r, "AccentSoftBg", "#20FFFFFF"));
+        foreach (var key in new[] { "TreeViewItemForeground", "TreeViewItemForegroundPointerOver", "TreeViewItemForegroundPressed" })
+            r[key] = new SolidColorBrush(C(r, "TextPrimary", "#EEEEEE"));
+        foreach (var key in new[] { "TreeViewItemForegroundSelected", "TreeViewItemForegroundSelectedPointerOver", "TreeViewItemForegroundSelectedPressed" })
+            r[key] = new SolidColorBrush(C(r, "TextAccent", "#FFFFFF"));
         var onAccent = C(r, "AccentFg", "#FFFFFF");
         foreach (var key in new[] { "SliderThumbBackground", "SliderTrackValueFill", "ToggleSwitchFillOn",
                                     "CheckBoxCheckBackgroundFillChecked", "CheckBoxCheckBackgroundStrokeChecked",
