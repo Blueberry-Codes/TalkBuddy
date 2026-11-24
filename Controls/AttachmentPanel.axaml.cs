@@ -72,7 +72,7 @@ public partial class AttachmentPanel : UserControl
 
     public void HandleDragOver(DragEventArgs e)
     {
-        e.DragEffects = _editable && !Manager.IsBusy && e.Data.Contains(DataFormats.Files) ? DragDropEffects.Copy : DragDropEffects.None;
+        e.DragEffects = _editable && !Manager.IsBusy && e.DataTransfer.Contains(DataFormat.File) ? DragDropEffects.Copy : DragDropEffects.None;
         e.Handled = true;
     }
 
@@ -80,7 +80,7 @@ public partial class AttachmentPanel : UserControl
     {
         e.Handled = true;
         if (!_editable || Manager.IsBusy) return;
-        var paths = e.Data.GetFiles()?.Select(file => file.TryGetLocalPath()).OfType<string>().ToArray() ?? [];
+        var paths = e.DataTransfer.TryGetFiles()?.Select(file => file.TryGetLocalPath()).OfType<string>().ToArray() ?? [];
         await AddFilesAsync(paths);
     }
 }

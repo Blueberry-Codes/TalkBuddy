@@ -165,14 +165,14 @@
                                     <TextBlock Text="Recommended. TalkBuddy looks at your graphics card and each model, and picks the fastest setup that fits." Classes="desc"/>
                                     <TextBlock x:Name="AutoGpuStatus" Classes="desc" Foreground="{DynamicResource TextAccent}" IsVisible="False"/>
                                 </StackPanel>
-                                <ToggleSwitch x:Name="AutoGpuChk" Grid.Column="1" Checked="AutoGpuChk_Changed" Unchecked="AutoGpuChk_Changed"/>
+                                <ToggleSwitch x:Name="AutoGpuChk" Grid.Column="1" IsCheckedChanged="AutoGpuChk_Changed"/>
                             </Grid>
                             <StackPanel x:Name="ManualGpuPanel" Margin="0,14,0,0">
                                 <TextBlock Text="Or choose yourself" Classes="desc" Margin="0,0,0,6"/>
                                 <StackPanel Orientation="Horizontal" Spacing="18">
-                                    <RadioButton x:Name="RadioCpu" Content="Processor only" GroupName="GpuMode" Checked="RadioGpu_Checked"/>
-                                    <RadioButton x:Name="RadioHybrid" Content="Shared" GroupName="GpuMode" Checked="RadioGpu_Checked"/>
-                                    <RadioButton x:Name="RadioGpu" Content="Graphics card" GroupName="GpuMode" Checked="RadioGpu_Checked"/>
+                                    <RadioButton x:Name="RadioCpu" Content="Processor only" GroupName="GpuMode" IsCheckedChanged="RadioGpu_Checked"/>
+                                    <RadioButton x:Name="RadioHybrid" Content="Shared" GroupName="GpuMode" IsCheckedChanged="RadioGpu_Checked"/>
+                                    <RadioButton x:Name="RadioGpu" Content="Graphics card" GroupName="GpuMode" IsCheckedChanged="RadioGpu_Checked"/>
                                 </StackPanel>
                                 <Border x:Name="HybridPanel" IsVisible="False" Margin="0,10,0,0" Padding="14,10" CornerRadius="12"
                                         Background="{DynamicResource InputBg}">
@@ -215,9 +215,9 @@
                             <TextBlock Text="Where chat runs" Classes="title"/>
                             <TextBlock Text="Normally right inside TalkBuddy. If you run Ollama or a llama.cpp server on this computer, TalkBuddy can talk through it instead (and use Tools)." Classes="desc"/>
                             <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,10,0,0">
-                                <RadioButton x:Name="RadioExtNone" Content="Inside TalkBuddy" GroupName="ExtBackend" Checked="RadioExt_Checked"/>
-                                <RadioButton x:Name="RadioExtOllama" Content="Ollama" GroupName="ExtBackend" Checked="RadioExt_Checked"/>
-                                <RadioButton x:Name="RadioExtLlamaCpp" Content="llama.cpp server" GroupName="ExtBackend" Checked="RadioExt_Checked"/>
+                                <RadioButton x:Name="RadioExtNone" Content="Inside TalkBuddy" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked"/>
+                                <RadioButton x:Name="RadioExtOllama" Content="Ollama" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked"/>
+                                <RadioButton x:Name="RadioExtLlamaCpp" Content="llama.cpp server" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked"/>
                             </StackPanel>
                             <StackPanel x:Name="ExtPanel" IsVisible="False" Margin="0,12,0,0">
                                 <TextBlock Text="Address" Classes="desc" Margin="0,0,0,4"/>
@@ -320,9 +320,9 @@
                             <TextBlock Text="Text size" Classes="title"/>
                             <TextBlock Text="For the conversation." Classes="desc"/>
                             <StackPanel Orientation="Horizontal" Spacing="22" Margin="0,10,0,0">
-                                <RadioButton x:Name="RadioFontSmall" Content="Small" GroupName="FontSize" Checked="RadioFont_Checked"/>
-                                <RadioButton x:Name="RadioFontMedium" Content="Medium" GroupName="FontSize" Checked="RadioFont_Checked"/>
-                                <RadioButton x:Name="RadioFontLarge" Content="Large" GroupName="FontSize" Checked="RadioFont_Checked"/>
+                                <RadioButton x:Name="RadioFontSmall" Content="Small" GroupName="FontSize" IsCheckedChanged="RadioFont_Checked"/>
+                                <RadioButton x:Name="RadioFontMedium" Content="Medium" GroupName="FontSize" IsCheckedChanged="RadioFont_Checked"/>
+                                <RadioButton x:Name="RadioFontLarge" Content="Large" GroupName="FontSize" IsCheckedChanged="RadioFont_Checked"/>
                             </StackPanel>
                         </StackPanel>
                     </Border>
@@ -405,7 +405,7 @@
                                     <TextBlock Text="Ignores model size. Small models are more likely to pick the wrong tool." Classes="desc"/>
                                 </StackPanel>
                                 <ToggleSwitch x:Name="ToolTieringDisableChk" Grid.Column="1"
-                                              Checked="ToolTieringDisableChk_Changed" Unchecked="ToolTieringDisableChk_Changed"/>
+                                              IsCheckedChanged="ToolTieringDisableChk_Changed"/>
                             </Grid>
                         </StackPanel>
                     </Border>

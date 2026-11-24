@@ -232,7 +232,7 @@ var checks = new List<(string Name, Action Run)>
 foreach (var (name, run) in checks) RunCheck(name, run);
 
 // Load the real application styles without its startup/settings/model initialization.
-AppBuilder.Configure<Application>().UseSkia()
+AppBuilder.Configure<Application>().UseSkia().UseHarfBuzz()
     .UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
 var theme = new TalkBuddy.App();
 theme.Initialize();

@@ -176,7 +176,7 @@ Check("Hardware advice handles multiple GPUs and unsupported GPU vendors", () =>
 });
 
 // Real UI and application resources, with no application startup or real user data.
-AppBuilder.Configure<Application>().UseSkia().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
+AppBuilder.Configure<Application>().UseSkia().UseHarfBuzz().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).SetupWithoutStarting();
 var theme = new TalkBuddy.App(); theme.Initialize();
 var resources = theme.Resources; theme.Resources = new ResourceDictionary(); Application.Current!.Resources = resources;
 var styles = theme.Styles.ToArray(); theme.Styles.Clear(); foreach (var style in styles) Application.Current.Styles.Add(style);

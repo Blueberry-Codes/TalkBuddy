@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using TalkBuddyOnline.Models;
@@ -294,7 +295,7 @@ public partial class ModelDownloaderWindow : Window
 
     private async void PasteBtn_Click(object? sender, RoutedEventArgs e)
     {
-        var text = await Clipboard!.GetTextAsync();
+        var text = await Clipboard!.TryGetTextAsync();
         if (!string.IsNullOrWhiteSpace(text))
             UrlBox.Text = text.Trim();
     }

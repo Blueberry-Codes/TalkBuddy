@@ -6,7 +6,6 @@ using System.Threading;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using HPPH;
-using HPPH.SkiaSharp;
 using SkiaSharp;
 using StableDiffusion.NET;
 using TalkBuddy.Models;
@@ -526,7 +525,7 @@ public class ImageGenService : IDisposable
             if (image == null)
                 throw new InvalidOperationException("Generation returned null.");
 
-            var pngBytes = image.ToPng();
+            var pngBytes = ToPng(image);
             LastImageLooksBlank = LooksBlank(pngBytes);
 
             if (inpaintOriginal is { } orig && inpaintMask is { } maskSmall && !LastImageLooksBlank)
@@ -631,6 +630,24 @@ public class ImageGenService : IDisposable
             finally { resized?.Dispose(); }
         }
         catch { return null; }
+    }
+
+    /// <summary>Encodes the engine's RGB image as a PNG (our own copy loop: HPPH.SkiaSharp was built for SkiaSharp 2).</summary>
+    internal static byte[] ToPng(Image<ColorRGB> image)
+    {
+        int w = image.Width, h = image.Height;
+        using var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        var buf = new byte[w * h * 4];
+        int i = 0;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+            {
+                var c = image[x, y];
+                buf[i++] = c.R; buf[i++] = c.G; buf[i++] = c.B; buf[i++] = 255;
+            }
+        System.Runtime.InteropServices.Marshal.Copy(buf, 0, bmp.GetPixels(), buf.Length);
+        using var data = bmp.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
     }
 
     /// <summary>Copies a SkiaSharp bitmap (any colour type, incl. Gray8 masks) into an HPPH RGB image for the engine.</summary>

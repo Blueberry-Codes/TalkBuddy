@@ -370,7 +370,7 @@ public partial class ImageGenWindow
     }
 
     private static string? DroppedPhotoPath(DragEventArgs e) =>
-        e.Data.GetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().FirstOrDefault(IsEditablePhoto);
+        e.DataTransfer.TryGetFiles()?.Select(f => f.TryGetLocalPath()).OfType<string>().FirstOrDefault(IsEditablePhoto);
 
     // ── Strength + size ───────────────────────────────────────────────────
 

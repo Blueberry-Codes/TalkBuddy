@@ -114,7 +114,7 @@ public class WebView2Host : NativeControlHost
     private void ApplyBounds(double logicalW, double logicalH)
     {
         if (_controller == null) return;
-        var scale = VisualRoot?.RenderScaling ?? 1.0;
+        var scale = TopLevel.GetTopLevel(this)?.RenderScaling ?? 1.0;
         _controller.Bounds = new Rectangle(
             0, 0,
             Math.Max(1, (int)(logicalW * scale)),

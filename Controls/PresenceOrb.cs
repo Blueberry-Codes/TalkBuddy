@@ -69,7 +69,7 @@ public sealed class PresenceOrb : Control
 
     private void UpdateTimer()
     {
-        bool want = Animate && IsVisible && this.GetVisualRoot() is not null;
+        bool want = Animate && IsVisible && this.IsAttachedToVisualTree();
         if (want && _timer is null)
         {
             // ~30 fps is plenty for a slow glow and keeps CPU use negligible.

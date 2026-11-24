@@ -137,10 +137,13 @@ public partial class SettingsWindow : Window
         UpdatePanels();
     }
 
-    private void RadioGpu_Checked(object? sender, RoutedEventArgs e)  { if (!_loading) UpdatePanels(); }
+    private void RadioGpu_Checked(object? sender, RoutedEventArgs e)  { if (!_loading && IsTurnedOn(sender)) UpdatePanels(); }
+
+    // Avalonia 12 raises IsCheckedChanged for both directions; radio handlers only react to the newly chosen one.
+    private static bool IsTurnedOn(object? sender) => sender is RadioButton { IsChecked: true };
     private void RadioExt_Checked(object? sender, RoutedEventArgs e)
     {
-        if (_loading) return;
+        if (_loading || !IsTurnedOn(sender)) return;
         SyncUrlBox();
         UpdatePanels();
     }
@@ -237,7 +240,7 @@ public partial class SettingsWindow : Window
 
     private void RadioFont_Checked(object? sender, RoutedEventArgs e)
     {
-        if (_loading) return;
+        if (_loading || !IsTurnedOn(sender)) return;
         App.ApplyFontSize(SelectedFontSize());
     }
 
