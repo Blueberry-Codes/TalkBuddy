@@ -376,6 +376,7 @@ public partial class SettingsWindow : Window
         {
             _settings.BackendType = BackendType.LLamaSharp;
         }
+        _settings.EngineChoiceMade = true;
 
         // Image gen
         _settings.ImageModelsFolder      = ImageModelsFolderBox.Text?.Trim() ?? "";

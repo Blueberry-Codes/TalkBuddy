@@ -994,22 +994,25 @@ public partial class MainWindow : Window
             // breaking an in-progress conversation over a completely unrelated setting change.
             // Re-selecting the same model in the picker already forces a fresh load if someone
             // wants a load-time setting (GPU mode, context size) applied immediately.
-            if (_settings.BackendType != oldBackendType)
-            {
-                if (_backend is ILocalModelBackend old) old.Dispose();
-                _backend = BackendFactory.Create(_settings);
-                _imageStudio?.SetChatBackend(_backend as ILocalModelBackend);
-                if (_backend is ILocalModelBackend llm)
-                    llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
-
-                _gbnfRunner.SetBackend(_backend as LLamaSharpBackend);
-                _models.SetBackend(_backend);
-                _modelLoaded = false;
-                SendBtn.IsEnabled = false;
-            }
+            if (_settings.BackendType != oldBackendType) ReplaceBackend();
 
             _ = RefreshModelsAsync();
         }
+    }
+
+    /// <summary>Builds the backend for the current BackendType (after Settings, or the newcomer switch).</summary>
+    private void ReplaceBackend()
+    {
+        if (_backend is ILocalModelBackend old) old.Dispose();
+        _backend = BackendFactory.Create(_settings);
+        _imageStudio?.SetChatBackend(_backend as ILocalModelBackend);
+        if (_backend is ILocalModelBackend llm)
+            llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
+
+        _gbnfRunner.SetBackend(_backend as LLamaSharpBackend);
+        _models.SetBackend(_backend);
+        _modelLoaded = false;
+        SendBtn.IsEnabled = false;
     }
 
     // ── Agent runner wiring ────────────────────────────────────────────────

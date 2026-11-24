@@ -117,8 +117,24 @@ public partial class MainWindow
         var id = _readyModelId;
         _readyModelId = null;
         UpdateNoModelCard();
+        await PreferEngineForNewcomerAsync();
         var model = _models.Models.FirstOrDefault(m => m.Id == id);
         if (model is not null) await ChooseModelAsync(model);
+    }
+
+    /// <summary>
+    /// Someone who came in through "Get a model for me" now has the built-in engine too: use it for
+    /// them, unless they've already picked an engine in Settings.
+    /// </summary>
+    private async Task PreferEngineForNewcomerAsync()
+    {
+        if (_settings.EngineChoiceMade || _settings.BackendType != BackendType.LLamaSharp) return;
+        if (EngineHost.FindServer() is null) return;
+        _settings.BackendType = BackendType.BuiltIn;
+        _saveSettings();
+        ReplaceBackend();
+        await RefreshModelsAsync();
+        ShowToast("Using the built-in engine. You can change this in Settings, under Chat.", "IconEngine");
     }
 
     /// <summary>Makes a model the active one and loads it (the same path the model picker uses).</summary>

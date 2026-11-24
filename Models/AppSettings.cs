@@ -57,6 +57,8 @@ public class AppSettings
     public string ModelsFolder  { get; set; } = DefaultModelsFolder;   // main folder: new downloads go here
     /// <summary>More folders to look in for chat models (models spread across drives).</summary>
     public List<string> ExtraModelsFolders { get; set; } = new();
+    /// <summary>True once the person has saved Settings (so TalkBuddy stops choosing the engine for them).</summary>
+    public bool EngineChoiceMade { get; set; }
     public bool   GpuModeAuto   { get; set; } = true;    // true = pick best GPU strategy at load time
     public string GpuMode       { get; set; } = "GPU";   // "CPU", "Hybrid", "GPU" — used when GpuModeAuto is false
     public int    GpuLayers     { get; set; } = 20;       // used when GpuMode == "Hybrid"
@@ -151,7 +153,11 @@ public class AppSettings
             }
         }
         catch { /* corrupted settings — fall back to defaults */ }
-        return new AppSettings();
+        // A brand-new install uses the built-in engine when one is present (bundled or installed).
+        var fresh = new AppSettings();
+        if (!File.Exists(FilePath) && TalkBuddy.Services.EngineHost.FindServer() is not null)
+            fresh.BackendType = BackendType.BuiltIn;
+        return fresh;
     }
 
     public void Save()
@@ -204,6 +210,7 @@ public class AppSettings
             ImageHiresDenoising   = f.ImageHiresDenoising;
             ModelsFolder          = f.ModelsFolder;
             ExtraModelsFolders    = f.ExtraModelsFolders ?? new();
+            EngineChoiceMade      = f.EngineChoiceMade;
             GpuModeAuto           = f.GpuModeAuto;
             GpuMode               = f.GpuMode;
             GpuLayers             = f.GpuLayers;
