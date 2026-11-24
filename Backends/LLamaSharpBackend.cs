@@ -320,14 +320,7 @@ public class LLamaSharpBackend : ILLMBackend, IDisposable
 
     public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct)
     {
-        var folder = _settings.ModelsFolder;
-        if (!Directory.Exists(folder))
-            return Task.FromResult<IReadOnlyList<ModelInfo>>([]);
-
-        var models = Directory
-            .GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly)
-            .Where(f => !Path.GetFileName(f).StartsWith("mmproj-", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(f => f)
+        var models = ModelFolders.FindModels(_settings)
             .Select(f =>
             {
                 var size = new FileInfo(f).Length;

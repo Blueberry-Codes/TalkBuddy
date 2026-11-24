@@ -5,6 +5,7 @@ using Avalonia.Input;
 using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using TalkBuddy.Helpers;
 using TalkBuddy.Models;
 using TalkBuddy.Services;
 using TalkBuddy.ViewModels;
@@ -29,6 +30,13 @@ public partial class ChatBubble : UserControl
         {
             _isDetached = false;
             if (_vm is { IsToolActivity: false }) UpdateBubbleState();
+            // A message that just happened settles in once: your note rises from the composer,
+            // the reply fades up a beat later. Journal loads appear instantly.
+            if (_vm is { Arrives: true } vm)
+            {
+                vm.Arrives = false;
+                _ = vm.IsUser ? Motion.Rise(this, 18, 360) : Motion.Rise(this, 10, 420, 110);
+            }
         };
         DetachedFromVisualTree += (_, _) =>
         {

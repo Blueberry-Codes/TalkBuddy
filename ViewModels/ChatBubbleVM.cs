@@ -36,6 +36,9 @@ public class ChatBubbleVM : INotifyPropertyChanged
         set { _thinkingContent = value; OnPropertyChanged(nameof(ThinkingContent)); }
     }
 
+    /// <summary>True for a message that just happened (not one loaded from the journal): it animates in once.</summary>
+    public bool Arrives { get; set; }
+
     public bool IsUser        => Role == MessageRole.User;
     public bool IsAssistant   => Role == MessageRole.Assistant;
     public bool IsToolActivity { get; init; }

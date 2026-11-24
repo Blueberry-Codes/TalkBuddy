@@ -86,8 +86,8 @@
             <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
             <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="CornerRadius" Value="20"/>
-            <Setter Property="BoxShadow" Value="0 24 70 0 #A0000000"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="BoxShadow" Value="0 16 34 0 #8C000000"/>
         </Style>
         <Style Selector="TextBlock.cmdkey">
             <Setter Property="FontFamily" Value="{StaticResource SerifFont}"/>
@@ -265,7 +265,7 @@
                 <!-- "Talking with ... using ..." -->
                 <Popup x:Name="PresencePopup" PlacementTarget="{Binding #PresenceBtn}" Placement="Bottom"
                        VerticalOffset="6" IsLightDismissEnabled="True">
-                    <Border Classes="glass bloom" Width="580" Padding="16">
+                    <Border Classes="glass bloom" Width="580" Padding="16" Margin="24,0,24,32">
                         <StackPanel Spacing="14">
                             <WrapPanel HorizontalAlignment="Center">
                                 <TextBlock Text="Talking with" Foreground="{DynamicResource TextMuted}" FontSize="14"
@@ -321,33 +321,57 @@
 
                 <!-- More -->
                 <Popup x:Name="MorePopup" PlacementTarget="{Binding #MoreBtn}" Placement="BottomEdgeAlignedRight"
-                       VerticalOffset="6" IsLightDismissEnabled="True">
-                    <Border Classes="glass bloom" Width="250" Padding="6">
+                       VerticalOffset="6" HorizontalOffset="24" IsLightDismissEnabled="True">
+                    <Border Classes="glass bloom" Width="260" Padding="6" Margin="24,0,24,32">
                         <StackPanel>
                             <Button x:Name="SoulManagerBtn" Theme="{StaticResource HearthRow}" Click="SoulManagerBtn_Click">
-                                <TextBlock Text="Souls" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="Souls" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button x:Name="SoulForgeBtn" Theme="{StaticResource HearthRow}" Click="SoulForgeBtn_Click">
-                                <TextBlock Text="Soul Forge" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconWand}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="Soul Forge" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="CopyAllBtn_Click">
-                                <TextBlock Text="Copy the whole chat" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconCopy}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="Copy the whole chat" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="ExportBtn_Click">
-                                <TextBlock Text="Save this chat as a file" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconDownload}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="Save this chat as a file" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Rectangle Height="1" Fill="{DynamicResource GlassEdge}" Margin="8,4"/>
                             <Button x:Name="OnlineFeaturesBtn" Theme="{StaticResource HearthRow}" Click="OnlineFeaturesBtn_Click">
-                                <TextBlock Text="Online helper" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconGlobe}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="Online helper" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button x:Name="SimplifiedToggleBtn" Theme="{StaticResource HearthRow}" Click="SimplifiedToggleBtn_Click">
-                                <TextBlock x:Name="SimplifiedText" Text="Simple view" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconPanel}" Size="16" Opacity="0.85"/>
+                                    <TextBlock x:Name="SimplifiedText" Text="Simple view" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="HowToBtn_Click">
-                                <TextBlock Text="How-To guide" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconHelp}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="How-To guide" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="AboutBtn_Click">
-                                <TextBlock Text="About TalkBuddy" FontSize="14"/>
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconInfo}" Size="16" Opacity="0.85"/>
+                                    <TextBlock Text="About TalkBuddy" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                         </StackPanel>
                     </Border>
@@ -381,6 +405,61 @@
                     <TextBlock x:Name="GreetingText" Text="Good evening. I'm here whenever you're ready to talk."
                                FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28"
                                Foreground="{DynamicResource TextPrimary}" TextAlignment="Center" TextWrapping="Wrap"/>
+                    <!-- No model yet: three plain choices instead of a dead end (see MainWindow.FirstRun.cs) -->
+                    <Border x:Name="NoModelCard" Classes="glass" IsVisible="False" Padding="10" MaxWidth="560" CornerRadius="22">
+                        <StackPanel>
+                            <StackPanel x:Name="NoModelChoices" Spacing="2">
+                                <TextBlock Text="Before we can talk, I need a model" FontFamily="{StaticResource SerifFont}" FontSize="19"
+                                           Foreground="{DynamicResource TextPrimary}" Margin="14,10,14,4"/>
+                                <TextBlock Text="A model is the brain I think with. It's one file that lives on this computer, so everything we say stays here."
+                                           TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextSecondary}" Margin="14,0,14,10"/>
+                                <Button x:Name="GetModelBtn" Theme="{StaticResource HearthRow}" Click="GetModelBtn_Click">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AccentBg}" Margin="0,0,14,0" VerticalAlignment="Top">
+                                            <controls:HearthIcon Data="{StaticResource IconDownload}" Size="17" StrokeWidth="2"
+                                                                 TextElement.Foreground="{DynamicResource AccentFg}" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="Get a model for me" FontSize="15" FontWeight="SemiBold"/>
+                                            <TextBlock x:Name="GetModelNote" TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMuted}"
+                                                       Text="Opens TalkBuddy's online helper, which uses the internet to download one. TalkBuddy itself never goes online."/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="HaveModelBtn" Theme="{StaticResource HearthRow}" Click="HaveModelBtn_Click">
+                                    <Grid ColumnDefinitions="Auto,*">
+                                        <Border Width="38" Height="38" CornerRadius="19" Background="{DynamicResource AccentSoftBg}"
+                                                BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Margin="0,0,14,0" VerticalAlignment="Top">
+                                            <controls:HearthIcon Data="{StaticResource IconFolder}" Size="17"
+                                                                 HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                                            <TextBlock Text="I already have a model file" FontSize="15" FontWeight="SemiBold"/>
+                                            <TextBlock TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMuted}"
+                                                       Text="Pick the .gguf file. It stays where it is; I'll remember the folder."/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="NotNowBtn" Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center"
+                                        Click="NotNowBtn_Click" Margin="0,2,0,0">
+                                    <TextBlock Text="Not now" FontSize="13" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+                                </Button>
+                            </StackPanel>
+                            <StackPanel x:Name="ModelReadyPanel" Spacing="8" IsVisible="False" Margin="14,10,14,10">
+                                <TextBlock Text="Your model is here" FontFamily="{StaticResource SerifFont}" FontSize="19"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock x:Name="ModelReadyName" FontSize="13" Foreground="{DynamicResource TextSecondary}"
+                                           TextTrimming="CharacterEllipsis"/>
+                                <Button x:Name="StartReadyModelBtn" Theme="{StaticResource HearthAccent}" Height="40" HorizontalAlignment="Left"
+                                        Margin="0,6,0,0" Click="StartReadyModelBtn_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="8">
+                                        <controls:HearthIcon Data="{StaticResource IconPlay}" Size="14" StrokeWidth="2"/>
+                                        <TextBlock Text="Start talking" FontSize="14" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
                     <StackPanel x:Name="SuggestionList" Spacing="4" HorizontalAlignment="Center">
                         <Button Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Click="Suggestion_Click"
                                 Tag="Tell me a little about what you can do.">
@@ -400,6 +479,18 @@
                     </StackPanel>
                 </StackPanel>
             </Panel>
+
+            <!-- Toast: a small glass note that confirms something and fades away -->
+            <Border x:Name="Toast" Grid.Row="1" Classes="glass" IsVisible="False" IsHitTestVisible="False"
+                    VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,8,0,0" CornerRadius="999" Padding="16,9"
+                    MaxWidth="560">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <controls:HearthIcon x:Name="ToastIcon" Size="15" TextElement.Foreground="{DynamicResource TextAccent}"
+                                         VerticalAlignment="Center"/>
+                    <TextBlock x:Name="ToastText" FontSize="13" Foreground="{DynamicResource TextPrimary}"
+                               TextWrapping="Wrap" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Border>
 
             <!-- Command bar -->
             <Grid Grid.Row="2" Margin="24,4,24,6" MaxWidth="780">
@@ -441,28 +532,49 @@
 
                 <Popup x:Name="CommandPopup" PlacementTarget="{Binding #Composer}" Placement="TopEdgeAlignedLeft"
                        VerticalOffset="-8" IsLightDismissEnabled="True">
-                    <Border Classes="glass bloom" Width="560" Padding="8">
+                    <Border Classes="glass bloom" Width="560" Padding="8" Margin="24,32,24,0">
                         <StackPanel>
                             <Button Theme="{StaticResource HearthRow}" Click="ImageGenBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/picture"/><TextBlock Text="Make or change a picture" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconPicture}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/picture"/><TextBlock Text="Make or change a picture" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="SoulPickerBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/soul"/><TextBlock Text="Switch personality" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconOrb}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/soul"/><TextBlock Text="Switch personality" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="ModelPickerBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/model"/><TextBlock Text="Choose a model" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconChip}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/model"/><TextBlock Text="Choose a model" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="MemoryBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/memory"/><TextBlock Text="What I remember" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconMemory}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/memory"/><TextBlock Text="What I remember" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="JournalOpenBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/journal"/><TextBlock Text="Show past conversations" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconJournal}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/journal"/><TextBlock Text="Show past conversations" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="NewChatBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/new"/><TextBlock Text="Start a new conversation" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconPlus}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/new"/><TextBlock Text="Start a new conversation" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="ExportBtn_Click">
-                                <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/export"/><TextBlock Text="Save this chat as a file" FontSize="14"/></StackPanel>
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconDownload}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/export"/><TextBlock Text="Save this chat as a file" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
                             </Button>
                         </StackPanel>
                     </Border>

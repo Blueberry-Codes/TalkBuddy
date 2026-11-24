@@ -83,7 +83,10 @@ public partial class MainWindow
 
     private void ApplySoulLook(SoulPreset soul)
     {
+        var previous = _soulColors;
         _soulColors = SoulColors.For(soul);
+        if (IsVisible && !Equals(previous, _soulColors))
+            _ = Motion.Pulse(EmptyState.IsVisible ? BigOrb : HeaderOrb);
         foreach (var orb in new[] { HeaderOrb, BigOrb, ChipOrb })
         {
             orb.Core = _soulColors.Core;

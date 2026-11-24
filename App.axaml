@@ -112,6 +112,30 @@
         <SolidColorBrush x:Key="AccentBgHover"  Color="#3A6FCC"/>
         <SolidColorBrush x:Key="AccentBorder"   Color="#3A6FCC"/>
 
+        <!-- ── Shared line icons (24×24, drawn by controls:HearthIcon). Windows may add their own. ── -->
+        <StreamGeometry x:Key="IconSparkle">M11 3l1.7 4.8l4.8 1.7l-4.8 1.7l-1.7 4.8l-1.7 -4.8l-4.8 -1.7l4.8 -1.7z M18.5 14.5l0.8 2.2l2.2 0.8l-2.2 0.8l-0.8 2.2l-0.8 -2.2l-2.2 -0.8l2.2 -0.8z</StreamGeometry>
+        <StreamGeometry x:Key="IconWand">M4 20l11 -11 M13 7l2 2 M17 3v3 M15.5 4.5h3 M20 9v2 M19 10h2 M10 3v2 M9 4h2</StreamGeometry>
+        <StreamGeometry x:Key="IconCopy">M9 9h9a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-8a2 2 0 0 1 -2 -2v-9a1 1 0 0 1 1 -1z M15 9v-3a2 2 0 0 0 -2 -2h-7a2 2 0 0 0 -2 2v7a2 2 0 0 0 2 2h3</StreamGeometry>
+        <StreamGeometry x:Key="IconDownload">M12 4v11 M7 10l5 5l5 -5 M5 20h14</StreamGeometry>
+        <StreamGeometry x:Key="IconGlobe">M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M3.6 9h16.8 M3.6 15h16.8 M12 3a14 14 0 0 1 0 18 M12 3a14 14 0 0 0 0 18</StreamGeometry>
+        <StreamGeometry x:Key="IconPanel">M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1z M8 9h8 M8 13h5</StreamGeometry>
+        <StreamGeometry x:Key="IconHelp">M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M9.6 9.4a2.5 2.5 0 1 1 3.4 2.4c-0.7 0.3 -1 0.9 -1 1.7 M12 17h0.01</StreamGeometry>
+        <StreamGeometry x:Key="IconInfo">M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0 M12 11v6 M12 7.5h0.01</StreamGeometry>
+        <StreamGeometry x:Key="IconChip">M7 7h10v10h-10z M10 10h4v4h-4z M9.5 3v4 M14.5 3v4 M9.5 17v4 M14.5 17v4 M3 9.5h4 M3 14.5h4 M17 9.5h4 M17 14.5h4</StreamGeometry>
+        <StreamGeometry x:Key="IconPaperclip">M20 11.5l-8.2 8.2a5 5 0 0 1 -7.1 -7.1l8.5 -8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1 -2.4 -2.4l7.8 -7.8</StreamGeometry>
+        <StreamGeometry x:Key="IconOrb">M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M9 9.5a3.5 3.5 0 0 1 3 -1.8</StreamGeometry>
+        <StreamGeometry x:Key="IconBookOpen">M3 5.5c3 -1.3 6 -1.3 9 0.5c3 -1.8 6 -1.8 9 -0.5v13c-3 -1.3 -6 -1.3 -9 0.5c-3 -1.8 -6 -1.8 -9 -0.5z M12 6v13</StreamGeometry>
+        <StreamGeometry x:Key="IconX">M6 6l12 12 M18 6l-12 12</StreamGeometry>
+        <StreamGeometry x:Key="IconCheck">M5 12.5l4.5 4.5l9.5 -10</StreamGeometry>
+        <StreamGeometry x:Key="IconFolder">M3 7a2 2 0 0 1 2 -2h4l2 2.5h8a2 2 0 0 1 2 2v8.5a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2z</StreamGeometry>
+        <StreamGeometry x:Key="IconBolt">M13 3l-7 10h5l-1 8l7 -10h-5z</StreamGeometry>
+        <StreamGeometry x:Key="IconLockSmall">M7 11h10a1 1 0 0 1 1 1v7a1 1 0 0 1 -1 1h-10a1 1 0 0 1 -1 -1v-7a1 1 0 0 1 1 -1z M9 11v-3a3 3 0 0 1 6 0v3</StreamGeometry>
+        <StreamGeometry x:Key="IconPlay">M8 5.5v13l10.5 -6.5z</StreamGeometry>
+        <StreamGeometry x:Key="IconStop">M7 7h10v10h-10z</StreamGeometry>
+        <StreamGeometry x:Key="IconFile">M7 3h7l5 5v12a1 1 0 0 1 -1 1h-11a1 1 0 0 1 -1 -1v-16a1 1 0 0 1 1 -1z M14 3v5h5</StreamGeometry>
+        <StreamGeometry x:Key="IconPlus">M12 5v14 M5 12h14</StreamGeometry>
+        <StreamGeometry x:Key="IconEngine">M4 12h3l2 -5l3 10l2 -5h6</StreamGeometry>
+
         <!-- ── Hearth decorations: caption buttons and frame for windows with Classes="hearth" ── -->
         <ControlTheme x:Key="HearthCaptionButton" TargetType="Button">
             <Setter Property="Background" Value="Transparent"/>

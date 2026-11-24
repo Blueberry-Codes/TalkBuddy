@@ -50,7 +50,13 @@ public class AppSettings
     public int    ImageBrushSize    { get; set; } = 24;      // brush radius, screen px
 
     // LLamaSharp / local models
-    public string ModelsFolder  { get; set; } = @"E:\Models";
+    /// <summary>The app's own models folder for new installs (created on first use).</summary>
+    public static string DefaultModelsFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Models");
+
+    public string ModelsFolder  { get; set; } = DefaultModelsFolder;   // main folder: new downloads go here
+    /// <summary>More folders to look in for chat models (models spread across drives).</summary>
+    public List<string> ExtraModelsFolders { get; set; } = new();
     public bool   GpuModeAuto   { get; set; } = true;    // true = pick best GPU strategy at load time
     public string GpuMode       { get; set; } = "GPU";   // "CPU", "Hybrid", "GPU" — used when GpuModeAuto is false
     public int    GpuLayers     { get; set; } = 20;       // used when GpuMode == "Hybrid"
@@ -197,6 +203,7 @@ public class AppSettings
             ImageHiresScale       = f.ImageHiresScale;
             ImageHiresDenoising   = f.ImageHiresDenoising;
             ModelsFolder          = f.ModelsFolder;
+            ExtraModelsFolders    = f.ExtraModelsFolders ?? new();
             GpuModeAuto           = f.GpuModeAuto;
             GpuMode               = f.GpuMode;
             GpuLayers             = f.GpuLayers;

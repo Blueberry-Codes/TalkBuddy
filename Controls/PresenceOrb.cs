@@ -48,6 +48,10 @@ public sealed class PresenceOrb : Control
 
     private DispatcherTimer? _timer;
     private readonly DateTime _start = DateTime.UtcNow;
+    // Colours actually drawn: they ease toward Core/Edge/Deep so a soul switch glows across.
+    private Color _dCore, _dEdge, _dDeep;
+    private bool _colorsPrimed;
+    private DateTime _lastFrame = DateTime.UtcNow;
 
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
     {
@@ -88,6 +92,10 @@ public sealed class PresenceOrb : Control
 
     private static Color WithAlpha(Color c, double a) => Color.FromArgb((byte)Math.Clamp(a * 255, 0, 255), c.R, c.G, c.B);
 
+    private static Color Lerp(Color a, Color b, double k) => Color.FromArgb(
+        (byte)Math.Round(a.A + (b.A - a.A) * k), (byte)Math.Round(a.R + (b.R - a.R) * k),
+        (byte)Math.Round(a.G + (b.G - a.G) * k), (byte)Math.Round(a.B + (b.B - a.B) * k));
+
     public override void Render(DrawingContext context)
     {
         var w = Bounds.Width; var h = Bounds.Height;
@@ -96,6 +104,18 @@ public sealed class PresenceOrb : Control
         double baseR = Math.Min(w, h) / 2;
 
         double t = Animate ? (DateTime.UtcNow - _start).TotalSeconds : 0;
+        var now = DateTime.UtcNow;
+        if (!_colorsPrimed || !Animate)
+        {
+            _dCore = Core; _dEdge = Edge; _dDeep = Deep; _colorsPrimed = true;
+        }
+        else
+        {
+            double k = 1 - Math.Exp(-Math.Clamp((now - _lastFrame).TotalSeconds, 0, 0.2) / 0.22);
+            _dCore = Lerp(_dCore, Core, k); _dEdge = Lerp(_dEdge, Edge, k); _dDeep = Lerp(_dDeep, Deep, k);
+        }
+        _lastFrame = now;
+        var core = _dCore; var edge = _dEdge; var deep = _dDeep;
         bool busy = Mood != OrbMood.Idle;
         // Idle: a slow 5 s breath. Thinking/speaking: a quicker, deeper pulse.
         double breath = busy
@@ -115,9 +135,9 @@ public sealed class PresenceOrb : Control
                 RadiusY = new RelativeScalar(0.5, RelativeUnit.Relative),
                 GradientStops =
                 {
-                    new GradientStop(WithAlpha(Edge, busy ? 0.55 : 0.42), r / gr * 0.92),
-                    new GradientStop(WithAlpha(Edge, busy ? 0.18 : 0.12), (r / gr + 1) / 2),
-                    new GradientStop(WithAlpha(Edge, 0), 1),
+                    new GradientStop(WithAlpha(edge, busy ? 0.55 : 0.42), r / gr * 0.92),
+                    new GradientStop(WithAlpha(edge, busy ? 0.18 : 0.12), (r / gr + 1) / 2),
+                    new GradientStop(WithAlpha(edge, 0), 1),
                 }
             };
             context.DrawEllipse(glow, null, center, gr, gr);
@@ -130,7 +150,7 @@ public sealed class PresenceOrb : Control
             {
                 double p = ((t / 1.6) + i * 0.5) % 1.0;
                 double rr = baseR * (1 + 1.2 * p);
-                var pen = new Pen(new SolidColorBrush(WithAlpha(Edge, 0.6 * (1 - p))), 1.5);
+                var pen = new Pen(new SolidColorBrush(WithAlpha(edge, 0.6 * (1 - p))), 1.5);
                 context.DrawEllipse(null, pen, center, rr, rr);
             }
         }
@@ -144,9 +164,9 @@ public sealed class PresenceOrb : Control
             RadiusY = new RelativeScalar(0.75, RelativeUnit.Relative),
             GradientStops =
             {
-                new GradientStop(Core, 0),
-                new GradientStop(Edge, 0.62),
-                new GradientStop(Deep, 1),
+                new GradientStop(core, 0),
+                new GradientStop(edge, 0.62),
+                new GradientStop(deep, 1),
             }
         };
         context.DrawEllipse(body, null, center, r, r);

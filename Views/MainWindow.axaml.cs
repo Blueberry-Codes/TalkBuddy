@@ -201,7 +201,10 @@ public partial class MainWindow : Window
     private async Task InitAsync()
     {
         SetStatus("Scanning models…");
+        if (string.Equals(_settings.ModelsFolder, AppSettings.DefaultModelsFolder, StringComparison.OrdinalIgnoreCase))
+            ModelFolders.EnsureMainFolder(_settings);
         await RefreshModelsAsync();
+        WatchModelFolders();
 
         // If the previous session hard-crashed during native model loading the flag file
         // still exists — skip auto-load to avoid crashing again immediately.
@@ -329,6 +332,7 @@ public partial class MainWindow : Window
         await _models.RefreshAsync();
         SetModelDisplay(_models.Active);
         UpdateChatAvailability();
+        UpdateNoModelCard();
 
         if (_backend is not LLamaSharpBackend)
         {
@@ -836,7 +840,7 @@ public partial class MainWindow : Window
         if (_bobbles.Count == 0) return;
         var text = BuildConversationText(markdown: false);
         await Clipboard!.SetTextAsync(text);
-        SetStatus("Conversation copied to clipboard");
+        ShowToast("Copied the whole conversation", "IconCopy");
     }
 
     private string BuildConversationText(bool markdown)
@@ -1101,16 +1105,7 @@ public partial class MainWindow : Window
 
     private void OnlineFeaturesBtn_Click(object? sender, RoutedEventArgs e)
     {
-        var dir           = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
-        var companionPath = Path.Combine(dir, "TalkBuddyOnline.exe");
-
-        if (!File.Exists(companionPath))
-        {
-            SetStatus("TalkBuddy Online not found. Install the full package to access online features.");
-            return;
-        }
-
-        Process.Start(new ProcessStartInfo(companionPath) { UseShellExecute = true });
+        LaunchCompanion();
     }
 
     private void ChatScroll_ScrollChanged(object? sender, ScrollChangedEventArgs e)

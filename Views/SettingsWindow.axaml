@@ -147,13 +147,24 @@
 
                     <Border Classes="card">
                         <StackPanel>
-                            <TextBlock Text="Chat models folder" Classes="title"/>
-                            <TextBlock Text="The folder with your .gguf chat model files." Classes="desc"/>
+                            <TextBlock Text="Main models folder" Classes="title"/>
+                            <TextBlock Text="Where your chat model files (.gguf) live. New downloads go here." Classes="desc"/>
                             <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
                                 <TextBox x:Name="ModelsFolderBox" Classes="field"/>
                                 <Button x:Name="BrowseFolderBtn" Grid.Column="1" Margin="8,0,0,0" Content="Browse"
                                         Theme="{StaticResource HearthPill}" Click="BrowseFolderBtn_Click"/>
                             </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Also look in" Classes="title"/>
+                            <TextBlock Text="Models kept on other drives show up in the same list." Classes="desc"/>
+                            <StackPanel x:Name="ExtraFoldersPanel" Spacing="6" Margin="0,10,0,0"/>
+                            <Button x:Name="AddFolderBtn" Theme="{StaticResource HearthPill}" Margin="0,10,0,0"
+                                    HorizontalAlignment="Left" Click="AddFolderBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <controls:HearthIcon Data="{StaticResource IconPlus}" Size="14" StrokeWidth="2"/>
+                                    <TextBlock Text="Add a folder" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Border>
 

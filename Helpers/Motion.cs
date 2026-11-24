@@ -65,6 +65,16 @@ internal static class Motion
             (1, [(Visual.OpacityProperty, 1.0), (ScaleTransform.ScaleXProperty, 1.0), (ScaleTransform.ScaleYProperty, 1.0)]));
     }
 
+    /// <summary>A soft swell and settle (a soul switching in).</summary>
+    public static Task Pulse(Visual v, double peak = 1.12, int ms = 620)
+    {
+        if (!Enabled) return Task.CompletedTask;
+        return Run(v, ms, 0, Drift,
+            (0, [(ScaleTransform.ScaleXProperty, 1.0), (ScaleTransform.ScaleYProperty, 1.0)]),
+            (0.4, [(ScaleTransform.ScaleXProperty, peak), (ScaleTransform.ScaleYProperty, peak)]),
+            (1, [(ScaleTransform.ScaleXProperty, 1.0), (ScaleTransform.ScaleYProperty, 1.0)]));
+    }
+
     /// <summary>A short "nope" shake for refused input.</summary>
     public static Task Nudge(Visual v)
     {

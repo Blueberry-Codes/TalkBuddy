@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using TalkBuddy.Services;
 using TalkBuddy.Models;
 
 namespace TalkBuddy.Views;
@@ -75,11 +76,8 @@ public partial class SetupWindow : Window
     private Task CheckGgufModelsAsync() => Task.Run(() =>
     {
         var folder = _settings.ModelsFolder;
-        var exists = Directory.Exists(folder);
-        var count  = exists
-            ? Directory.GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly)
-                       .Count(f => !Path.GetFileName(f).StartsWith("mmproj-", StringComparison.OrdinalIgnoreCase))
-            : 0;
+        var exists = ModelFolders.All(_settings).Any(Directory.Exists);
+        var count  = ModelFolders.FindModels(_settings).Count;
 
         _ggufCount = count;
         var shortPath = Truncate(folder, 48);

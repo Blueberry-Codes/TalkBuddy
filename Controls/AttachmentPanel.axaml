@@ -1,12 +1,17 @@
 <UserControl x:Class="TalkBuddy.Controls.AttachmentPanel"
              xmlns="https://github.com/avaloniaui"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-             xmlns:models="using:TalkBuddy.Models">
+             xmlns:models="using:TalkBuddy.Models"
+             xmlns:controls="using:TalkBuddy.Controls">
     <StackPanel Spacing="6">
         <Grid ColumnDefinitions="Auto,8,*,Auto">
-            <Button x:Name="AttachBtn" Content="📎 Attach" Theme="{StaticResource DarkBtn}"
-                    FontFamily="Segoe UI Emoji,Segoe UI" Padding="9,5" Click="AttachBtn_Click"
-                    ToolTip.Tip="Attach PDF, Word (.docx), or text documents to this conversation"/>
+            <Button x:Name="AttachBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="11,0" Click="AttachBtn_Click"
+                    ToolTip.Tip="Attach PDF, Word (.docx), or text documents to this conversation">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <controls:HearthIcon Data="{StaticResource IconPaperclip}" Size="14"/>
+                    <TextBlock Text="Attach" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
             <TextBlock x:Name="SummaryLabel" Grid.Column="2" Text="Drop PDF, Word, or text documents here"
                        TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource TextMuted}"/>
@@ -18,7 +23,8 @@
             <ItemsControl x:Name="DocumentsList">
                 <ItemsControl.ItemTemplate>
                     <DataTemplate DataType="models:DocumentAttachment">
-                        <Border Background="{DynamicResource PanelBg}" CornerRadius="5" Padding="8,5" Margin="0,0,0,4">
+                        <Border Background="{DynamicResource AccentSoftBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"
+                                CornerRadius="10" Padding="10,6" Margin="0,0,0,4">
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel Spacing="2">
                                     <TextBlock Text="{Binding FileName}" TextTrimming="CharacterEllipsis" FontSize="12"

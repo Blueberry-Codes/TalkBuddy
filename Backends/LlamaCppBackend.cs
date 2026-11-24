@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using OpenAI;
 using OpenAI.Chat;
+using TalkBuddy.Services;
 using TalkBuddy.Models;
 
 namespace TalkBuddy.Backends;
@@ -55,11 +56,7 @@ public class LlamaCppBackend : ILLMBackend
 
         try
         {
-            var folder = _settings.ModelsFolder;
-            if (!Directory.Exists(folder)) return [];
-            return Directory.GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly)
-                .Where(f => !Path.GetFileName(f).StartsWith("mmproj-", StringComparison.OrdinalIgnoreCase))
-                .OrderBy(f => f)
+            return ModelFolders.FindModels(_settings)
                 .Select(f => new ModelInfo(f, Path.GetFileName(f), "local GGUF", BackendType.LlamaCpp,
                     SizeBytes: new FileInfo(f).Length))
                 .ToList();

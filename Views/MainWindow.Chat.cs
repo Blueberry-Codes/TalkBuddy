@@ -85,8 +85,8 @@ public partial class MainWindow
         if (textOverride is null) InputBox.Clear();
         _isIdle = false; _userScrolled = false; _wasStopped = false;
         _chat.AddUserMessage(text);
-        _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text });
-        var bubble = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true };
+        _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text, Arrives = true });
+        var bubble = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true, Arrives = true };
         _bobbles.Add(bubble); // Always show a waiting state, including prompt-based tool turns.
         SetSendingState(true);
         SaveChatTurn(); // A crash or restart must not lose the unanswered question.
@@ -148,7 +148,7 @@ public partial class MainWindow
         {
             if (finished) return;
             Flush();
-            _bobbles.Add(new ChatBubbleVM { IsToolActivity = true, ToolSummary = summary });
+            _bobbles.Add(new ChatBubbleVM { IsToolActivity = true, ToolSummary = summary, Arrives = true });
             ScrollToBottom();
         });
 

@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Linq;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Platform.Storage;
@@ -29,6 +30,9 @@ public partial class SettingsWindow : Window
     {
         // Local models
         ModelsFolderBox.Text     = _settings.ModelsFolder;
+        _extraFolders.Clear();
+        _extraFolders.AddRange(_settings.ExtraModelsFolders ?? []);
+        RenderExtraFolders();
         GpuLayersSlider.Value    = _settings.GpuLayers;
         GpuLayersLabel.Text      = $"{_settings.GpuLayers} layers";
         ContextSlider.Value      = _settings.ContextSize;
@@ -287,12 +291,57 @@ public partial class SettingsWindow : Window
         }
     }
 
+    // ── More model folders ────────────────────────────────────────────────
+
+    private readonly System.Collections.Generic.List<string> _extraFolders = new();
+
+    private void RenderExtraFolders()
+    {
+        ExtraFoldersPanel.Children.Clear();
+        foreach (var folder in _extraFolders)
+        {
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+            var icon = new Controls.HearthIcon { Data = (Avalonia.Media.Geometry?)this.FindResource("IconFolder"), Size = 15,
+                                                 VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center, Margin = new Avalonia.Thickness(2, 0, 10, 0) };
+            var label = new TextBlock { Text = folder, FontSize = 13, TextTrimming = Avalonia.Media.TextTrimming.CharacterEllipsis,
+                                        VerticalAlignment = Avalonia.Layout.VerticalAlignment.Center };
+            label[!TextBlock.ForegroundProperty] = new Avalonia.Markup.Xaml.MarkupExtensions.DynamicResourceExtension("TextPrimary");
+            ToolTip.SetTip(label, Directory.Exists(folder) ? folder : folder + " (not found right now)");
+            if (!Directory.Exists(folder)) label.Opacity = 0.55;
+            var remove = new Button { Width = 30, Height = 30, Theme = (Avalonia.Styling.ControlTheme?)this.FindResource("HearthGhost"),
+                                      Content = new Controls.HearthIcon { Data = (Avalonia.Media.Geometry?)this.FindResource("IconX"), Size = 13 } };
+            ToolTip.SetTip(remove, "Stop looking in this folder (nothing is deleted)");
+            var captured = folder;
+            remove.Click += (_, _) => { _extraFolders.Remove(captured); RenderExtraFolders(); };
+            Grid.SetColumn(label, 1); Grid.SetColumn(remove, 2);
+            row.Children.Add(icon); row.Children.Add(label); row.Children.Add(remove);
+            ExtraFoldersPanel.Children.Add(row);
+        }
+        ExtraFoldersPanel.IsVisible = _extraFolders.Count > 0;
+    }
+
+    private async void AddFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var picked = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
+        {
+            Title = "Choose another folder with chat models",
+            AllowMultiple = false,
+        });
+        var path = picked.Count >= 1 ? picked[0].TryGetLocalPath() : null;
+        if (string.IsNullOrEmpty(path)) return;
+        if (!_extraFolders.Contains(path, StringComparer.OrdinalIgnoreCase)
+            && !string.Equals(path.TrimEnd('\\', '/'), (ModelsFolderBox.Text ?? "").Trim().TrimEnd('\\', '/'), StringComparison.OrdinalIgnoreCase))
+            _extraFolders.Add(path);
+        RenderExtraFolders();
+    }
+
     // ── Save / Cancel ─────────────────────────────────────────────────────
 
     private void SaveBtn_Click(object? sender, RoutedEventArgs e)
     {
         // Local model settings
         _settings.ModelsFolder  = ModelsFolderBox.Text?.Trim() ?? "";
+        _settings.ExtraModelsFolders = new System.Collections.Generic.List<string>(_extraFolders);
         _settings.GpuModeAuto   = AutoGpuChk.IsChecked == true;
         _settings.GpuMode       = RadioCpu.IsChecked == true    ? "CPU"
                                 : RadioHybrid.IsChecked == true ? "Hybrid"
