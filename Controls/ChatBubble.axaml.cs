@@ -72,7 +72,7 @@ public partial class ChatBubble : UserControl
             UserBubble.IsVisible         = false;
             UserContainer.IsVisible      = false;
             AssistantContainer.IsVisible = false;
-            ToolPillText.Text            = _vm.ToolSummary;
+            ShowToolSummary(_vm.ToolSummary);
             return;
         }
 
@@ -97,7 +97,7 @@ public partial class ChatBubble : UserControl
             if (_vm?.IsToolActivity == true)
             {
                 if (e.PropertyName == nameof(ChatBubbleVM.ToolSummary))
-                    ToolPillText.Text = _vm.ToolSummary;
+                    ShowToolSummary(_vm.ToolSummary);
                 return;
             }
 
@@ -124,8 +124,31 @@ public partial class ChatBubble : UserControl
         if (_vm is null) return;
         var content = _vm.Content ?? "";
         UserText.Text      = content;
-        AssistantText.Text = content;
+        MarkdownLite.Render(AssistantText, content);
         AssistantText.IsVisible = !string.IsNullOrEmpty(content);
+    }
+
+    /// <summary>
+    /// Tool pills arrive as "🔧 read_file…", "✅ read_file: notes.txt" and so on. The leading emoji
+    /// becomes a line icon (wrench, check, lock, warning) and the words stay.
+    /// </summary>
+    private void ShowToolSummary(string? summary)
+    {
+        summary ??= "";
+        var first = System.Globalization.StringInfo.GetNextTextElement(summary);
+        string key = first switch
+        {
+            "🔧" or "🛠" or "🛠️" => "IconWrench",
+            "✅" or "✔" or "✔️" => "IconCheck",
+            "🔒" => "IconLockSmall",
+            "❌" or "⚠" or "⚠️" or "⛔" => "IconInfo",
+            _ => "",
+        };
+        if (key.Length > 0) summary = summary[first.Length..].TrimStart();
+        ToolPillIcon.Data = key.Length > 0 ? this.FindResource(key) as Avalonia.Media.Geometry : null;
+        ToolPillIcon.IsVisible = key.Length > 0;
+        ToolPillText.Text = summary;
+        ToolTip.SetTip(ToolPill, summary);
     }
 
     private void UpdateThinking()

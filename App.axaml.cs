@@ -454,6 +454,9 @@ public class App : Application
         Set(C(r, "BtnBg", "#202020"), "ButtonBackground", "ExpanderHeaderBackground", "ExpanderContentBackground");
         Set(C(r, "BtnBgHover", "#303030"), "ButtonBackgroundPointerOver", "ButtonBackgroundPressed");
         Set(glassEdge, "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed");
+        // Disabled plain buttons (e.g. the quiet "edit" / "try again" links) stay transparent, just faded.
+        Set(Colors.Transparent, "ButtonBackgroundDisabled", "ButtonBorderBrushDisabled");
+        Set(WithAlpha(muted, 0x80), "ButtonForegroundDisabled");
         Set(C(r, "AccentBg", "#3A6FCC"), "AccentButtonBackground", "TabItemHeaderSelectedPipeFill");
         Set(C(r, "AccentBgHover", "#3A6FCC"), "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed");
         r["OverlayCornerRadius"] = new CornerRadius(12);
