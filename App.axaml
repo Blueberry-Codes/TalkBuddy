@@ -4,6 +4,61 @@
              RequestedThemeVariant="Dark">
     <Application.Styles>
         <FluentTheme/>
+
+        <!-- ══ Hearth windows ══════════════════════════════════════════════
+             A window opts in with Classes="hearth": its content runs up into the title bar,
+             Hearth caption buttons are drawn on top, and Windows 11 Mica glows through the
+             tinted background (plain ink where Mica isn't available). The window marks its own
+             top strip as the drag area (WindowDecorationProperties.ElementRole="TitleBar"). -->
+        <Style Selector=":is(Window).hearth">
+            <Setter Property="Background" Value="{DynamicResource WindowTint}"/>
+            <Setter Property="TransparencyLevelHint" Value="Mica"/>
+            <Setter Property="TransparencyBackgroundFallback" Value="{DynamicResource AppBg}"/>
+            <Setter Property="ExtendClientAreaToDecorationsHint" Value="True"/>
+            <Setter Property="ExtendClientAreaTitleBarHeightHint" Value="48"/>
+            <Setter Property="WindowDecorationsTheme" Value="{DynamicResource HearthDecorations}"/>
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <!-- Anything you can click or type into stays clickable when it sits in the title bar strip -->
+        <Style Selector=":is(Window).hearth :is(Button), :is(Window).hearth :is(TextBox), :is(Window).hearth :is(ComboBox), :is(Window).hearth ListBoxItem, :is(Window).hearth Slider">
+            <Setter Property="(WindowDecorationProperties.ElementRole)" Value="User"/>
+        </Style>
+
+        <!-- ══ Fluent controls, Hearth finish ═══════════════════════════════
+             Colours come from the Fluent resource keys set per theme in App.ApplyLayoutTokens;
+             these add the shapes: softer corners, roomier padding, quieter text. -->
+        <Style Selector="TextBox">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="SelectionBrush" Value="{DynamicResource SelectionColor}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextAccent}"/>
+        </Style>
+        <Style Selector="ComboBox">
+            <Setter Property="CornerRadius" Value="10"/>
+        </Style>
+        <Style Selector="ToolTip">
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="Padding" Value="11,7"/>
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="ListBoxItem">
+            <Setter Property="CornerRadius" Value="8"/>
+        </Style>
+        <Style Selector="ContextMenu">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}"/>
+        </Style>
+        <Style Selector="MenuFlyoutPresenter">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="4"/>
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}"/>
+        </Style>
+        <Style Selector="MenuItem">
+            <Setter Property="CornerRadius" Value="8"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
     </Application.Styles>
 
     <Application.Resources>
@@ -57,17 +112,132 @@
         <SolidColorBrush x:Key="AccentBgHover"  Color="#3A6FCC"/>
         <SolidColorBrush x:Key="AccentBorder"   Color="#3A6FCC"/>
 
-        <!-- ── Dark button (default) ── -->
+        <!-- ── Hearth decorations: caption buttons and frame for windows with Classes="hearth" ── -->
+        <ControlTheme x:Key="HearthCaptionButton" TargetType="Button">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <Border x:Name="PART_Bg" Background="{TemplateBinding Background}" CornerRadius="{TemplateBinding CornerRadius}">
+                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" Content="{TemplateBinding Content}"/>
+                    </Border>
+                </ControlTemplate>
+            </Setter>
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="{DynamicResource CaptionHoverBg}"/>
+                <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            </Style>
+            <Style Selector="^:pressed">
+                <Setter Property="Opacity" Value="0.75"/>
+            </Style>
+        </ControlTheme>
+        <ControlTheme x:Key="HearthCloseButton" TargetType="Button" BasedOn="{StaticResource HearthCaptionButton}">
+            <Style Selector="^:pointerover">
+                <Setter Property="Background" Value="#D9473A"/>
+                <Setter Property="Foreground" Value="#FFFFFF"/>
+            </Style>
+        </ControlTheme>
+
+        <ControlTheme x:Key="HearthDecorations" TargetType="WindowDrawnDecorations">
+            <Setter Property="DefaultTitleBarHeight" Value="48"/>
+            <Setter Property="DefaultFrameThickness" Value="1"/>
+            <Setter Property="DefaultShadowThickness" Value="8"/>
+            <Setter Property="Template">
+                <WindowDrawnDecorationsTemplate>
+                    <WindowDrawnDecorationsContent>
+                        <WindowDrawnDecorationsContent.Underlay>
+                            <Panel x:Name="PART_UnderlayWrapper">
+                                <Border x:Name="PART_WindowBorder" Background="Transparent"
+                                        BorderThickness="{TemplateBinding FrameThickness}"
+                                        BorderBrush="{DynamicResource WindowEdge}" IsHitTestVisible="False"/>
+                                <Panel x:Name="PART_TitleBar" VerticalAlignment="Top" Height="{TemplateBinding TitleBarHeight}"
+                                       Background="Transparent" IsVisible="{TemplateBinding HasTitleBar}"
+                                       WindowDecorationProperties.ElementRole="TitleBar"/>
+                            </Panel>
+                        </WindowDrawnDecorationsContent.Underlay>
+                        <WindowDrawnDecorationsContent.Overlay>
+                            <Panel x:Name="PART_OverlayWrapper">
+                                <StackPanel x:Name="PART_OverlayPanel" VerticalAlignment="Top" HorizontalAlignment="Right"
+                                            Height="{TemplateBinding TitleBarHeight}" IsVisible="{TemplateBinding HasTitleBar}"
+                                            Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
+                                    <Button x:Name="PART_MinimizeButton" Theme="{StaticResource HearthCaptionButton}"
+                                            WindowDecorationProperties.ElementRole="MinimizeButton">
+                                        <Path Data="M0.5,5.5 L10.5,5.5" Width="11" Height="11" StrokeThickness="1.1"
+                                              Stroke="{Binding $parent[Button].Foreground}"/>
+                                    </Button>
+                                    <Button x:Name="PART_MaximizeButton" Theme="{StaticResource HearthCaptionButton}"
+                                            WindowDecorationProperties.ElementRole="MaximizeButton">
+                                        <Path x:Name="RestoreButtonPath" Data="M1.5,1.5 H9.5 V9.5 H1.5 Z" Width="11" Height="11"
+                                              StrokeThickness="1.1" Stroke="{Binding $parent[Button].Foreground}"/>
+                                    </Button>
+                                    <Button x:Name="PART_CloseButton" Theme="{StaticResource HearthCloseButton}"
+                                            WindowDecorationProperties.ElementRole="CloseButton">
+                                        <Path Data="M1.5,1.5 L9.5,9.5 M9.5,1.5 L1.5,9.5" Width="11" Height="11" StrokeThickness="1.2"
+                                              Stroke="{Binding $parent[Button].Foreground}"/>
+                                    </Button>
+                                </StackPanel>
+                            </Panel>
+                        </WindowDrawnDecorationsContent.Overlay>
+                        <WindowDrawnDecorationsContent.FullscreenPopover>
+                            <Panel Height="36" VerticalAlignment="Top" Background="{DynamicResource GlassBg}"
+                                   WindowDecorationProperties.ElementRole="DecorationsElement">
+                                <StackPanel HorizontalAlignment="Right" Orientation="Horizontal" Spacing="2" Margin="0,0,10,0">
+                                    <Button x:Name="PART_PopoverCloseButton" Theme="{StaticResource HearthCloseButton}"
+                                            WindowDecorationProperties.ElementRole="CloseButton">
+                                        <Path Data="M1.5,1.5 L9.5,9.5 M9.5,1.5 L1.5,9.5" Width="11" Height="11" StrokeThickness="1.2"
+                                              Stroke="{Binding $parent[Button].Foreground}"/>
+                                    </Button>
+                                </StackPanel>
+                            </Panel>
+                        </WindowDrawnDecorationsContent.FullscreenPopover>
+                    </WindowDrawnDecorationsContent>
+                </WindowDrawnDecorationsTemplate>
+            </Setter>
+            <Style Selector="^:has-shadow /template/ Panel#PART_UnderlayWrapper">
+                <Setter Property="Margin" Value="{TemplateBinding ShadowThickness}"/>
+            </Style>
+            <Style Selector="^:has-shadow /template/ Border#PART_WindowBorder">
+                <Setter Property="BoxShadow" Value="0 6 24 2 #90000000"/>
+            </Style>
+            <Style Selector="^:has-shadow /template/ Panel#PART_OverlayWrapper">
+                <Setter Property="Margin" Value="{TemplateBinding ShadowThickness}"/>
+            </Style>
+            <Style Selector="^:has-border /template/ Panel#PART_TitleBar">
+                <Setter Property="Margin" Value="1,1,1,0"/>
+            </Style>
+            <Style Selector="^:maximized /template/ Path#RestoreButtonPath">
+                <Setter Property="Data" Value="M3.5,1.5 H9.5 V7.5 M1.5,3.5 H7.5 V9.5 H1.5 Z"/>
+            </Style>
+            <Style Selector="^:not(:has-minimize) /template/ Button#PART_MinimizeButton">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+            <Style Selector="^:not(:has-maximize) /template/ Button#PART_MaximizeButton">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+            <Style Selector="^:fullscreen /template/ StackPanel#PART_OverlayPanel">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+            <Style Selector="^:fullscreen /template/ Panel#PART_TitleBar">
+                <Setter Property="IsVisible" Value="False"/>
+            </Style>
+        </ControlTheme>
+
+        <!-- ── Standard button (older windows): a quiet glass pill with a hairline edge ── -->
         <ControlTheme x:Key="DarkBtn" TargetType="Button">
             <Setter Property="Background"      Value="{DynamicResource BtnBg}"/>
             <Setter Property="Foreground"      Value="{DynamicResource BtnFg}"/>
-            <Setter Property="BorderBrush"     Value="{DynamicResource BtnBorder}"/>
+            <Setter Property="BorderBrush"     Value="{DynamicResource GlassEdge}"/>
             <Setter Property="BorderThickness" Value="1"/>
-            <Setter Property="Padding"         Value="12,6"/>
+            <Setter Property="Padding"         Value="14,7"/>
             <Setter Property="Cursor"          Value="Hand"/>
-            <Setter Property="FontFamily"      Value="Segoe UI Emoji, Segoe UI"/>
+            <Setter Property="FontFamily"      Value="{StaticResource SansFont}"/>
             <Setter Property="FontSize"        Value="13"/>
-            <Setter Property="CornerRadius"    Value="6"/>
+            <Setter Property="CornerRadius"    Value="10"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
             <Setter Property="Template">
                 <ControlTemplate>
                     <Border x:Name="PART_Bg"
@@ -76,7 +246,7 @@
                             BorderThickness="{TemplateBinding BorderThickness}"
                             CornerRadius="{TemplateBinding CornerRadius}"
                             Padding="{TemplateBinding Padding}">
-                        <ContentPresenter HorizontalAlignment="Center"
+                        <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="Center"
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"/>
@@ -85,25 +255,22 @@
             </Setter>
             <Style Selector="^:pointerover /template/ Border#PART_Bg">
                 <Setter Property="Background" Value="{DynamicResource BtnBgHover}"/>
-            </Style>
-            <Style Selector="^:pressed /template/ Border#PART_Bg">
-                <Setter Property="Background" Value="{DynamicResource BtnBg}"/>
+                <Setter Property="BorderBrush" Value="{DynamicResource GlassEdgeStrong}"/>
             </Style>
             <Style Selector="^:disabled">
                 <Setter Property="Opacity" Value="0.4"/>
             </Style>
         </ControlTheme>
 
-        <!-- ── Accent button (send / primary action) ── -->
+        <!-- ── Accent button (primary action): the theme's ember, used only for the one main action ── -->
         <ControlTheme x:Key="AccentBtn" TargetType="Button" BasedOn="{StaticResource DarkBtn}">
             <Setter Property="Background"  Value="{DynamicResource AccentBg}"/>
-            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+            <Setter Property="Foreground"  Value="{DynamicResource AccentFg}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
             <Setter Property="FontWeight"  Value="SemiBold"/>
             <Style Selector="^:pointerover /template/ Border#PART_Bg">
                 <Setter Property="Background" Value="{DynamicResource AccentBgHover}"/>
-            </Style>
-            <Style Selector="^:pressed /template/ Border#PART_Bg">
-                <Setter Property="Background" Value="{DynamicResource AccentBg}"/>
+                <Setter Property="BorderBrush" Value="Transparent"/>
             </Style>
         </ControlTheme>
 

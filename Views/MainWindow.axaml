@@ -4,10 +4,11 @@
         xmlns:controls="using:TalkBuddy.Controls"
         xmlns:vm="using:TalkBuddy.ViewModels"
         xmlns:models="using:TalkBuddy.Models"
+        xmlns:chrome="using:Avalonia.Controls.Chrome"
         Title="TalkBuddy" Height="760" Width="1100"
         MinHeight="520" MinWidth="760"
-        Background="{DynamicResource AppBg}"
-        FontFamily="{StaticResource SansFont}"
+        Classes="hearth"
+        ExtendClientAreaTitleBarHeightHint="76"
         WindowStartupLocation="CenterScreen">
 
     <!-- Hearth layout: journal (or slim dot rail) on the left; the soul's presence, Tools and
@@ -96,12 +97,15 @@
         </Style>
     </Window.Styles>
 
+    <Panel>
+    <!-- The soul's light in the room: dim pools of its glow colour behind everything -->
+    <controls:AmbientLight x:Name="Ambient" Strength="{DynamicResource AmbientStrength}"/>
     <Grid x:Name="ContentGrid" ColumnDefinitions="Auto,0,*">
 
         <!-- ══ Left: the Journal, or the slim dot rail ══ -->
         <Panel Grid.Column="0">
             <Border x:Name="SidebarBorder" Width="296"
-                    Background="{DynamicResource SidebarBg}"
+                    Background="{DynamicResource SidebarGlass}"
                     BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
                 <Grid RowDefinitions="Auto,Auto,Auto,*,Auto" Margin="16,20,14,14">
                     <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="4,0,0,0">
@@ -168,7 +172,7 @@
             </Border>
 
             <Border x:Name="JournalRail" Width="64" IsVisible="False"
-                    Background="{DynamicResource SidebarBg}"
+                    Background="{DynamicResource SidebarGlass}"
                     BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
                 <StackPanel Margin="0,18,0,0" Spacing="12" HorizontalAlignment="Center">
                     <Button x:Name="JournalOpenBtn" Theme="{StaticResource HearthGhost}" BorderThickness="0"
@@ -214,7 +218,8 @@
         <Grid x:Name="ChatArea" Grid.Column="2" DragDrop.AllowDrop="True" RowDefinitions="Auto,*,Auto,Auto">
 
             <!-- Header -->
-            <Grid Grid.Row="0" Height="76" ColumnDefinitions="*,Auto,*" Margin="20,0,18,0">
+            <Grid x:Name="TitleBarArea" Grid.Row="0" Height="76" ColumnDefinitions="*,Auto,*" Margin="20,0,158,0" Background="Transparent"
+                  chrome:WindowDecorationProperties.ElementRole="TitleBar">
                 <Button x:Name="PresenceBtn" Grid.Column="1" Theme="{StaticResource HearthRow}" CornerRadius="999"
                         Padding="8,6,18,6" Click="PresenceBtn_Click"
                         ToolTip.Tip="Who you're talking with, and which model">
@@ -260,7 +265,7 @@
                 <!-- "Talking with ... using ..." -->
                 <Popup x:Name="PresencePopup" PlacementTarget="{Binding #PresenceBtn}" Placement="Bottom"
                        VerticalOffset="6" IsLightDismissEnabled="True">
-                    <Border Classes="glass" Width="580" Padding="16">
+                    <Border Classes="glass bloom" Width="580" Padding="16">
                         <StackPanel Spacing="14">
                             <WrapPanel HorizontalAlignment="Center">
                                 <TextBlock Text="Talking with" Foreground="{DynamicResource TextMuted}" FontSize="14"
@@ -317,7 +322,7 @@
                 <!-- More -->
                 <Popup x:Name="MorePopup" PlacementTarget="{Binding #MoreBtn}" Placement="BottomEdgeAlignedRight"
                        VerticalOffset="6" IsLightDismissEnabled="True">
-                    <Border Classes="glass" Width="250" Padding="6">
+                    <Border Classes="glass bloom" Width="250" Padding="6">
                         <StackPanel>
                             <Button x:Name="SoulManagerBtn" Theme="{StaticResource HearthRow}" Click="SoulManagerBtn_Click">
                                 <TextBlock Text="Souls" FontSize="14"/>
@@ -376,7 +381,7 @@
                     <TextBlock x:Name="GreetingText" Text="Good evening. I'm here whenever you're ready to talk."
                                FontFamily="{StaticResource DisplayFont}" FontWeight="Light" FontSize="28"
                                Foreground="{DynamicResource TextPrimary}" TextAlignment="Center" TextWrapping="Wrap"/>
-                    <StackPanel Spacing="4" HorizontalAlignment="Center">
+                    <StackPanel x:Name="SuggestionList" Spacing="4" HorizontalAlignment="Center">
                         <Button Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Click="Suggestion_Click"
                                 Tag="Tell me a little about what you can do.">
                             <TextBlock Text="Tell me what you can do" FontFamily="{StaticResource SerifFont}" FontStyle="Italic"
@@ -436,7 +441,7 @@
 
                 <Popup x:Name="CommandPopup" PlacementTarget="{Binding #Composer}" Placement="TopEdgeAlignedLeft"
                        VerticalOffset="-8" IsLightDismissEnabled="True">
-                    <Border Classes="glass" Width="560" Padding="8">
+                    <Border Classes="glass bloom" Width="560" Padding="8">
                         <StackPanel>
                             <Button Theme="{StaticResource HearthRow}" Click="ImageGenBtn_Click">
                                 <StackPanel Orientation="Horizontal"><TextBlock Classes="cmdkey" Text="/picture"/><TextBlock Text="Make or change a picture" FontSize="14"/></StackPanel>
@@ -473,4 +478,5 @@
             </Grid>
         </Grid>
     </Grid>
+    </Panel>
 </Window>

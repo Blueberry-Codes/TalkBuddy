@@ -3,7 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Markup.Xaml;
 using Avalonia.Media;
+using Avalonia.Interactivity;
+using Avalonia.Markup.Xaml.Styling;
 using Avalonia.Styling;
+using TalkBuddy.Helpers;
 using TalkBuddy.Models;
 using TalkBuddy.Views;
 
@@ -18,10 +21,46 @@ public class App : Application
         var settings = AppSettings.Load();
         ApplyFontSize(settings.ChatFontSize);
         ApplyTheme(settings.ThemeName);
+        ApplyMotion(settings.GentleAnimations);
+        RegisterMotionHandlers();
 
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
             desktop.MainWindow = new MainWindow();
         base.OnFrameworkInitializationCompleted();
+    }
+
+    // ── Motion ──────────────────────────────────────────────────────────────
+    // Gentle Animations on: hover/press transitions are added app-wide and popups bloom open.
+    // Off: the transition styles are removed and every Motion helper returns immediately.
+
+    private static readonly StyleInclude MotionStyles = new(new Uri("avares://TalkBuddy/"))
+    {
+        Source = new Uri("avares://TalkBuddy/Controls/MotionStyles.axaml"),
+    };
+
+    public static void ApplyMotion(bool on)
+    {
+        Motion.Enabled = on;
+        if (Current is null) return;
+        bool has = Current.Styles.Contains(MotionStyles);
+        if (on && !has) Current.Styles.Add(MotionStyles);
+        else if (!on && has) Current.Styles.Remove(MotionStyles);
+    }
+
+    private static bool _motionHandlers;
+
+    /// <summary>Menus, context menus and popup cards (Border.bloom) open with a short bloom.</summary>
+    private static void RegisterMotionHandlers()
+    {
+        if (_motionHandlers) return;
+        _motionHandlers = true;
+        Control.LoadedEvent.AddClassHandler<Border>((b, e) =>
+        {
+            if (b.Classes.Contains("bloom")) _ = Motion.Bloom(b);
+        });
+        Control.LoadedEvent.AddClassHandler<MenuFlyoutPresenter>((m, e) => _ = Motion.Bloom(m, 0.97, -4, 150));
+        Control.LoadedEvent.AddClassHandler<ContextMenu>((m, e) => _ = Motion.Bloom(m, 0.97, -4, 150));
+        Control.LoadedEvent.AddClassHandler<ToolTip>((t, e) => _ = Motion.FadeIn(t, 120));
     }
 
     private static int _chatFontPx = 14;
@@ -341,6 +380,9 @@ public class App : Application
         static Color C(IResourceDictionary d, string key, string fallback) =>
             d.TryGetValue(key, out var v) && v is ISolidColorBrush b ? b.Color : Color.Parse(fallback);
         static Color WithAlpha(Color c, byte a) => Color.FromArgb(a, c.R, c.G, c.B);
+        static Color Mix(Color a, Color b, double k) => Color.FromArgb(
+            (byte)Math.Round(a.A + (b.A - a.A) * k), (byte)Math.Round(a.R + (b.R - a.R) * k),
+            (byte)Math.Round(a.G + (b.G - a.G) * k), (byte)Math.Round(a.B + (b.B - a.B) * k));
 
         if (theme != "Hearth")
         {
@@ -350,6 +392,72 @@ public class App : Application
             r["GlassEdge"]     = new SolidColorBrush(C(r, "ChromeBorder", "#404040"));
             r["AccentSoftBg"]  = new SolidColorBrush(WithAlpha(C(r, "AccentBg", "#3A6FCC"), 0x1F));
         }
+
+        // ── Window surface: Mica glows through a tint of the theme's background ──
+        var appBg = C(r, "AppBg", "#101010");
+        var text = C(r, "TextPrimary", "#EEEEEE");
+        var muted = C(r, "TextMuted", "#999999");
+        var glassEdge = C(r, "GlassEdge", "#40FFFFFF");
+        bool light = theme == "Banana";
+        byte tintAlpha = theme switch { "HighContrast" => 0xFF, "Banana" => 0xF2, _ => 0xD9 };
+        r["WindowTint"] = new SolidColorBrush(WithAlpha(appBg, tintAlpha));
+        r["SidebarGlass"] = new SolidColorBrush(WithAlpha(C(r, "SidebarBg", "#101010"), theme == "HighContrast" ? (byte)0xFF : (byte)0xB8));
+        r["WindowEdge"] = new SolidColorBrush(WithAlpha(glassEdge, (byte)Math.Min(255, glassEdge.A * 0.8)));
+        r["GlassEdgeStrong"] = new SolidColorBrush(WithAlpha(glassEdge, (byte)Math.Min(255, glassEdge.A * 1.9 + 24)));
+        r["CaptionHoverBg"] = new SolidColorBrush(WithAlpha(text, light ? (byte)0x22 : (byte)0x16));
+        r["AmbientStrength"] = theme switch
+        {
+            "HighContrast" => 0.0, "Banana" => 0.35, "Obsidian" => 0.7, "Dark" => 0.85, _ => 1.0,
+        };
+
+        // ── Fluent controls wear the theme: inputs, menus, tooltips, lists, scroll bars ──
+        var input = C(r, "InputBg", "#202020");
+        var glass = C(r, "GlassBg", "#F0202020");
+        var hover = C(r, "ListHover", "#202020");
+        var selected = C(r, "AccentSoftBg", "#20FFFFFF");
+        var textAccent = C(r, "TextAccent", "#FFFFFF");
+        var accentEdge = C(r, "AccentBorder", "#FFFFFF");
+        void Set(Color c, params string[] keys) { foreach (var k in keys) r[k] = new SolidColorBrush(c); }
+
+        Set(input, "TextControlBackground", "TextControlBackgroundFocused", "ComboBoxBackground",
+            "ComboBoxBackgroundUnfocused", "ComboBoxBackgroundFocused");
+        Set(Mix(input, text, light ? 0.04 : 0.035), "TextControlBackgroundPointerOver", "ComboBoxBackgroundPointerOver",
+            "ComboBoxBackgroundPressed");
+        Set(glassEdge, "TextControlBorderBrush", "ComboBoxBorderBrush", "ComboBoxBackgroundBorderBrushUnfocused");
+        Set(WithAlpha(glassEdge, (byte)Math.Min(255, glassEdge.A * 1.9 + 24)), "TextControlBorderBrushPointerOver", "ComboBoxBorderBrushPointerOver",
+            "ComboBoxBorderBrushPressed");
+        Set(accentEdge, "TextControlBorderBrushFocused", "ComboBoxBackgroundBorderBrushFocused");
+        Set(text, "TextControlForeground", "TextControlForegroundPointerOver", "TextControlForegroundFocused",
+            "ComboBoxForeground", "ComboBoxForegroundFocused", "ComboBoxForegroundFocusedPressed",
+            "ToolTipForeground", "MenuFlyoutItemForeground", "ComboBoxItemForeground", "ComboBoxItemForegroundPointerOver",
+            "ComboBoxItemForegroundPressed", "ButtonForeground", "ButtonForegroundPointerOver", "ButtonForegroundPressed",
+            "TabItemHeaderForegroundSelected", "TabItemHeaderForegroundSelectedPointerOver", "ExpanderHeaderForeground");
+        Set(muted, "TextControlPlaceholderForeground", "ComboBoxPlaceHolderForeground", "ComboBoxDropDownGlyphForeground",
+            "MenuFlyoutItemKeyboardAcceleratorTextForeground", "MenuFlyoutSubItemChevron", "ScrollBarButtonArrowForeground",
+            "TabItemHeaderForegroundUnselected", "ExpanderChevronForeground");
+        Set(textAccent, "MenuFlyoutItemForegroundPointerOver", "MenuFlyoutItemForegroundPressed", "ComboBoxItemForegroundSelected",
+            "ComboBoxItemForegroundSelectedPointerOver", "TabItemHeaderForegroundUnselectedPointerOver",
+            "MenuFlyoutSubItemChevronPointerOver", "MenuFlyoutSubItemChevronSubMenuOpened");
+        Set(glass, "ToolTipBackground", "MenuFlyoutPresenterBackground", "FlyoutPresenterBackground", "ComboBoxDropDownBackground");
+        Set(glassEdge, "ToolTipBorderBrush", "MenuFlyoutPresenterBorderBrush", "FlyoutBorderThemeBrush", "ComboBoxDropDownBorderBrush");
+        Set(Colors.Transparent, "MenuFlyoutItemBackground", "ComboBoxItemBackground", "ScrollBarTrackFill", "ScrollBarBackground",
+            "ExpanderHeaderBorderBrush", "ExpanderContentBorderBrush");
+        Set(hover, "MenuFlyoutItemBackgroundPointerOver", "ComboBoxItemBackgroundPointerOver", "SystemControlHighlightListLowBrush",
+            "ExpanderHeaderBackgroundPointerOver");
+        Set(selected, "MenuFlyoutItemBackgroundPressed", "ComboBoxItemBackgroundSelected", "ComboBoxItemBackgroundSelectedPointerOver",
+            "ComboBoxItemBackgroundPressed", "SystemControlHighlightListAccentLowBrush");
+        Set(Mix(selected, text, 0.06), "SystemControlHighlightListAccentMediumBrush", "SystemControlHighlightListAccentHighBrush",
+            "SystemControlHighlightListMediumBrush");
+        Set(WithAlpha(muted, 0x88), "ScrollBarThumbBackgroundColor", "ScrollBarPanningThumbBackground");
+        Set(WithAlpha(text, 0xAA), "ScrollBarThumbFillPointerOver", "ScrollBarThumbFillPressed");
+        Set(WithAlpha(text, 0x0C), "ScrollBarTrackFillPointerOver");
+        Set(C(r, "BtnBg", "#202020"), "ButtonBackground", "ExpanderHeaderBackground", "ExpanderContentBackground");
+        Set(C(r, "BtnBgHover", "#303030"), "ButtonBackgroundPointerOver", "ButtonBackgroundPressed");
+        Set(glassEdge, "ButtonBorderBrush", "ButtonBorderBrushPointerOver", "ButtonBorderBrushPressed");
+        Set(C(r, "AccentBg", "#3A6FCC"), "AccentButtonBackground", "TabItemHeaderSelectedPipeFill");
+        Set(C(r, "AccentBgHover", "#3A6FCC"), "AccentButtonBackgroundPointerOver", "AccentButtonBackgroundPressed");
+        r["OverlayCornerRadius"] = new CornerRadius(12);
+        r["ControlCornerRadius"] = new CornerRadius(10);
 
         // Fluent's own controls (sliders, toggles, check boxes, progress) default to Windows blue;
         // point their accent resources at the theme's accent so every window matches.
@@ -368,6 +476,8 @@ public class App : Application
                                     "CheckBoxCheckBackgroundStrokeCheckedPointerOver", "CheckBoxCheckBackgroundStrokeCheckedPressed",
                                     "RadioButtonOuterEllipseCheckedStrokePointerOver", "RadioButtonOuterEllipseCheckedFillPointerOver" })
             r[key] = new SolidColorBrush(accentHover);
+        foreach (var key in new[] { "AccentButtonForeground", "AccentButtonForegroundPointerOver", "AccentButtonForegroundPressed" })
+            r[key] = new SolidColorBrush(onAccent);
         foreach (var key in new[] { "ToggleSwitchKnobFillOn", "ToggleSwitchKnobFillOnPointerOver", "ToggleSwitchKnobFillOnPressed",
                                     "CheckBoxCheckGlyphForegroundChecked", "CheckBoxCheckGlyphForegroundCheckedPointerOver",
                                     "CheckBoxCheckGlyphForegroundCheckedPressed" })

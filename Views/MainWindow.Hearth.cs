@@ -5,6 +5,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using TalkBuddy.Controls;
+using TalkBuddy.Helpers;
 using TalkBuddy.Models;
 using TalkBuddy.Services;
 using TalkBuddy.ViewModels;
@@ -48,6 +49,23 @@ public partial class MainWindow
         ApplyAnimationSetting();
         UpdateEmptyState();
         SetGreeting(SoulNameText.Text ?? "TalkBuddy");
+        Opened += (_, _) => Kindle();
+    }
+
+    /// <summary>
+    /// The launch moment, once: the orb kindles from a spark, its light spreads into the room,
+    /// then the greeting, the suggestions and the command bar settle in after it.
+    /// </summary>
+    private void Kindle()
+    {
+        if (!Motion.Enabled) return;
+        if (EmptyState.IsVisible)
+        {
+            _ = Motion.Kindle(BigOrb);
+            _ = Motion.Rise(GreetingText, 14, 520, 380);
+            _ = Motion.Rise(SuggestionList, 10, 480, 620);
+        }
+        _ = Motion.Rise(Composer, 16, 520, 760);
     }
 
     private static bool IsWithin(Visual v, Visual ancestor)
@@ -73,6 +91,8 @@ public partial class MainWindow
             orb.Deep = _soulColors.Deep;
         }
         ComposerDot.Fill = _soulColors.EdgeBrush;
+        Ambient.Glow = _soulColors.Edge;
+        Ambient.Core = _soulColors.Core;
         var name = DisplaySoulName(soul.Name);
         SoulNameText.Text = name;
         SoulChipText.Text = name;
@@ -91,6 +111,7 @@ public partial class MainWindow
     {
         HeaderOrb.Mood = mood;
         BigOrb.Mood = mood;
+        Ambient.Mood = mood;
         ReadyText.Text = mood switch { OrbMood.Thinking => "Thinking", OrbMood.Speaking => "Writing", _ => "Ready" };
         ChatContextLabel.Text = mood switch
         {
@@ -102,8 +123,10 @@ public partial class MainWindow
 
     private void ApplyAnimationSetting()
     {
+        App.ApplyMotion(_settings.GentleAnimations);
         HeaderOrb.Animate = _settings.GentleAnimations;
         BigOrb.Animate = _settings.GentleAnimations;
+        Ambient.Animate = _settings.GentleAnimations;
     }
 
     private void PresenceBtn_Click(object? sender, RoutedEventArgs e) => PresencePopup.IsOpen = !PresencePopup.IsOpen;
@@ -117,6 +140,9 @@ public partial class MainWindow
         bool empty = _bobbles.Count == 0;
         EmptyState.IsVisible = empty;
         HeaderOrb.IsVisible = !empty;   // the big orb takes its place on an empty page
+        // The room's light gathers around whichever orb is showing: centre stage on an empty
+        // page, up by the header once the conversation starts.
+        Ambient.Focus = empty ? new Point(0.5, 0.34) : new Point(0.5, -0.05);
     }
 
     private void Suggestion_Click(object? sender, RoutedEventArgs e)
