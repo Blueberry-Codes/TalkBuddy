@@ -1,0 +1,174 @@
+using System.Net.Http;
+using System.Net.Http.Headers;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using TalkBuddy.Models;
+using TalkBuddy.Services;
+
+namespace TalkBuddy.Backends;
+
+/// <summary>
+/// The built-in engine (llama.cpp's llama-server, run by <see cref="EngineHost"/>). From the person's
+/// side it works like the classic in-process engine: pick a model file and it loads. Underneath it is
+/// a separate local process, which gives fresh llama.cpp builds (new model families sooner), cached
+/// conversations (only the new message is read each turn), real chat templates, native tool calling,
+/// and a crash that can't take TalkBuddy down with it.
+/// Replies stream over a local SSE connection; the model's thinking (reasoning_content) is shown in
+/// the thinking pill and kept out of the answer.
+/// </summary>
+public sealed class EngineBackend : ILocalModelBackend
+{
+    private readonly AppSettings _settings;
+    private readonly EngineHost _host = new();
+    private static readonly HttpClient Http = new() { Timeout = Timeout.InfiniteTimeSpan };
+
+    /// <summary>The engine currently serving chat (the tool runner talks to the same process).</summary>
+    public static EngineBackend? Active { get; private set; }
+
+    public event Action<string>? OnToken;
+    public event Action<string>? OnError;
+    public event Action<string>? OnComplete;
+    public event Action<string>? OnThinkingComplete;
+    public event Action<string>? OnLoadStatus;
+
+    public bool SupportsModelListing => true;
+    public bool SupportsToolCalling => true;
+    public bool IsModelLoaded => _host.IsRunning;
+    public Exception? LastLoadException { get; private set; }
+    public bool CpuFallbackActive => false;   // --fit splits work between card and processor by itself
+    public string BaseUrl => _host.BaseUrl;
+    public string ApiKey => _host.ApiKey;
+    public string? LoadedModelPath => _host.ModelPath;
+
+    public static bool IsInstalled => EngineHost.FindServer() is not null;
+
+    public EngineBackend(AppSettings settings)
+    {
+        _settings = settings;
+        _host.Exited += reason => OnLoadStatus?.Invoke(reason + " Send again to restart it.");
+    }
+
+    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct)
+    {
+        IReadOnlyList<ModelInfo> list = ModelFolders.FindModels(_settings).Select(f =>
+        {
+            long size = 0;
+            try { size = new FileInfo(f).Length; } catch { }
+            return new ModelInfo(f, Path.GetFileNameWithoutExtension(f), FormatSize(size), BackendType.BuiltIn, SizeBytes: size);
+        }).ToList();
+        return Task.FromResult(list);
+    }
+
+    public async Task LoadModelAsync(string ggufPath, CancellationToken ct = default)
+    {
+        LastLoadException = null;
+        try
+        {
+            await _host.StartAsync(ggufPath, (int)Math.Max(_settings.ContextSize, 8192), ct, s => OnLoadStatus?.Invoke(s));
+            Active = this;
+            OnLoadStatus?.Invoke($"Ready: {Path.GetFileNameWithoutExtension(ggufPath)} (built-in engine)");
+        }
+        catch (OperationCanceledException) { _host.Stop(); throw; }
+        catch (Exception ex)
+        {
+            LastLoadException = ex;
+            _host.Stop();
+        }
+    }
+
+    public void UnloadModel()
+    {
+        _host.Stop();
+        if (ReferenceEquals(Active, this)) Active = null;
+    }
+
+    public void Dispose() => UnloadModel();
+
+    public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    {
+        var answer = new StringBuilder();
+        var thinking = new StringBuilder();
+        var lastThinkingPush = DateTime.MinValue;
+        try
+        {
+            if (!_host.IsRunning) throw new InvalidOperationException("The engine isn't running. Choose a model to start it.");
+
+            var messages = new JsonArray();
+            foreach (var m in history)
+                messages.Add(new JsonObject
+                {
+                    ["role"] = m.Role switch { MessageRole.System => "system", MessageRole.User => "user", _ => "assistant" },
+                    ["content"] = m.Content,
+                });
+            var body = new JsonObject
+            {
+                ["messages"] = messages,
+                ["stream"] = true,
+                ["cache_prompt"] = true,
+                ["repeat_penalty"] = _settings.RepeatPenalty,
+            };
+
+            using var req = new HttpRequestMessage(HttpMethod.Post, _host.BaseUrl + "/v1/chat/completions")
+            {
+                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+            };
+            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _host.ApiKey);
+            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            if (!resp.IsSuccessStatusCode)
+            {
+                var text = await resp.Content.ReadAsStringAsync(ct);
+                throw new InvalidOperationException($"The engine said no ({(int)resp.StatusCode}): {Trim(text)}");
+            }
+
+            using var stream = await resp.Content.ReadAsStreamAsync(ct);
+            using var reader = new StreamReader(stream, Encoding.UTF8);
+            bool thinkingSent = false;
+            while (!ct.IsCancellationRequested)
+            {
+                var line = await reader.ReadLineAsync(ct);
+                if (line is null) break;
+                if (!line.StartsWith("data:", StringComparison.Ordinal)) continue;
+                var data = line.AsSpan(5).Trim().ToString();
+                if (data == "[DONE]") break;
+
+                using var doc = JsonDocument.Parse(data);
+                if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0) continue;
+                if (!choices[0].TryGetProperty("delta", out var delta)) continue;
+
+                if (delta.TryGetProperty("reasoning_content", out var r) && r.ValueKind == JsonValueKind.String)
+                {
+                    thinking.Append(r.GetString());
+                    // Let the thinking pill fill in as the model thinks (a few times a second is plenty).
+                    if ((DateTime.UtcNow - lastThinkingPush).TotalMilliseconds > 400)
+                    {
+                        lastThinkingPush = DateTime.UtcNow;
+                        OnThinkingComplete?.Invoke(thinking.ToString());
+                    }
+                }
+                if (delta.TryGetProperty("content", out var c) && c.ValueKind == JsonValueKind.String && c.GetString() is { Length: > 0 } t)
+                {
+                    if (!thinkingSent && thinking.Length > 0) { OnThinkingComplete?.Invoke(thinking.ToString()); thinkingSent = true; }
+                    answer.Append(t);
+                    OnToken?.Invoke(t);
+                }
+            }
+            if (thinking.Length > 0) OnThinkingComplete?.Invoke(thinking.ToString());
+            OnComplete?.Invoke(answer.ToString().Trim());
+        }
+        catch (OperationCanceledException) { OnComplete?.Invoke(answer.ToString().Trim()); }
+        catch (Exception ex) when (ex is HttpRequestException or IOException && !_host.IsRunning)
+        {
+            OnError?.Invoke((_host.ExplainFailure() ?? "The engine stopped while replying.") + " Send again to restart it.");
+        }
+        catch (Exception ex)
+        {
+            OnError?.Invoke(ex.Message);
+        }
+    }
+
+    private static string Trim(string s) => s.Length > 300 ? s[..300] + "…" : s;
+
+    private static string FormatSize(long bytes) =>
+        bytes >= 1L << 30 ? $"{bytes / (double)(1L << 30):F1} GB" : $"{bytes / (double)(1L << 20):F0} MB";
+}

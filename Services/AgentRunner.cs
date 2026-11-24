@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using OpenAI;
 using OpenAI.Chat;
+using TalkBuddy.Backends;
 using TalkBuddy.Models;
 
 namespace TalkBuddy.Services;
@@ -44,7 +45,8 @@ public class AgentRunner
     public bool IsActive =>
         _settings.ToolsEnabled &&
         !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder) &&
-        (_settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp);
+        (_settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp
+         || (_settings.BackendType == BackendType.BuiltIn && EngineBackend.Active is { IsModelLoaded: true }));
 
     public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct)
     {
@@ -218,7 +220,14 @@ public class AgentRunner
                     Endpoint = new Uri(_settings.LlamaCppUrl.TrimEnd('/') + "/v1")
                 }).GetChatClient("local"),
 
-            _ => throw new InvalidOperationException("AgentRunner only supports Ollama and llama.cpp backends.")
+            BackendType.BuiltIn when EngineBackend.Active is { } engine => new OpenAIClient(
+                new ApiKeyCredential(engine.ApiKey),
+                new OpenAIClientOptions
+                {
+                    Endpoint = new Uri(engine.BaseUrl + "/v1")
+                }).GetChatClient("local"),
+
+            _ => throw new InvalidOperationException("AgentRunner only supports Ollama, llama.cpp and the built-in engine.")
         };
     }
 

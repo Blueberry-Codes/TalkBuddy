@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -28,23 +30,49 @@ public partial class ModelPickerWindow : Window
         public string    Display      => Info.DisplayName;
         public string    SizeLabel    => Info.SizeLabel;
         public bool      HasSize      => !string.IsNullOrEmpty(Info.SizeLabel);
+        /// <summary>"Fits", "Tight" or "Too big" (plain words and a colour, not an emoji).</summary>
         public string    FitBadge     { get; }
         public string    FitTip       { get; }
+        public IBrush    FitDot       { get; }
+        public IBrush    FitBack      { get; }
         public bool      HasFitBadge  => !string.IsNullOrEmpty(FitBadge);
         public bool      HasAgentBadge { get; }
+        /// <summary>Size class from the file name, e.g. "27B".</summary>
+        public string    Params       { get; }
+        public bool      HasParams    => Params.Length > 0;
+        /// <summary>How the weights are packed, e.g. "Q4_K_M" or "IQ3_XXS".</summary>
+        public string    Quant        { get; }
+        public bool      HasQuant     => Quant.Length > 0;
 
-        public PickerItem(ModelInfo info, bool isCurrent, bool vramHints, bool toolsActive = false)
+        private static readonly Regex ParamsRx = new(@"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)[Bb](?![A-Za-z0-9])", RegexOptions.Compiled);
+        private static readonly Regex QuantRx = new(@"(?<![A-Za-z0-9])((?:UD-)?I?Q\d(?:_[A-Z0-9]+)*|P?Q\d_\d|BF16|F16|F32|FP16|FP8)(?![A-Za-z0-9])",
+            RegexOptions.Compiled | RegexOptions.IgnoreCase);
+
+        public PickerItem(ModelInfo info, bool isCurrent, bool fitHints, bool toolsActive = false)
         {
             Info           = info;
             IsCurrent      = isCurrent;
             HasAgentBadge  = toolsActive;
-            if (vramHints)
+            var name = Path.GetFileNameWithoutExtension(info.Id);
+            if (string.IsNullOrEmpty(name)) name = info.DisplayName;
+            Params = ParamsRx.Match(name) is { Success: true } p ? p.Groups[1].Value + "B" : "";
+            Quant  = QuantRx.Match(name) is { Success: true } q ? q.Groups[1].Value.ToUpperInvariant() : "";
+            FitBadge = ""; FitTip = ""; FitDot = Brushes.Transparent; FitBack = Brushes.Transparent;
+            if (fitHints)
             {
                 var (badge, tip) = GpuInfo.FitHint(info.SizeBytes);
-                FitBadge = badge;
-                FitTip   = tip;
+                FitTip = tip;
+                (FitBadge, var dot) = badge switch
+                {
+                    "✅" => ("Fits", "#7FC88C"),
+                    "⚠️" => ("Tight", "#E8B54A"),
+                    "❌" => ("Too big", "#E5735F"),
+                    _ => ("", "#00000000"),
+                };
+                var c = Color.Parse(dot);
+                FitDot = new SolidColorBrush(c);
+                FitBack = new SolidColorBrush(Color.FromArgb(0x24, c.R, c.G, c.B));
             }
-            else { FitBadge = ""; FitTip = ""; }
         }
     }
 
@@ -61,7 +89,7 @@ public partial class ModelPickerWindow : Window
         List<string>             favorites,
         string?                  currentId,
         Action                   onFavoritesChanged,
-        string                   title          = "Select Model",
+        string                   title          = "Choose a model",
         bool                     showVramHints  = false,
         bool                     toolsActive    = false,
         HardwareProfile?         hardware       = null,
@@ -82,7 +110,7 @@ public partial class ModelPickerWindow : Window
         {
             VramInfoRow.IsVisible = true;
             VramLabel.Text        = GpuInfo.VramLabel;
-            VramNote.Text         = "⚠ Low VRAM mode only offloads CLIP+VAE encoders — the main model still loads onto your GPU.";
+            VramNote.Text         = "Big picture models can still run: Low VRAM mode keeps part of them in system memory, which is slower.";
         }
         else if (hardware is not null)
         {
@@ -113,15 +141,19 @@ public partial class ModelPickerWindow : Window
                         m.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
+        // Fit chips: always for picture models; for chat models that run on this computer.
+        bool FitFor(ModelInfo m) => _showVramHints
+            || (_hardware is not null && m.Backend is BackendType.LLamaSharp or BackendType.BuiltIn && !_cpuOnly);
+
         var favItems = visible
             .Where(m => favSet.Contains(m.Id))
             .OrderBy(m => _favorites.IndexOf(m.Id))
-            .Select(m => new PickerItem(m, m.Id == _currentId, _showVramHints, _toolsActive))
+            .Select(m => new PickerItem(m, m.Id == _currentId, FitFor(m), _toolsActive))
             .ToList();
 
         var allItems = visible
             .Where(m => !favSet.Contains(m.Id))
-            .Select(m => new PickerItem(m, m.Id == _currentId, _showVramHints, _toolsActive))
+            .Select(m => new PickerItem(m, m.Id == _currentId, FitFor(m), _toolsActive))
             .ToList();
 
         FavsList.Items.Clear();
@@ -154,9 +186,8 @@ public partial class ModelPickerWindow : Window
         var sel = SelectedItem;
         SelectBtn.IsEnabled    = sel != null;
         FavToggleBtn.IsEnabled = sel != null;
-        FavToggleBtn.Content   = sel == null            ? "☆ Favorite"
-                               : SelectedIsFavorite     ? "⭐ Unfavorite"
-                               :                          "☆ Favorite";
+        FavText.Text           = SelectedIsFavorite ? "Unfavorite" : "Favorite";
+        FavIcon.Opacity        = SelectedIsFavorite ? 1.0 : 0.7;
         if (_hardware is not null && !_showVramHints && sel is not null)
         {
             var advice = HardwareGuidance.ForChatModel(sel.Info, _hardware, _cpuOnly);

@@ -223,12 +223,35 @@
 
                     <Border Classes="card">
                         <StackPanel>
-                            <TextBlock Text="Where chat runs" Classes="title"/>
-                            <TextBlock Text="Normally right inside TalkBuddy. If you run Ollama or a llama.cpp server on this computer, TalkBuddy can talk through it instead (and use Tools)." Classes="desc"/>
-                            <StackPanel Orientation="Horizontal" Spacing="18" Margin="0,10,0,0">
-                                <RadioButton x:Name="RadioExtNone" Content="Inside TalkBuddy" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked"/>
-                                <RadioButton x:Name="RadioExtOllama" Content="Ollama" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked"/>
-                                <RadioButton x:Name="RadioExtLlamaCpp" Content="llama.cpp server" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked"/>
+                            <TextBlock Text="Chat engine" Classes="title"/>
+                            <TextBlock Text="What runs your chat model. Everything here stays on this computer." Classes="desc"/>
+                            <StackPanel Spacing="10" Margin="0,12,0,0">
+                                <RadioButton x:Name="RadioEngine" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Built-in engine (new)" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Runs llama.cpp next to TalkBuddy. Newer models, quicker replies in long chats, and Tools work."
+                                                   Classes="desc" Margin="0"/>
+                                        <TextBlock x:Name="EngineStatusText" Classes="desc" Margin="0" Foreground="{DynamicResource TextAccent}"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="RadioExtNone" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Classic engine" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Runs inside TalkBuddy itself, the way it always has." Classes="desc" Margin="0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="RadioExtOllama" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Ollama" FontWeight="SemiBold"/>
+                                        <TextBlock Text="Talk through Ollama if you already use it." Classes="desc" Margin="0"/>
+                                    </StackPanel>
+                                </RadioButton>
+                                <RadioButton x:Name="RadioExtLlamaCpp" GroupName="ExtBackend" IsCheckedChanged="RadioExt_Checked">
+                                    <StackPanel Spacing="2">
+                                        <TextBlock Text="Your own llama.cpp server" FontWeight="SemiBold"/>
+                                        <TextBlock Text="For a server you start yourself." Classes="desc" Margin="0"/>
+                                    </StackPanel>
+                                </RadioButton>
                             </StackPanel>
                             <StackPanel x:Name="ExtPanel" IsVisible="False" Margin="0,12,0,0">
                                 <TextBlock Text="Address" Classes="desc" Margin="0,0,0,4"/>

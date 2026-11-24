@@ -11,7 +11,7 @@ using TalkBuddy.Services;
 
 namespace TalkBuddy.Backends;
 
-public class LLamaSharpBackend : ILLMBackend, IDisposable
+public class LLamaSharpBackend : ILocalModelBackend
 {
     private readonly AppSettings _settings;
     private LLamaWeights? _weights;

@@ -13,7 +13,7 @@ public static class HardwareGuidance
 {
     public static ModelAdvice ForChatModel(ModelInfo model, HardwareProfile hardware, bool cpuOnly = false)
     {
-        if (model.Backend != BackendType.LLamaSharp)
+        if (model.Backend is not (BackendType.LLamaSharp or BackendType.BuiltIn))
             return new("This model runs through a server", "Its speed and memory capacity depend on the computer running Ollama or llama.cpp, which may be a different computer.");
         if (model.SizeBytes <= 0)
             return new("Model size is unknown", "A memory estimate isn't available for this entry. Try a smaller model if it fails to load or replies are very slow.");

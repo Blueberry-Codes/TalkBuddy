@@ -27,8 +27,8 @@ public sealed class AmbientLight : Control
         AvaloniaProperty.Register<AmbientLight, Color>(nameof(Glow), Color.Parse("#FF9F45"));
     public static readonly StyledProperty<Color> CoreProperty =
         AvaloniaProperty.Register<AmbientLight, Color>(nameof(Core), Color.Parse("#FFE2B5"));
-    public static readonly StyledProperty<Point> FocusProperty =
-        AvaloniaProperty.Register<AmbientLight, Point>(nameof(Focus), new Point(0.5, 0.0));
+    public static readonly StyledProperty<Point> LightFocusProperty =
+        AvaloniaProperty.Register<AmbientLight, Point>(nameof(LightFocus), new Point(0.5, 0.0));
     public static readonly StyledProperty<OrbMood> MoodProperty =
         AvaloniaProperty.Register<AmbientLight, OrbMood>(nameof(Mood), OrbMood.Idle);
     public static readonly StyledProperty<bool> AnimateProperty =
@@ -39,7 +39,7 @@ public sealed class AmbientLight : Control
 
     public Color Glow { get => GetValue(GlowProperty); set => SetValue(GlowProperty, value); }
     public Color Core { get => GetValue(CoreProperty); set => SetValue(CoreProperty, value); }
-    public Point Focus { get => GetValue(FocusProperty); set => SetValue(FocusProperty, value); }
+    public Point LightFocus { get => GetValue(LightFocusProperty); set => SetValue(LightFocusProperty, value); }
     public OrbMood Mood { get => GetValue(MoodProperty); set => SetValue(MoodProperty, value); }
     public bool Animate { get => GetValue(AnimateProperty); set => SetValue(AnimateProperty, value); }
     public double Strength { get => GetValue(StrengthProperty); set => SetValue(StrengthProperty, value); }
@@ -65,7 +65,7 @@ public sealed class AmbientLight : Control
         base.OnAttachedToVisualTree(e);
         if (!_primed)
         {
-            _glow = Glow; _core = Core; _focus = Focus;
+            _glow = Glow; _core = Core; _focus = LightFocus;
             _level = Animate ? 0 : 1;
             _primed = true;
         }
@@ -87,7 +87,7 @@ public sealed class AmbientLight : Control
             UpdateTimer();
         }
         else if (!Animate && (change.Property == GlowProperty || change.Property == CoreProperty
-                 || change.Property == FocusProperty || change.Property == MoodProperty || change.Property == StrengthProperty))
+                 || change.Property == LightFocusProperty || change.Property == MoodProperty || change.Property == StrengthProperty))
         {
             Settle();
             InvalidateVisual();
@@ -97,7 +97,7 @@ public sealed class AmbientLight : Control
     /// <summary>Jump straight to the targets (used when motion is off).</summary>
     private void Settle()
     {
-        _glow = Glow; _core = Core; _focus = Focus; _level = 1;
+        _glow = Glow; _core = Core; _focus = LightFocus; _level = 1;
         _moodLift = Mood == OrbMood.Idle ? 0 : 1;
         InvalidateVisual();
     }
@@ -133,7 +133,7 @@ public sealed class AmbientLight : Control
         double kMove = 1 - Math.Exp(-dt / 0.5);
         _glow = Lerp(_glow, Glow, kColor);
         _core = Lerp(_core, Core, kColor);
-        _focus = new Point(_focus.X + (Focus.X - _focus.X) * kMove, _focus.Y + (Focus.Y - _focus.Y) * kMove);
+        _focus = new Point(_focus.X + (LightFocus.X - _focus.X) * kMove, _focus.Y + (LightFocus.Y - _focus.Y) * kMove);
         _level += (1 - _level) * (1 - Math.Exp(-dt / 0.6));
         double moodTarget = Mood == OrbMood.Idle ? 0 : 1;
         _moodLift += (moodTarget - _moodLift) * (1 - Math.Exp(-dt / 0.45));

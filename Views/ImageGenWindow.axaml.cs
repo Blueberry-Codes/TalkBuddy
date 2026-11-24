@@ -20,7 +20,7 @@ public partial class ImageGenWindow : Window
     private readonly ImageGenService    _imgGen;
     private readonly bool               _ownsImgGen;
     private readonly AppSettings        _settings;
-    private LLamaSharpBackend? _llmBackend;
+    private ILocalModelBackend? _llmBackend;
     private readonly Func<bool> _chatBusy;
     private readonly Action _saveSettings;
     private readonly Action _reloadSettings;
@@ -30,7 +30,7 @@ public partial class ImageGenWindow : Window
     public bool IsClosed { get; private set; }
     public event Action? InferenceStateChanged;
     public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); }
-    public void SetChatBackend(LLamaSharpBackend? backend)
+    public void SetChatBackend(ILocalModelBackend? backend)
     {
         if (IsUsingInference)
         {
@@ -46,7 +46,7 @@ public partial class ImageGenWindow : Window
         _llmWasUnloadedThisSession = false;
         RefreshChatAvailability();
     }
-    private LLamaSharpBackend? _pendingBackend;
+    private ILocalModelBackend? _pendingBackend;
     private bool _hasPendingBackend;
 
     private void ApplyPendingBackend()
@@ -86,7 +86,7 @@ public partial class ImageGenWindow : Window
     public ImageGenWindow() : this(new AppSettings()) { }
 
     // imgGen is owned by MainWindow and shared across open/close cycles — do NOT dispose it here
-    public ImageGenWindow(AppSettings settings, LLamaSharpBackend? llmBackend = null, ImageGenService? imgGen = null,
+    public ImageGenWindow(AppSettings settings, ILocalModelBackend? llmBackend = null, ImageGenService? imgGen = null,
         Func<bool>? chatBusy = null, Action? saveSettings = null, Action? reloadSettings = null)
     {
         InitializeComponent();
@@ -294,7 +294,7 @@ public partial class ImageGenWindow : Window
             _settings.FavoriteImageModels,
             _selectedModelFile,
             () => _saveSettings(),
-            "Select Image Model",
+            "Choose a picture model",
             showVramHints: true);
 
         var result = await win.ShowDialog<ModelInfo?>(this);

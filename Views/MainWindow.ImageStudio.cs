@@ -22,7 +22,7 @@ public partial class MainWindow
             else _imageStudio.Activate();
             return;
         }
-        var studio = new ImageGenWindow(_settings, _backend as LLamaSharpBackend,
+        var studio = new ImageGenWindow(_settings, _backend as ILocalModelBackend,
             _imgGen ??= new ImageGenService(), chatBusy: () => !_isIdle || _loadingChatModel || _soulSampleActive,
             saveSettings: _saveSettings, reloadSettings: _initializeNormally ? _settings.ReloadFromDisk : () => { });
         _imageStudio = studio;

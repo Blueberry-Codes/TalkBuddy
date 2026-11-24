@@ -106,8 +106,10 @@ public partial class MainWindow
     private void SetGreeting(string soulName)
     {
         var h = DateTime.Now.Hour;
-        var part = h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-        GreetingText.Text = $"{part}. I'm {soulName}, here whenever you're ready to talk.";
+        // Late at night the greeting gets a little softer (some of us do our best talking then).
+        GreetingText.Text = h < 5
+            ? $"Still up? I'm {soulName}, and I'm here whenever you're ready to talk."
+            : $"{(h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening")}. I'm {soulName}, here whenever you're ready to talk.";
     }
 
     private void SetPresenceMood(OrbMood mood)
@@ -145,7 +147,7 @@ public partial class MainWindow
         HeaderOrb.IsVisible = !empty;   // the big orb takes its place on an empty page
         // The room's light gathers around whichever orb is showing: centre stage on an empty
         // page, up by the header once the conversation starts.
-        Ambient.Focus = empty ? new Point(0.5, 0.34) : new Point(0.5, -0.05);
+        Ambient.LightFocus = empty ? new Point(0.5, 0.34) : new Point(0.5, -0.05);
     }
 
     private void Suggestion_Click(object? sender, RoutedEventArgs e)

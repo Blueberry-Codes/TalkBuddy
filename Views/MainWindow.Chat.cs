@@ -15,7 +15,7 @@ public partial class MainWindow
         var text = textOverride ?? InputBox.Text?.Trim();
         if (string.IsNullOrWhiteSpace(text) || !CanStartTurn) return;
 
-        if (_backend is LLamaSharpBackend llmReload && !llmReload.IsModelLoaded)
+        if (_backend is ILocalModelBackend llmReload && !llmReload.IsModelLoaded)
         {
             if (string.IsNullOrEmpty(_settings.LastModelPath)) { SetStatus("Choose a chat model before retrying."); return; }
             _isIdle = false;

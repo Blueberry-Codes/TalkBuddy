@@ -56,7 +56,7 @@ public partial class MainWindow
     /// <summary>Shows the "no model yet" card when nothing is found (local backends only).</summary>
     private void UpdateNoModelCard()
     {
-        bool local = _settings.BackendType == BackendType.LLamaSharp || _backend is LlamaCppBackend;
+        bool local = _backend is ILocalModelBackend or LlamaCppBackend;
         bool noModels = _models.Models.Count == 0 && local;
         bool show = (noModels && !_noModelDismissed) || _readyModelId is not null;
         NoModelCard.IsVisible = show;
@@ -127,7 +127,7 @@ public partial class MainWindow
         if (!ModelIsFree) { SetStatus("The model is busy right now. Try again once the current reply or image finishes."); return; }
         _models.SetActive(model);
         SetModelDisplay(model);
-        if (_backend is LLamaSharpBackend)
+        if (_backend is ILocalModelBackend)
             await LoadModelAsync(model, preserveConversation: true);
         else
         {

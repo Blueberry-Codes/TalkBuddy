@@ -9,6 +9,7 @@ public static class BackendFactory
         BackendType.LLamaSharp => new LLamaSharpBackend(settings),
         BackendType.Ollama     => new OllamaBackend(settings),
         BackendType.LlamaCpp   => new LlamaCppBackend(settings),
+        BackendType.BuiltIn    => new EngineBackend(settings),
         _ => throw new ArgumentOutOfRangeException(nameof(settings.BackendType))
     };
 }

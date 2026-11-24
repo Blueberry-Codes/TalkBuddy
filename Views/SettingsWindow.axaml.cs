@@ -51,7 +51,12 @@ public partial class SettingsWindow : Window
 
         // External server
         var extType = _settings.BackendType;
+        RadioEngine.IsChecked     = extType == BackendType.BuiltIn;
         RadioExtNone.IsChecked    = extType == BackendType.LLamaSharp;  // LLamaSharp = no external server
+        var engineExe = Services.EngineHost.FindServer();
+        EngineStatusText.Text = engineExe is null
+            ? "Not installed yet. The online helper can install it."
+            : $"Installed: {Path.GetFileName(Path.GetDirectoryName(engineExe))}";
         RadioExtOllama.IsChecked  = extType == BackendType.Ollama;
         RadioExtLlamaCpp.IsChecked = extType == BackendType.LlamaCpp;
 
@@ -362,6 +367,10 @@ public partial class SettingsWindow : Window
         {
             _settings.BackendType = BackendType.LlamaCpp;
             _settings.LlamaCppUrl = ExtUrlBox.Text?.Trim() ?? "";
+        }
+        else if (RadioEngine.IsChecked == true)
+        {
+            _settings.BackendType = BackendType.BuiltIn;
         }
         else
         {

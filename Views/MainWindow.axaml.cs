@@ -76,7 +76,7 @@ public partial class MainWindow : Window
         WireAgentRunner();
         WireGbnfRunner();
 
-        if (_backend is LLamaSharpBackend llm)
+        if (_backend is ILocalModelBackend llm)
             llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
 
         _models = new ModelManager(_backend);
@@ -130,7 +130,7 @@ public partial class MainWindow : Window
         if (initialize) _ = InitAsync();
         else
         {
-            _modelLoaded = _backend is not LLamaSharpBackend;
+            _modelLoaded = _backend is not ILocalModelBackend;
             SetSendingState(false);
         }
 
@@ -217,7 +217,7 @@ public partial class MainWindow : Window
             try { File.Delete(AppSettings.LoadFlagPath); } catch { }
             SetStatus($"⚠ Previous session may have crashed loading '{failedName}' — select a model to continue");
         }
-        else if (_backend is LLamaSharpBackend && !string.IsNullOrEmpty(_settings.LastModelPath))
+        else if (_backend is ILocalModelBackend && !string.IsNullOrEmpty(_settings.LastModelPath))
         {
             var last = _models.Models.FirstOrDefault(m => m.Id == _settings.LastModelPath);
             if (last is not null)
@@ -231,7 +231,7 @@ public partial class MainWindow : Window
             }
         }
 
-        if (_backend is not LLamaSharpBackend)
+        if (_backend is not ILocalModelBackend)
         {
             _modelLoaded = true;
             UpdateChatAvailability();
@@ -266,7 +266,7 @@ public partial class MainWindow : Window
                 _models.SetActive(model);
                 SetModelDisplay(model);
 
-                if (_backend is LLamaSharpBackend)
+                if (_backend is ILocalModelBackend)
                     _ = LoadModelAsync(model, preserveConversation: true);
                 else
                 {
@@ -334,7 +334,7 @@ public partial class MainWindow : Window
         UpdateChatAvailability();
         UpdateNoModelCard();
 
-        if (_backend is not LLamaSharpBackend)
+        if (_backend is not ILocalModelBackend)
         {
             _modelLoaded = true;
             UpdateChatAvailability();
@@ -356,7 +356,7 @@ public partial class MainWindow : Window
         ModelPickerBtn.IsEnabled = false;
         try
         {
-            hardware = _settings.BackendType == BackendType.LLamaSharp
+            hardware = _settings.BackendType is BackendType.LLamaSharp or BackendType.BuiltIn
                 ? await Task.Run(HardwareProfile.Detect) : new HardwareProfile([], 0);
         }
         catch { hardware = null; }
@@ -367,7 +367,7 @@ public partial class MainWindow : Window
             _settings.FavoriteChatModels,
             _models.Active?.Id,
             _saveSettings,
-            "Select Model",
+            "Choose a model",
             toolsActive: _settings.ToolsEnabled && !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder),
             hardware: hardware, cpuOnly: !_settings.GpuModeAuto && _settings.GpuMode == "CPU");
 
@@ -378,7 +378,7 @@ public partial class MainWindow : Window
         _models.SetActive(result);
         SetModelDisplay(result);
 
-        if (_backend is LLamaSharpBackend)
+        if (_backend is ILocalModelBackend)
             _ = LoadModelAsync(result, preserveConversation: true);
         else
         {
@@ -395,7 +395,7 @@ public partial class MainWindow : Window
 
     private async Task LoadModelCoreAsync(ModelInfo model, bool preserveConversation = false)
     {
-        if (_backend is not LLamaSharpBackend llm) return;
+        if (_backend is not ILocalModelBackend llm) return;
 
         SaveChatTurn();
         if (!preserveConversation)
@@ -422,6 +422,12 @@ public partial class MainWindow : Window
             UpdateChatAvailability();
             if (llm.CpuFallbackActive)
                 SetStatus("⚠ GPU unavailable — model loaded on CPU (slower, but working)");
+        }
+        else if (llm is EngineBackend && llm.LastLoadException is { } engineEx)
+        {
+            // The engine explains its own failures in plain words; there is no CPU switch to offer.
+            SetStatus(engineEx.Message);
+            ShowToast(engineEx.Message, "IconInfo");
         }
         else if (llm.LastLoadException is { } loadEx)
         {
@@ -990,10 +996,10 @@ public partial class MainWindow : Window
             // wants a load-time setting (GPU mode, context size) applied immediately.
             if (_settings.BackendType != oldBackendType)
             {
-                if (_backend is LLamaSharpBackend old) old.Dispose();
+                if (_backend is ILocalModelBackend old) old.Dispose();
                 _backend = BackendFactory.Create(_settings);
-                _imageStudio?.SetChatBackend(_backend as LLamaSharpBackend);
-                if (_backend is LLamaSharpBackend llm)
+                _imageStudio?.SetChatBackend(_backend as ILocalModelBackend);
+                if (_backend is ILocalModelBackend llm)
                     llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
 
                 _gbnfRunner.SetBackend(_backend as LLamaSharpBackend);
@@ -1081,7 +1087,7 @@ public partial class MainWindow : Window
         RefreshBubbleActions();
 
         // LLM was unloaded by Image Studio (Low VRAM swap) — show paused state
-        if (_modelLoaded && _backend is LLamaSharpBackend { IsModelLoaded: false })
+        if (_modelLoaded && _backend is ILocalModelBackend { IsModelLoaded: false })
         {
             SetStatus("💤 Chat paused to make room for images. Send a message to reload; the first reply may take longer");
             return;
@@ -1096,6 +1102,7 @@ public partial class MainWindow : Window
                                     : $"GGUF · {_settings.GpuMode}",
             BackendType.Ollama     => "Ollama",
             BackendType.LlamaCpp   => "llama.cpp",
+            BackendType.BuiltIn    => "Engine",
             _                      => "?"
         };
         SetStatus($"{backendLabel} · {modelName} · {soulName}");

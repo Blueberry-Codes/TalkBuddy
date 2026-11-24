@@ -1,120 +1,114 @@
 <Window x:Class="TalkBuddy.Views.WelcomeWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         Title="Welcome to TalkBuddy"
-        Width="500" SizeToContent="Height"
-        CanResize="False"
+        Classes="hearth dialog"
+        Width="540" SizeToContent="Height"
+        CanResize="False" CanMinimize="False" CanMaximize="False"
         WindowStartupLocation="CenterScreen"
-        Background="{DynamicResource AppBg}"
         ShowInTaskbar="True">
 
-    <StackPanel Margin="36,32,36,30" Spacing="0">
+    <!-- Hearth welcome: the presence kindles, a few plain promises, one clear way in. -->
 
-        <!-- Logo / Title -->
-        <TextBlock Text="👋 Welcome to TalkBuddy!"
-                   FontSize="28" FontWeight="Bold" Foreground="{DynamicResource TextAccent}"
-                   FontFamily="Segoe UI Emoji, Segoe UI"
-                   HorizontalAlignment="Center"
-                   Margin="0,0,0,14"/>
+    <Window.Styles>
+        <Style Selector="TextBlock.rowTitle">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="TextBlock.rowText">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,2,0,0"/>
+        </Style>
+        <Style Selector="Border.mark">
+            <Setter Property="Width" Value="36"/>
+            <Setter Property="Height" Value="36"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Margin" Value="0,0,14,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+    </Window.Styles>
 
-        <!-- Tagline -->
-        <TextBlock TextWrapping="Wrap" TextAlignment="Center"
-                   FontFamily="Segoe UI" FontSize="15" Foreground="{DynamicResource TextPrimary}"
-                   LineHeight="26"
-                   Text="TalkBuddy lets you have real conversations with an AI — right here on your computer. Everything you say stays completely private and never leaves this machine."
-                   Margin="0,0,0,24"/>
+    <StackPanel>
+        <controls:HearthTitleBar Title="Welcome" Icon="{StaticResource IconOrb}"/>
 
-        <!-- Feature card -->
-        <Border Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="10" Padding="22,18" Margin="0,0,0,28">
-            <StackPanel Spacing="16">
+        <StackPanel x:Name="WelcomeBody" Margin="40,4,40,30">
+            <controls:PresenceOrb x:Name="WelcomeOrb" Width="84" Height="84" HorizontalAlignment="Center" Margin="0,8,0,22"/>
 
-                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
-                    <TextBlock Grid.Column="0" Text="💬"
-                               FontFamily="Segoe UI Emoji" FontSize="20"
-                               VerticalAlignment="Top" Margin="0,1,0,0"/>
-                    <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Chat about anything"
-                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="Ask questions, get help writing, have a conversation — just like texting a friend."
-                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
+            <TextBlock Text="Welcome to TalkBuddy" FontFamily="{StaticResource DisplayFont}" FontSize="30" FontWeight="Light"
+                       Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+            <TextBlock Text="A friendly AI to talk with, right here on your computer." FontFamily="{StaticResource SerifFont}"
+                       FontStyle="Italic" FontSize="15" Foreground="{DynamicResource TextSecondary}"
+                       HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap" Margin="0,6,0,24"/>
 
-                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
-                    <TextBlock Grid.Column="0" Text="🔒"
-                               FontFamily="Segoe UI Emoji" FontSize="20"
-                               VerticalAlignment="Top" Margin="0,1,0,0"/>
-                    <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Completely private"
-                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="No internet needed. Nothing is recorded or sent anywhere — it all stays on this computer."
-                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
+            <Border Background="{DynamicResource GlassBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"
+                    CornerRadius="20" Padding="22,20" Margin="0,0,0,24">
+                <StackPanel Spacing="18">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconChatBubble}" Size="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="rowTitle" Text="Talk about anything"/>
+                            <TextBlock Classes="rowText" Text="Ask questions, get help writing, or just chat, the way you'd text a friend."/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconLockSmall}" Size="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="rowTitle" Text="Private by design"/>
+                            <TextBlock Classes="rowText" Text="TalkBuddy has no internet connection at all. What you say never leaves this computer."/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="rowTitle" Text="Choose who you talk with"/>
+                            <TextBlock Classes="rowText" Text="Each soul has its own way of talking: a gentle guide, a storyteller, a writing partner, and more."/>
+                        </StackPanel>
+                    </Grid>
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconPicture}" Size="17" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="rowTitle" Text="Make pictures too"/>
+                            <TextBlock Classes="rowText" Text="Pictures is built in, whenever you feel like trying it."/>
+                        </StackPanel>
+                    </Grid>
+                </StackPanel>
+            </Border>
 
-                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
-                    <TextBlock Grid.Column="0" Text="🎭"
-                               FontFamily="Segoe UI Emoji" FontSize="20"
-                               VerticalAlignment="Top" Margin="0,1,0,0"/>
-                    <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Different personalities"
-                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="Choose a Soul to change how the AI talks to you — friendly helper, creative writer, storyteller, and more."
-                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
-
-                <Grid ColumnDefinitions="32,*" RowDefinitions="Auto">
-                    <TextBlock Grid.Column="0" Text="🎨"
-                               FontFamily="Segoe UI Emoji" FontSize="20"
-                               VerticalAlignment="Top" Margin="0,1,0,0"/>
-                    <StackPanel Grid.Column="1" Spacing="2">
-                        <TextBlock Text="Create AI artwork  (optional)"
-                                   FontFamily="Segoe UI" FontSize="14" FontWeight="SemiBold"
-                                   Foreground="{DynamicResource TextPrimary}"/>
-                        <TextBlock Text="Image Studio is built right in — find it in the sidebar whenever you're ready to try it."
-                                   FontFamily="Segoe UI" FontSize="13" Foreground="{DynamicResource TextMuted}"
-                                   TextWrapping="Wrap"/>
-                    </StackPanel>
-                </Grid>
-
-            </StackPanel>
-        </Border>
-
-        <!-- Primary CTA -->
-        <Button Content="💬  Start Chatting!"
-                Click="StartChatBtn_Click"
-                Theme="{StaticResource AccentBtn}"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center"
-                FontFamily="Segoe UI Emoji, Segoe UI"
-                FontSize="17" FontWeight="SemiBold"
-                Padding="0,18"
-                Margin="0,0,0,10"/>
-
-        <!-- Secondary CTA -->
-        <Button Content="🔧  Check My Setup"
-                Click="SetupBtn_Click"
-                Theme="{StaticResource DarkBtn}"
-                HorizontalAlignment="Stretch"
-                HorizontalContentAlignment="Center"
-                FontFamily="Segoe UI Emoji, Segoe UI"
-                FontSize="15"
-                Padding="0,14"
-                Margin="0,0,0,4"/>
-
-        <!-- Skip note -->
-        <TextBlock Text="You can re-run the setup check any time from Settings → Diagnostics."
-                   FontFamily="Segoe UI" FontSize="11" Foreground="{DynamicResource TextFaint}"
-                   HorizontalAlignment="Center" Margin="0,8,0,0"/>
-
+            <Button x:Name="StartChatBtn" Click="StartChatBtn_Click" Theme="{StaticResource HearthAccent}"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Height="48" CornerRadius="24">
+                <StackPanel Orientation="Horizontal" Spacing="9">
+                    <controls:HearthIcon Data="{StaticResource IconChatBubble}" Size="17" StrokeWidth="2"/>
+                    <TextBlock Text="Start talking" FontSize="16" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button Click="SetupBtn_Click" Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Margin="0,8,0,0">
+                <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
+                    <controls:HearthIcon Data="{StaticResource IconCheck}" Size="15"/>
+                    <TextBlock Text="Check my setup" FontSize="14" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <TextBlock Text="You can run the setup check any time from Settings, under Privacy and help."
+                       FontSize="11.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"
+                       HorizontalAlignment="Center" TextAlignment="Center" Margin="0,10,0,0"/>
+        </StackPanel>
     </StackPanel>
 </Window>
