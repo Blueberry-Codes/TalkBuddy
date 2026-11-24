@@ -8,8 +8,8 @@
         <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconChatBubble}"/>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24" Spacing="12">
-            <TextBlock Text="Try a first chat" FontSize="22" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextAccent}"/>
+            <TextBlock Text="Try a first chat" FontSize="28" FontFamily="{StaticResource DisplayFont}"
+                       Foreground="{DynamicResource TextPrimary}"/>
             <TextBlock Text="This guide is optional. Close it whenever you like and chat normally."
                        TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"/>
             <TextBlock Text="1. Choose a starting point" FontWeight="SemiBold"
@@ -31,7 +31,7 @@
                      Watermark="Choose an idea above or write your own message."/>
             <TextBlock Text="3. Choose Use in chat, then press Send when you're ready" TextWrapping="Wrap"
                        FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
-            <TextBlock Text="Your message goes into the chat box so you can edit it again. If a model isn't loaded yet, choose one from Select Model first. Nothing is sent by this guide."
+            <TextBlock Text="Your message goes into the chat box so you can edit it again. If no model is loaded yet, click the name at the top of the window and choose one first. Nothing is sent by this guide."
                        TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
             <TextBlock x:Name="FeedbackLabel" TextWrapping="Wrap" Foreground="{DynamicResource TextAccent}"/>
             <WrapPanel HorizontalAlignment="Right">
