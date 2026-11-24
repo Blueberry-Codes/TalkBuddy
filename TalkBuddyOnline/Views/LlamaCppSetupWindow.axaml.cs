@@ -424,111 +424,22 @@ public partial class LlamaCppSetupWindow : Window
 
     private async Task AutoInstallLlamaCppAsync()
     {
-        // ── 1. Query GitHub API ───────────────────────────────────────────────
-        using var apiClient = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        apiClient.DefaultRequestHeaders.Add("User-Agent", "TalkBuddy/1.0");
-
-        AppendLog("Fetching latest llama.cpp release from GitHub…");
-        var json = await apiClient.GetStringAsync(
-            "https://api.github.com/repos/ggerganov/llama.cpp/releases/latest");
-
-        using var doc    = JsonDocument.Parse(json);
-        var       assets = doc.RootElement.GetProperty("assets");
-
-        string? binaryUrl = null, binaryName = null;
-        string? cudartUrl = null, cudartName = null;
-
-        var cudartCandidates = new List<(string Url, string Name)>();
-
-        foreach (var asset in assets.EnumerateArray())
-        {
-            var name = Path.GetFileName(asset.GetProperty("name").GetString() ?? "");
-            var url  = asset.GetProperty("browser_download_url").GetString() ?? "";
-            if (name.Length == 0 || !IsTrustedDownloadUrl(url)) continue;
-
-            // Main binary zip: llama-bXXXX-bin-win-cuda-*.zip  (NOT cudart-)
-            if (name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
-                && name.Contains("bin-win", StringComparison.OrdinalIgnoreCase)
-                && name.Contains("cuda",    StringComparison.OrdinalIgnoreCase)
-                && !name.StartsWith("cudart", StringComparison.OrdinalIgnoreCase))
-            {
-                binaryUrl  ??= url;
-                binaryName ??= name;
-            }
-            // CUDA runtime DLLs: cudart-llama-bin-win-cuda-*.zip
-            else if (name.StartsWith("cudart-llama", StringComparison.OrdinalIgnoreCase)
-                     && name.Contains("win", StringComparison.OrdinalIgnoreCase)
-                     && name.EndsWith(".zip", StringComparison.OrdinalIgnoreCase))
-            {
-                cudartCandidates.Add((url, name));
-            }
-        }
-
-        // Pair the CUDA runtime with the binary's CUDA version (e.g. 12.4 vs 13.1)
-        if (binaryName is not null)
-        {
-            var binVer = CudaVersionOf(binaryName);
-            foreach (var c in cudartCandidates)
-                if (binVer is not null && CudaVersionOf(c.Name) == binVer)
-                { cudartUrl = c.Url; cudartName = c.Name; break; }
-            if (cudartUrl is null && cudartCandidates.Count > 0)
-                AppendLog($"Note: no CUDA runtime matching CUDA {binVer ?? "?"} was published; continuing without it.");
-        }
-
-        if (binaryUrl is null)
-            throw new InvalidOperationException(
-                "No Windows CUDA release found on GitHub. Check your internet or install manually.");
-
-        // ── 2. Prepare install folder ─────────────────────────────────────────
-        var installDir = Path.Combine(
-            Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
-            "TalkBuddy", "Tools", "llama.cpp");
-        Directory.CreateDirectory(installDir);
-
-        AppendLog($"Install folder: {installDir}");
-        AppendLog($"Found release:  {binaryName}");
-
-        // ── 3. Download + extract CUDA runtime DLLs ───────────────────────────
-        if (cudartUrl is not null)
-        {
-            AppendLog($"\n[1/2] CUDA runtime: {cudartName}");
-            var cudartZip = Path.Combine(installDir, cudartName! + ".download");
-            try
-            {
-                await DownloadFileAsync(cudartUrl, cudartZip);
-                AppendLog("Extracting…");
-                await ExtractZipFlatAsync(cudartZip, installDir);
-            }
-            finally { TryDelete(cudartZip); }
-        }
-
-        // ── 4. Download + extract main binary ─────────────────────────────────
-        AppendLog($"\n[{(cudartUrl is null ? "1" : "2")}/2] Binary: {binaryName}");
-        var binaryZip = Path.Combine(installDir, binaryName! + ".download");
-        try
-        {
-            await DownloadFileAsync(binaryUrl, binaryZip);
-            AppendLog("Extracting…");
-            await ExtractZipFlatAsync(binaryZip, installDir);
-        }
-        finally { TryDelete(binaryZip); }
-
-        // ── 5. Locate llama-server.exe ────────────────────────────────────────
-        var serverExe = Directory.GetFiles(installDir, "llama-server.exe", SearchOption.AllDirectories)
-                                 .FirstOrDefault();
-        if (serverExe is null)
-            throw new InvalidOperationException(
-                "llama-server.exe not found after extraction — the release package may have changed its layout.");
+        // One installer for the whole app: it picks the right build for this computer (CUDA 13/12,
+        // Vulkan or CPU), follows llama.cpp's v1 release pointer, and installs where TalkBuddy's
+        // built-in engine looks (%AppData%\TalkBuddy\Engine).
+        var installer = new TalkBuddyOnline.Services.EngineInstaller();
+        installer.Log += AppendLog;
+        var serverExe = await installer.InstallAsync(CancellationToken.None);
 
         _binaryPath = serverExe;
-        AppendLog($"\n✓  Ready: {serverExe}");
+        AppendLog($"\nReady: {serverExe}");
 
         Dispatcher.UIThread.Post(() =>
         {
             ShowBinaryFound(serverExe);
             GetLlamaCppBtn.IsVisible = false;
             StartBtn.IsVisible       = ModelCombo.SelectedItem is not null;
-            SetStatus("Installed! Select a model and click ▶ Start");
+            SetStatus("Installed. Select a model and click Start");
         });
     }
 

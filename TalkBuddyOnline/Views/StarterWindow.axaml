@@ -1,0 +1,95 @@
+<Window x:Class="TalkBuddyOnline.Views.StarterWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Get started" Width="760" Height="820" MinWidth="620" MinHeight="600"
+        Classes="hearth"
+        WindowStartupLocation="CenterScreen">
+
+    <!-- The starter experience (opened by TalkBuddy's "Get a model for me", or with the starter switch):
+         two plain steps, the engine and one model, each a single button. -->
+
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="20"/>
+            <Setter Property="Padding" Value="22,18"/>
+            <Setter Property="Margin" Value="0,0,0,16"/>
+        </Style>
+        <Style Selector="TextBlock.step">
+            <Setter Property="FontFamily" Value="{DynamicResource SerifFont}"/>
+            <Setter Property="FontSize" Value="20"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.chip">
+            <Setter Property="CornerRadius" Value="6"/>
+            <Setter Property="Padding" Value="6,1"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.chip > TextBlock">
+            <Setter Property="FontSize" Value="10.5"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconGlobe}"/>
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="40,6,40,28" MaxWidth="680">
+                <controls:PresenceOrb x:Name="StarterOrb" Width="56" Height="56" HorizontalAlignment="Center" Margin="0,4,0,16"/>
+                <TextBlock Text="Let's get you talking" FontFamily="{DynamicResource DisplayFont}" FontSize="30" FontWeight="Light"
+                           Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+                <TextBlock Text="Two downloads: the engine that runs models, and one model to talk with. After that, TalkBuddy works without the internet."
+                           FontFamily="{DynamicResource SerifFont}" FontStyle="Italic" FontSize="15" TextWrapping="Wrap" TextAlignment="Center"
+                           Foreground="{DynamicResource TextSecondary}" Margin="0,8,0,26"/>
+
+                <!-- 1. Engine -->
+                <Border Classes="card">
+                    <StackPanel Spacing="10">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel Spacing="3">
+                                <TextBlock Classes="step" Text="1. The engine"/>
+                                <TextBlock x:Name="EngineStatus" Classes="note" Text="Checking…"/>
+                            </StackPanel>
+                            <Button x:Name="InstallEngineBtn" Grid.Column="1" Theme="{StaticResource HearthAccent}" VerticalAlignment="Center"
+                                    Click="InstallEngineBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <controls:HearthIcon Data="{StaticResource IconDownload}" Size="14" StrokeWidth="2"/>
+                                    <TextBlock x:Name="InstallEngineText" Text="Install the engine" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <ProgressBar x:Name="EngineProgress" Height="4" Minimum="0" Maximum="1" IsVisible="False" CornerRadius="2"/>
+                        <TextBlock x:Name="EngineLog" Classes="note" IsVisible="False"/>
+                    </StackPanel>
+                </Border>
+
+                <!-- 2. A model -->
+                <Border Classes="card">
+                    <StackPanel Spacing="4">
+                        <TextBlock Classes="step" Text="2. Someone to talk with"/>
+                        <TextBlock x:Name="ModelsNote" Classes="note" Margin="0,0,0,10"
+                                   Text="Pick one model. Smaller ones answer faster; bigger ones think more deeply."/>
+                        <StackPanel x:Name="StarterList" Spacing="8"/>
+                    </StackPanel>
+                </Border>
+
+                <TextBlock x:Name="FolderNote" Classes="note" TextAlignment="Center" Margin="0,4,0,0"/>
+                <Button x:Name="MoreToolsBtn" Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center" Margin="0,12,0,0"
+                        Click="MoreToolsBtn_Click">
+                    <TextBlock Text="More online tools" FontSize="13" Foreground="{DynamicResource TextMuted}" HorizontalAlignment="Center"/>
+                </Button>
+            </StackPanel>
+        </ScrollViewer>
+    </DockPanel>
+</Window>

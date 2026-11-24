@@ -25,11 +25,22 @@ public class SharedSettings
             if (File.Exists(FilePath))
             {
                 var json = File.ReadAllText(FilePath);
-                return JsonSerializer.Deserialize<SharedSettings>(json) ?? new SharedSettings();
+                return WithDefaults(JsonSerializer.Deserialize<SharedSettings>(json) ?? new SharedSettings());
             }
         }
         catch { }
-        return new SharedSettings();
+        return WithDefaults(new SharedSettings());
+    }
+
+    /// <summary>TalkBuddy's own models folder when none has been chosen yet (same default as TalkBuddy).</summary>
+    public static string DefaultModelsFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Models");
+
+    private static SharedSettings WithDefaults(SharedSettings s)
+    {
+        if (string.IsNullOrWhiteSpace(s.ModelsFolder)) s.ModelsFolder = DefaultModelsFolder;
+        try { Directory.CreateDirectory(s.ModelsFolder); } catch { }
+        return s;
     }
 
     // Patch-writes only our own fields into the shared file without stomping TalkBuddy's data.

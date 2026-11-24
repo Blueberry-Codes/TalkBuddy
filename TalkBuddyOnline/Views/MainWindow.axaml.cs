@@ -18,9 +18,7 @@ public partial class MainWindow : Window
         var appData      = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var settingsPath = Path.Combine(appData, "TalkBuddy", "settings.json");
         SettingsPathLabel.Text = settingsPath;
-        ModelsFolderLabel.Text = string.IsNullOrWhiteSpace(_settings.ModelsFolder)
-            ? "→ (not configured — set in TalkBuddy → Settings)"
-            : $"→ {_settings.ModelsFolder}";
+        ModelsFolderLabel.Text = $"Saving to {_settings.ModelsFolder}";
 
         Activated += (_, _) =>
         {
@@ -28,6 +26,8 @@ public partial class MainWindow : Window
             App.ApplyTheme(s.ThemeName);
         };
     }
+
+    private void StarterBtn_Click(object? sender, RoutedEventArgs e) => new StarterWindow().Show();
 
     private async void ModelDownloaderBtn_Click(object? sender, RoutedEventArgs e)
     {

@@ -59,13 +59,21 @@ public sealed class EngineHost : IDisposable
         {
             if (Directory.Exists(root))
                 candidates.AddRange(Directory.GetDirectories(root)
-                    .OrderByDescending(BuildNumber).ThenByDescending(d => Directory.GetLastWriteTimeUtc(d))
+                    .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(d => Directory.GetLastWriteTimeUtc(d))
                     .Select(d => Path.Combine(d, exe)));
         }
         catch { }
         candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "TalkBuddy", "Tools", "llama.cpp", exe));
         return candidates.FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>For the same build: CUDA first, then Vulkan, then plain CPU.</summary>
+    private static int KindRank(string dir)
+    {
+        var n = Path.GetFileName(dir);
+        return n.Contains("cuda", StringComparison.OrdinalIgnoreCase) ? 0
+             : n.Contains("vulkan", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
     }
 
     /// <summary>"b12359-cuda13.5" → 12359, so newer engine builds win.</summary>

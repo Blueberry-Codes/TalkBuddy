@@ -1,176 +1,156 @@
 <Window x:Class="TalkBuddyOnline.Views.MainWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="TalkBuddy Online" Height="640" Width="760"
-        MinHeight="480" MinWidth="600"
-        Background="{DynamicResource AppBg}"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="TalkBuddy online helper" Height="720" Width="780"
+        MinHeight="520" MinWidth="620"
+        Classes="hearth"
         WindowStartupLocation="CenterScreen">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="52"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="28"/>
-        </Grid.RowDefinitions>
+    <!-- The online helper's hub (Hearth): everything that needs the internet lives here, so
+         TalkBuddy itself never has to. Each card is one job with one button. -->
 
-        <!-- ══ Header ══ -->
-        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
-            <Grid Margin="20,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="18,16"/>
+        </Style>
+        <Style Selector="Border.mark">
+            <Setter Property="Width" Value="42"/>
+            <Setter Property="Height" Value="42"/>
+            <Setter Property="CornerRadius" Value="21"/>
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Margin" Value="0,0,16,0"/>
+            <Setter Property="VerticalAlignment" Value="Top"/>
+        </Style>
+        <Style Selector="TextBlock.cardTitle">
+            <Setter Property="FontFamily" Value="{DynamicResource SerifFont}"/>
+            <Setter Property="FontSize" Value="17"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="TextBlock.cardText">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+            <Setter Property="Margin" Value="0,3,0,0"/>
+        </Style>
+    </Window.Styles>
 
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="🌐" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="20"
-                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Text="TalkBuddy Online"
-                               Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
-                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                </StackPanel>
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconGlobe}"/>
 
-                <TextBlock Grid.Column="2"
-                           Text="online features hub"
-                           Foreground="{DynamicResource TextFaint}" FontSize="11"
-                           FontFamily="Segoe UI" VerticalAlignment="Center"
-                           FontStyle="Italic"/>
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,1,0,0" Padding="24,8">
+            <Grid ColumnDefinitions="*,Auto">
+                <TextBlock x:Name="StatusLabel" Text="Ready" FontSize="11.5" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                <TextBlock x:Name="SettingsPathLabel" Grid.Column="1" FontSize="11" Foreground="{DynamicResource TextMuted}"
+                           VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420"/>
             </Grid>
         </Border>
 
-        <!-- ══ Feature cards ══ -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled" Padding="20,16,4,16">
-            <StackPanel Spacing="12" Margin="0,0,16,0">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="36,4,36,24" Spacing="12" MaxWidth="700">
+                <TextBlock Text="Online helper" FontFamily="{DynamicResource DisplayFont}" FontSize="30" FontWeight="Light"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="The only part of TalkBuddy that uses the internet. Close it and TalkBuddy keeps working offline."
+                           FontFamily="{DynamicResource SerifFont}" FontStyle="Italic" FontSize="14" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextSecondary}" Margin="0,0,0,8"/>
 
-                <!-- Section label -->
-                <TextBlock Text="ONLINE FEATURES"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" Margin="0,0,0,4"/>
-
-                <!-- ── Model Downloader ── -->
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
+                <!-- Get started -->
+                <Border Classes="card">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Grid.Column="0" Text="📦" FontSize="28"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
-                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Model Downloader"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Search and download GGUF models from HuggingFace directly into your models folder."
-                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
-                            <TextBlock x:Name="ModelsFolderLabel" Text=""
-                                       Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="11"
-                                       TextTrimming="CharacterEllipsis" Margin="0,4,0,0"/>
+                        <Border Classes="mark" Background="{DynamicResource AccentBg}" BorderThickness="0">
+                            <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource AccentFg}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="cardTitle" Text="Get started"/>
+                            <TextBlock Classes="cardText" Text="The engine and a first model to talk with, two buttons from start to finish."/>
                         </StackPanel>
-                        <StackPanel Grid.Column="2" Orientation="Vertical" Spacing="6"
-                                    VerticalAlignment="Center" Margin="12,0,0,0">
-                            <Button Content="🔍 Browse Models"
-                                    Theme="{StaticResource DarkBtn}"
-                                    FontFamily="Segoe UI Emoji,Segoe UI"
-                                    HorizontalAlignment="Stretch"
-                                    ToolTip.Tip="Browse HuggingFace and Civitai in a built-in browser"
-                                    Click="BrowseModelsBtn_Click"/>
-                            <Button Content="⬇ Download URL"
-                                    Theme="{StaticResource AccentBtn}"
-                                    HorizontalAlignment="Stretch"
-                                    ToolTip.Tip="Paste a direct download link"
-                                    Click="ModelDownloaderBtn_Click"/>
+                        <Button Grid.Column="2" Theme="{StaticResource HearthAccent}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Click="StarterBtn_Click" Content="Open"/>
+                    </Grid>
+                </Border>
+
+                <!-- Models -->
+                <Border Classes="card">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconDownload}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="cardTitle" Text="Find and download models"/>
+                            <TextBlock Classes="cardText" Text="Browse Hugging Face and Civitai, or paste a download link. Models land in your TalkBuddy folder."/>
+                            <TextBlock x:Name="ModelsFolderLabel" Classes="cardText" FontSize="11.5" Foreground="{DynamicResource TextAccent}"/>
+                        </StackPanel>
+                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button Theme="{StaticResource HearthPill}" Click="BrowseModelsBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <controls:HearthIcon Data="{StaticResource IconSearch}" Size="14"/>
+                                    <TextBlock Text="Browse" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button Theme="{StaticResource HearthPill}" Click="ModelDownloaderBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="7">
+                                    <controls:HearthIcon Data="{StaticResource IconDownload}" Size="14"/>
+                                    <TextBlock Text="Link" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                     </Grid>
                 </Border>
 
-                <!-- ── Ollama Setup ── -->
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
+                <!-- Engine / llama.cpp server -->
+                <Border Classes="card">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Grid.Column="0" Text="🦙" FontSize="28"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
-                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Ollama Setup"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Install Ollama and pull a starter chat model so TalkBuddy can use it without any GGUF files."
-                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconEngine}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="cardTitle" Text="Engine and llama.cpp server"/>
+                            <TextBlock Classes="cardText" Text="Install or update TalkBuddy's built-in engine, or run your own llama.cpp server by hand."/>
                         </StackPanel>
-                        <Button Grid.Column="2" Content="Setup Ollama…"
-                                Theme="{StaticResource AccentBtn}"
-                                VerticalAlignment="Center" Margin="12,0,0,0"
-                                Click="OllamaSetupBtn_Click"/>
+                        <Button Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Click="LlamaCppSetupBtn_Click" Content="Open"/>
                     </Grid>
                 </Border>
 
-                <!-- ── llama.cpp Server Setup ── -->
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
+                <!-- Ollama -->
+                <Border Classes="card">
                     <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Grid.Column="0" Text="🔧" FontSize="28"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
-                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="llama.cpp Server Setup"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Run a local llama.cpp inference server with your GGUF models. Needed for agent tools."
-                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconChip}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="cardTitle" Text="Ollama"/>
+                            <TextBlock Classes="cardText" Text="If you prefer Ollama: install it and pull a model so TalkBuddy can talk through it."/>
                         </StackPanel>
-                        <Button Grid.Column="2" Content="Server Setup…"
-                                Theme="{StaticResource AccentBtn}"
-                                VerticalAlignment="Center" Margin="12,0,0,0"
-                                Click="LlamaCppSetupBtn_Click"/>
+                        <Button Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center" Margin="12,0,0,0"
+                                Click="OllamaSetupBtn_Click" Content="Open"/>
                     </Grid>
                 </Border>
 
-                <!-- ── Update Checker ── -->
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
-                    <Grid ColumnDefinitions="Auto,*,Auto">
-                        <TextBlock Grid.Column="0" Text="🔄" FontSize="28"
-                                   FontFamily="Segoe UI Emoji,Segoe UI"
-                                   VerticalAlignment="Center" Margin="0,0,14,0"/>
-                        <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                            <TextBlock Text="Update Checker"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI" FontSize="15" FontWeight="SemiBold"/>
-                            <TextBlock Text="Check GitHub for the latest TalkBuddy release and download updates — coming soon."
-                                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
-                                       TextWrapping="Wrap" Margin="0,3,0,0"/>
+                <!-- Updates (not built yet) -->
+                <Border Classes="card" Opacity="0.6">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <Border Classes="mark">
+                            <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextMuted}"/>
+                        </Border>
+                        <StackPanel Grid.Column="1">
+                            <TextBlock Classes="cardTitle" Text="Updates"/>
+                            <TextBlock Classes="cardText" Text="Checking for new TalkBuddy versions is coming later."/>
                         </StackPanel>
-                        <Button Grid.Column="2" Content="Check for Updates"
-                                Theme="{StaticResource DarkBtn}"
-                                IsEnabled="False"
-                                VerticalAlignment="Center" Margin="12,0,0,0"
-                                ToolTip.Tip="Coming soon"/>
                     </Grid>
                 </Border>
-
             </StackPanel>
         </ScrollViewer>
-
-        <!-- ══ Status bar ══ -->
-        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                Padding="16,0">
-            <Grid ColumnDefinitions="*,Auto">
-                <TextBlock x:Name="StatusLabel" Grid.Column="0"
-                           Text="Ready" Foreground="{DynamicResource TextFaint}"
-                           FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
-                <TextBlock x:Name="SettingsPathLabel" Grid.Column="1"
-                           Text="" Foreground="{DynamicResource TextFaint}"
-                           FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"
-                           TextTrimming="CharacterEllipsis" MaxWidth="320"/>
-            </Grid>
-        </Border>
-    </Grid>
+    </DockPanel>
 </Window>
