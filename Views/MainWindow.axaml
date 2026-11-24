@@ -232,8 +232,22 @@
                                 <controls:HearthIcon Data="{StaticResource IconChevron}" Size="13" StrokeWidth="2.2"
                                                      TextElement.Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                             </StackPanel>
-                            <TextBlock x:Name="ChatContextLabel" Text="" FontSize="12" MaxWidth="420"
-                                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMuted}"/>
+                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                <!-- The privacy promise, always in view: TalkBuddy itself has no internet code -->
+                                <Border x:Name="PrivacyMark" Background="Transparent" VerticalAlignment="Center">
+                                    <ToolTip.Tip>
+                                        <StackPanel Spacing="4" MaxWidth="300">
+                                            <TextBlock Text="Private: everything stays on this computer" FontWeight="SemiBold"/>
+                                            <TextBlock TextWrapping="Wrap" Opacity="0.8"
+                                                       Text="TalkBuddy has no internet connection at all. Only the separate online helper can download things, and only when you open it."/>
+                                        </StackPanel>
+                                    </ToolTip.Tip>
+                                    <controls:HearthIcon Data="{StaticResource IconLockSmall}" Size="12" StrokeWidth="2"
+                                                         TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                </Border>
+                                <TextBlock x:Name="ChatContextLabel" Text="" FontSize="12" MaxWidth="420"
+                                           TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMuted}"/>
+                            </StackPanel>
                         </StackPanel>
                     </StackPanel>
                 </Button>

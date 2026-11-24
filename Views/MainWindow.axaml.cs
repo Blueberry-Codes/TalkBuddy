@@ -468,6 +468,12 @@ public partial class MainWindow : Window
                     e.Handled = true;
                     if (_isIdle) NewChatBtn_Click(null, new RoutedEventArgs());
                     break;
+                case Key.K:
+                    // Ctrl+K: the command palette, from anywhere in the window.
+                    e.Handled = true;
+                    InputBox.Focus();
+                    CommandPopup.IsOpen = true;
+                    break;
                 case Key.OemComma:
                     e.Handled = true;
                     SettingsBtn_Click(null, new RoutedEventArgs());
@@ -1076,7 +1082,7 @@ public partial class MainWindow : Window
             ? "Choose a model to start talking"
             : historical
                 ? $"from an earlier chat  ·  {model}"
-                : $"{model}  ·  private, on this computer";
+                : model;
         if (HeaderOrb.Mood == Controls.OrbMood.Idle) ChatContextLabel.Text = _contextText;
     }
 

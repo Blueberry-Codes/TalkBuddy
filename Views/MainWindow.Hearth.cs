@@ -50,6 +50,27 @@ public partial class MainWindow
         UpdateEmptyState();
         SetGreeting(SoulNameText.Text ?? "TalkBuddy");
         Opened += (_, _) => Kindle();
+
+        // The command bar warms up in the soul's colour while you're typing in it.
+        InputBox.GotFocus += (_, _) => GlowComposer(true);
+        InputBox.LostFocus += (_, _) => GlowComposer(false);
+    }
+
+    private void GlowComposer(bool on)
+    {
+        if (Motion.Enabled && Composer.Transitions is null)
+            Composer.Transitions =
+            [
+                new Avalonia.Animation.BrushTransition { Property = Avalonia.Controls.Border.BorderBrushProperty, Duration = TimeSpan.FromMilliseconds(220) },
+                new Avalonia.Animation.BoxShadowsTransition { Property = Avalonia.Controls.Border.BoxShadowProperty, Duration = TimeSpan.FromMilliseconds(320) },
+            ];
+        var c = _soulColors.Edge;
+        Composer.BorderBrush = on
+            ? new Avalonia.Media.SolidColorBrush(Avalonia.Media.Color.FromArgb(0x8C, c.R, c.G, c.B))
+            : (Avalonia.Media.IBrush?)this.FindResource("GlassEdge");
+        Composer.BoxShadow = on
+            ? Avalonia.Media.BoxShadows.Parse($"0 18 50 0 #80000000, 0 0 26 0 #{0x40:X2}{c.R:X2}{c.G:X2}{c.B:X2}")
+            : Avalonia.Media.BoxShadows.Parse("0 18 50 0 #80000000");
     }
 
     /// <summary>
