@@ -1,10 +1,11 @@
 <Window x:Class="TalkBuddy.Views.NotesWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
         Title="What I remember" Width="820" Height="600" MinWidth="640" MinHeight="500"
-        Background="{DynamicResource AppBg}" FontFamily="{StaticResource SansFont}"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Classes="hearth">
 
     <!-- Hearth "What I remember": notes read like small letters on the left, the open note in a
          glass card on the right. Layout rows are kept from the previous version (tests rely on the
@@ -39,7 +40,10 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="26,22,26,18" MinHeight="420">
+    <Panel>
+        <!-- The window's drag strip sits behind the content; empty space at the top moves the window -->
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+    <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="26,46,26,18" MinHeight="420">
         <StackPanel Grid.Row="0" Spacing="4" Margin="0,0,0,16">
             <TextBlock Text="What I remember" FontFamily="{StaticResource DisplayFont}" FontSize="28"
                        Foreground="{DynamicResource TextPrimary}"/>
@@ -141,4 +145,5 @@
             </StackPanel>
         </Border>
     </Grid>
+    </Panel>
 </Window>

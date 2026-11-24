@@ -1,69 +1,54 @@
 <Window x:Class="TalkBuddy.Views.ModelLoadErrorDialog"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Model Load Failed"
-        SizeToContent="Height" Width="480"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="The model didn't load"
+        SizeToContent="Height" Width="520"
         CanResize="False"
-        Background="{DynamicResource AppBg}"
+        Classes="hearth dialog"
         WindowStartupLocation="CenterOwner">
 
-    <StackPanel Margin="24,20,24,20" Spacing="0">
+    <StackPanel>
+        <controls:HearthTitleBar Icon="{StaticResource IconInfo}"/>
+        <StackPanel Margin="26,2,26,22">
+            <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,16">
+                <Border Width="42" Height="42" CornerRadius="21" Background="#24E5735F" Margin="0,0,14,0" VerticalAlignment="Top">
+                    <controls:HearthIcon x:Name="IconLabel" Data="{StaticResource IconInfo}" Size="19"
+                                         HorizontalAlignment="Center" VerticalAlignment="Center" TextElement.Foreground="#E5735F"/>
+                </Border>
+                <StackPanel Grid.Column="1" Spacing="5">
+                    <TextBlock x:Name="HeadingLabel" FontSize="18" FontFamily="{StaticResource SerifFont}"
+                               Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                    <TextBlock x:Name="CauseLabel" FontSize="13" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Grid>
 
-        <!-- Icon + heading -->
-        <StackPanel Orientation="Horizontal" Margin="0,0,0,14">
-            <TextBlock x:Name="IconLabel" Text="⚠️" FontSize="32"
-                       FontFamily="Segoe UI Emoji,Segoe UI"
-                       VerticalAlignment="Top" Margin="0,2,14,0"/>
-            <StackPanel Spacing="5">
-                <TextBlock x:Name="HeadingLabel" FontSize="16" FontWeight="Bold"
-                           Foreground="{DynamicResource TextPrimary}"
-                           FontFamily="Segoe UI" TextWrapping="Wrap"/>
-                <TextBlock x:Name="CauseLabel" FontSize="13"
-                           Foreground="{DynamicResource TextMuted}"
-                           FontFamily="Segoe UI" TextWrapping="Wrap"/>
+            <Border Background="{DynamicResource GlassBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"
+                    CornerRadius="14" Padding="14,12" Margin="0,0,0,14">
+                <Grid ColumnDefinitions="Auto,*">
+                    <controls:HearthIcon Data="{StaticResource IconBolt}" Size="16" Margin="0,1,10,0" VerticalAlignment="Top"
+                                         TextElement.Foreground="{DynamicResource TextAccent}"/>
+                    <TextBlock x:Name="SuggestionLabel" Grid.Column="1" FontSize="13" TextWrapping="Wrap"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                </Grid>
+            </Border>
+
+            <Expander Header="Technical details" Margin="0,0,0,18" HorizontalAlignment="Stretch" FontSize="12">
+                <Border Background="{DynamicResource InputBg}" CornerRadius="10" Padding="10,8">
+                    <SelectableTextBlock x:Name="TechnicalLabel" FontFamily="Cascadia Code,Consolas,monospace" FontSize="11"
+                                         TextWrapping="Wrap" Foreground="{DynamicResource TextMuted}"/>
+                </Border>
+            </Expander>
+
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="SwitchCpuBtn" IsVisible="False" Theme="{StaticResource HearthAccent}" Click="SwitchCpuBtn_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="14" StrokeWidth="2"/>
+                        <TextBlock Text="Try on the processor" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+                <Button Content="OK" Theme="{StaticResource HearthPill}" Click="OkBtn_Click"/>
             </StackPanel>
         </StackPanel>
-
-        <!-- Suggestion card -->
-        <Border Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="6" Padding="14,12" Margin="0,0,0,14">
-            <Grid ColumnDefinitions="Auto,*">
-                <TextBlock Grid.Column="0" Text="💡" FontSize="13"
-                           FontFamily="Segoe UI Emoji,Segoe UI"
-                           VerticalAlignment="Top" Margin="0,1,10,0"/>
-                <TextBlock x:Name="SuggestionLabel" Grid.Column="1"
-                           FontSize="13" TextWrapping="Wrap"
-                           Foreground="{DynamicResource TextPrimary}"
-                           FontFamily="Segoe UI"/>
-            </Grid>
-        </Border>
-
-        <!-- Technical details (collapsed by default) -->
-        <Expander Header="Technical details" Margin="0,0,0,18"
-                  Foreground="{DynamicResource TextFaint}"
-                  FontFamily="Segoe UI" FontSize="12">
-            <Border Background="{DynamicResource InputBg}" CornerRadius="4"
-                    Padding="10,8" Margin="0,6,0,0">
-                <SelectableTextBlock x:Name="TechnicalLabel"
-                                     FontFamily="Consolas,Courier New,monospace" FontSize="11"
-                                     TextWrapping="Wrap"
-                                     Foreground="{DynamicResource TextMuted}"/>
-            </Border>
-        </Expander>
-
-        <!-- Buttons -->
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-            <Button x:Name="SwitchCpuBtn" Content="🔄 Switch to CPU Mode"
-                    IsVisible="False"
-                    Theme="{StaticResource AccentBtn}"
-                    FontFamily="Segoe UI Emoji,Segoe UI"
-                    Padding="14,7"
-                    Click="SwitchCpuBtn_Click"/>
-            <Button Content="OK" Theme="{StaticResource DarkBtn}"
-                    Padding="18,7"
-                    Click="OkBtn_Click"/>
-        </StackPanel>
-
     </StackPanel>
 </Window>

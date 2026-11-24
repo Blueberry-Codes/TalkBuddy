@@ -1,31 +1,28 @@
 <Window x:Class="TalkBuddy.Views.RenameDialog"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Rename Conversation"
-        Width="360" SizeToContent="Height"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Rename conversation"
+        Width="420" SizeToContent="Height"
         CanResize="False"
+        Classes="hearth dialog"
         WindowStartupLocation="CenterOwner"
-        Background="{DynamicResource ChromeBg}"
         ShowInTaskbar="False">
-    <StackPanel Margin="20">
-        <TextBlock Text="Rename conversation" Foreground="{DynamicResource TextMuted}"
-                   FontFamily="Segoe UI" FontSize="12" Margin="0,0,0,8"/>
-        <TextBox x:Name="TitleBox"
-                 Background="{DynamicResource InputBg}"
-                 BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                 Foreground="{DynamicResource TextPrimary}"
-                 CaretBrush="{DynamicResource TextAccent}" CornerRadius="6"
-                 FontFamily="Segoe UI" FontSize="13" Padding="8,6"
-                 KeyDown="TitleBox_KeyDown"/>
-        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
-            <Button Content="Cancel" Width="70" Margin="0,0,8,0"
-                    Theme="{StaticResource DarkBtn}"
-                    Padding="0,6"
-                    Click="CancelBtn_Click"/>
-            <Button Content="Rename" Width="70"
-                    Theme="{StaticResource AccentBtn}"
-                    Padding="0,6"
-                    Click="OkBtn_Click"/>
+    <StackPanel>
+        <controls:HearthTitleBar Icon="{StaticResource IconJournal}"/>
+        <StackPanel Margin="24,2,24,22">
+            <TextBlock Text="A new name for this conversation" FontFamily="{StaticResource SerifFont}" FontSize="18"
+                       Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,12"/>
+            <TextBox x:Name="TitleBox" FontSize="14" Padding="12,9" KeyDown="TitleBox_KeyDown"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,16,0,0">
+                <Button Content="Cancel" Theme="{StaticResource HearthPill}" Click="CancelBtn_Click"/>
+                <Button Theme="{StaticResource HearthAccent}" Click="OkBtn_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconCheck}" Size="14" StrokeWidth="2.2"/>
+                        <TextBlock Text="Rename" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
         </StackPanel>
     </StackPanel>
 </Window>

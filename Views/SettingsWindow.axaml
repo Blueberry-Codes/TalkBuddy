@@ -3,8 +3,8 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
         Title="Settings" Height="680" Width="900" MinHeight="520" MinWidth="760"
-        Background="{DynamicResource AppBg}" FontFamily="{StaticResource SansFont}"
-        CanResize="True" WindowStartupLocation="CenterOwner">
+        CanResize="True" WindowStartupLocation="CenterOwner"
+        Classes="hearth">
 
     <!-- Hearth settings: a short list of plain-language sections on the left, one section's
          glass cards on the right. Every named control from the old single-column layout is kept. -->
@@ -97,12 +97,15 @@
         </Style>
     </Window.Styles>
 
+    <Panel>
+        <!-- The window's drag strip sits behind the content; empty space at the top moves the window -->
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
     <Grid ColumnDefinitions="230,*" RowDefinitions="*,Auto">
 
         <!-- ══ Section list ══ -->
-        <Border Grid.RowSpan="2" Background="{DynamicResource SidebarBg}"
+        <Border Grid.RowSpan="2" Background="{DynamicResource SidebarGlass}"
                 BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
-            <StackPanel Margin="14,22,14,14" Spacing="4">
+            <StackPanel Margin="14,40,14,14" Spacing="4">
                 <TextBlock Text="Settings" Classes="h" Margin="10,0,0,16"/>
                 <Button x:Name="NavChat" Classes="nav on" Theme="{StaticResource HearthRow}" Tag="ChatSection" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -138,7 +141,14 @@
         </Border>
 
         <ScrollViewer x:Name="SectionScroll" Grid.Column="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-            <Panel Margin="34,26,34,10" MaxWidth="720">
+            <ScrollViewer.OpacityMask>
+                <LinearGradientBrush StartPoint="0%,0%" EndPoint="0%,100%">
+                    <GradientStop Color="Transparent" Offset="0"/>
+                    <GradientStop Color="Black" Offset="0.075"/>
+                    <GradientStop Color="Black" Offset="1"/>
+                </LinearGradientBrush>
+            </ScrollViewer.OpacityMask>
+            <Panel Margin="34,48,34,10" MaxWidth="720">
 
                 <!-- ══ Chat ══ -->
                 <StackPanel x:Name="ChatSection">
@@ -482,4 +492,5 @@
             </StackPanel>
         </Border>
     </Grid>
+    </Panel>
 </Window>

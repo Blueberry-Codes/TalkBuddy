@@ -20,12 +20,16 @@ public sealed class HearthTitleBar : Grid
         AvaloniaProperty.Register<HearthTitleBar, string>(nameof(Title), "");
     public static readonly StyledProperty<Geometry?> IconProperty =
         AvaloniaProperty.Register<HearthTitleBar, Geometry?>(nameof(Icon));
+    /// <summary>False for windows that show their own big heading: the strip is then just the drag area.</summary>
+    public static readonly StyledProperty<bool> ShowTitleProperty =
+        AvaloniaProperty.Register<HearthTitleBar, bool>(nameof(ShowTitle), true);
     public static readonly StyledProperty<Control?> TrailingProperty =
         AvaloniaProperty.Register<HearthTitleBar, Control?>(nameof(Trailing));
 
     public string Title { get => GetValue(TitleProperty); set => SetValue(TitleProperty, value); }
     public Geometry? Icon { get => GetValue(IconProperty); set => SetValue(IconProperty, value); }
     public Control? Trailing { get => GetValue(TrailingProperty); set => SetValue(TrailingProperty, value); }
+    public bool ShowTitle { get => GetValue(ShowTitleProperty); set => SetValue(ShowTitleProperty, value); }
 
     private readonly HearthIcon _icon = new() { Size = 15, Opacity = 0.75, VerticalAlignment = VerticalAlignment.Center };
     private readonly TextBlock _title = new()
@@ -33,6 +37,7 @@ public sealed class HearthTitleBar : Grid
         FontSize = 12.5, FontWeight = FontWeight.Medium, VerticalAlignment = VerticalAlignment.Center,
         TextTrimming = TextTrimming.CharacterEllipsis,
     };
+    private readonly StackPanel _left;
     private readonly ContentControl _trailing = new() { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) };
 
     public HearthTitleBar()
@@ -42,12 +47,12 @@ public sealed class HearthTitleBar : Grid
         ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto,150");
         WindowDecorationProperties.SetElementRole(this, WindowDecorationsElementRole.TitleBar);
 
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(18, 0, 0, 0) };
-        left.Children.Add(_icon);
-        left.Children.Add(_title);
+        _left = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 9, Margin = new Thickness(18, 0, 0, 0) };
+        _left.Children.Add(_icon);
+        _left.Children.Add(_title);
         _title.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("TextMuted"));
         _icon.Bind(TextElement.ForegroundProperty, this.GetResourceObservable("TextMuted"));
-        Children.Add(left);
+        Children.Add(_left);
 
         SetColumn(_trailing, 2);
         Children.Add(_trailing);
@@ -83,5 +88,6 @@ public sealed class HearthTitleBar : Grid
         if (change.Property == TitleProperty) _title.Text = Title;
         else if (change.Property == IconProperty) { _icon.Data = Icon; _icon.IsVisible = Icon is not null; }
         else if (change.Property == TrailingProperty) _trailing.Content = Trailing;
+        else if (change.Property == ShowTitleProperty) _left.IsVisible = ShowTitle;
     }
 }

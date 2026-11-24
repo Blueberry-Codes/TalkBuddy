@@ -1,13 +1,16 @@
 <Window x:Class="TalkBuddy.Views.PromptHistoryWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
         Title="Prompt History" Height="520" Width="580"
-        Background="{DynamicResource AppBg}"
         CanResize="True" MinHeight="300" MinWidth="400"
         WindowStartupLocation="CenterOwner"
-        ShowInTaskbar="False">
+        ShowInTaskbar="False"
+        Classes="hearth dialog">
 
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconJournal}"/>
     <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
 
         <!-- Header -->
@@ -100,4 +103,5 @@
         </Grid>
 
     </Grid>
+    </DockPanel>
 </Window>

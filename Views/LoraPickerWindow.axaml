@@ -1,13 +1,16 @@
 <Window x:Class="TalkBuddy.Views.LoraPickerWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
         Title="LoRA Picker" Height="520" Width="560"
         MinHeight="360" MinWidth="440"
-        Background="{DynamicResource AppBg}"
         CanResize="True"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        Classes="hearth dialog">
 
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconSparkle}"/>
     <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
 
         <!-- Title row -->
@@ -145,4 +148,5 @@
         </StackPanel>
 
     </Grid>
+    </DockPanel>
 </Window>

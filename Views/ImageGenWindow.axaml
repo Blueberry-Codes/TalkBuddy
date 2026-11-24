@@ -4,10 +4,10 @@
         xmlns:controls="using:TalkBuddy.Controls"
         Title="TalkBuddy Lightbox" Height="860" Width="1180"
         MinHeight="640" MinWidth="900"
-        Background="{DynamicResource AppBg}"
-        FontFamily="{StaticResource SansFont}"
+       
         CanResize="True"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        Classes="hearth">
 
     <!-- Hearth "Lightbox": album rail on the left; the picture in the middle; a floating dock
          (prompt, Advanced, Develop) below. Every named control from the previous Image Studio
@@ -84,10 +84,13 @@
         </Style>
     </Window.Styles>
 
+    <Panel>
+        <!-- The window's drag strip sits behind the content; empty space at the top moves the window -->
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
     <Grid RowDefinitions="Auto,*,Auto,Auto,Auto" ColumnDefinitions="76,*">
 
         <!-- ══ Album rail ══ -->
-        <Border Grid.Column="0" Grid.RowSpan="5" Background="{DynamicResource SidebarBg}"
+        <Border Grid.Column="0" Grid.RowSpan="5" Background="{DynamicResource SidebarGlass}"
                 BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
             <StackPanel Margin="0,18,0,0" Spacing="10" HorizontalAlignment="Center">
                 <Button x:Name="OpenGenerationsBtn" Theme="{StaticResource HearthGhost}" BorderThickness="0"
@@ -110,7 +113,7 @@
         </Border>
 
         <!-- ══ Top: title, modes, "Painting with" ══ -->
-        <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto,*" Margin="20,14,20,4">
+        <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto,*,150" Margin="20,14,10,4">
             <ToggleSwitch x:Name="SimpleModeSwitch" Grid.Column="0" VerticalAlignment="Top"
                           OffContent="Simple" OnContent="Simple" FontSize="12"
                           Foreground="{DynamicResource TextSecondary}"
@@ -152,7 +155,7 @@
                         <TextBlock Text="Painting with" Foreground="{DynamicResource TextMuted}" FontSize="13" VerticalAlignment="Center"/>
                         <TextBlock x:Name="PaintingText" Text="no model yet" FontSize="13" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
-                                   MaxWidth="180" TextTrimming="CharacterEllipsis"/>
+                                   MaxWidth="150" TextTrimming="CharacterEllipsis"/>
                         <controls:HearthIcon Data="{StaticResource IconChevron}" Size="12" StrokeWidth="2.4" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
@@ -520,4 +523,5 @@
             </Border>
         </StackPanel>
     </Grid>
+    </Panel>
 </Window>

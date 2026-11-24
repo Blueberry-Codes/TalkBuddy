@@ -1,74 +1,72 @@
 <Window x:Class="TalkBuddy.Views.ToolConfirmDialog"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Confirm Action" Width="520" Height="420"
-        Background="{DynamicResource AppBg}" CanResize="False"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Allow this change?" Width="560" Height="480"
+        Classes="hearth dialog" CanResize="False"
         WindowStartupLocation="CenterOwner">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <!-- Asked before Tools change anything on disk: what, where, and a preview. -->
 
-        <StackPanel Grid.Row="0" Margin="24,20,24,12">
-            <!-- Header -->
-            <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
-                <TextBlock Text="🔧" FontSize="20" FontFamily="Segoe UI Emoji"
-                           VerticalAlignment="Center" Margin="0,0,10,0"/>
-                <TextBlock x:Name="ToolNameLabel"
-                           FontSize="17" FontWeight="SemiBold"
-                           Foreground="{DynamicResource TextAccent}"
-                           FontFamily="Segoe UI" VerticalAlignment="Center"/>
-            </StackPanel>
+    <Window.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="Margin" Value="0,0,0,6"/>
+        </Style>
+        <Style Selector="Border.well">
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="12,9"/>
+        </Style>
+    </Window.Styles>
 
-            <TextBlock x:Name="DescLabel" FontSize="12" FontFamily="Segoe UI"
-                       Foreground="{DynamicResource TextFaint}"
-                       TextWrapping="Wrap" Margin="0,0,0,14"/>
+    <Grid RowDefinitions="Auto,*,Auto">
+        <controls:HearthTitleBar Icon="{StaticResource IconWrench}"/>
 
-            <!-- File path row -->
-            <TextBlock Text="File path" FontSize="11" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextMuted}"
-                       FontFamily="Segoe UI" Margin="0,0,0,4"/>
-            <Border Background="{DynamicResource PanelBg}"
-                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                    CornerRadius="4" Padding="10,6" Margin="0,0,0,12">
-                <SelectableTextBlock x:Name="PathLabel"
-                                     Foreground="{DynamicResource TextPrimary}"
-                                     FontFamily="Consolas,Cascadia Code,Segoe UI" FontSize="12"
-                                     TextWrapping="Wrap"
+        <StackPanel Grid.Row="1" Margin="26,2,26,12">
+            <Grid ColumnDefinitions="Auto,*" Margin="0,0,0,8">
+                <Border Width="40" Height="40" CornerRadius="20" Background="{DynamicResource AccentSoftBg}"
+                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Margin="0,0,14,0">
+                    <controls:HearthIcon Data="{StaticResource IconWrench}" Size="18" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                         TextElement.Foreground="{DynamicResource TextAccent}"/>
+                </Border>
+                <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
+                    <TextBlock x:Name="ToolNameLabel" FontSize="18" FontFamily="{StaticResource SerifFont}"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock x:Name="DescLabel" FontSize="12.5" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Grid>
+
+            <TextBlock Text="Where" Classes="label" Margin="0,10,0,6"/>
+            <Border Classes="well" Margin="0,0,0,14">
+                <SelectableTextBlock x:Name="PathLabel" Foreground="{DynamicResource TextPrimary}"
+                                     FontFamily="Cascadia Code,Consolas,Segoe UI" FontSize="12" TextWrapping="Wrap"
                                      SelectionBrush="{DynamicResource SelectionColor}"/>
             </Border>
 
-            <!-- Content preview (only for write ops) -->
-            <TextBlock x:Name="PreviewHeader" Text="Content preview"
-                       FontSize="11" FontWeight="SemiBold"
-                       Foreground="{DynamicResource TextMuted}"
-                       FontFamily="Segoe UI" Margin="0,0,0,4"/>
-            <Border Background="{DynamicResource PanelBg}"
-                    BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                    CornerRadius="4" Padding="10,6" x:Name="PreviewBorder">
-                <ScrollViewer MaxHeight="160" VerticalScrollBarVisibility="Auto"
-                              HorizontalScrollBarVisibility="Auto">
-                    <SelectableTextBlock x:Name="PreviewText"
-                                         Foreground="{DynamicResource TextPrimary}"
-                                         FontFamily="Consolas,Cascadia Code,Segoe UI" FontSize="11"
-                                         TextWrapping="Wrap"
+            <TextBlock x:Name="PreviewHeader" Text="What it will write" Classes="label"/>
+            <Border Classes="well" x:Name="PreviewBorder">
+                <ScrollViewer MaxHeight="170" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                    <SelectableTextBlock x:Name="PreviewText" Foreground="{DynamicResource TextPrimary}"
+                                         FontFamily="Cascadia Code,Consolas,Segoe UI" FontSize="11.5" TextWrapping="Wrap"
                                          SelectionBrush="{DynamicResource SelectionColor}"/>
                 </ScrollViewer>
             </Border>
         </StackPanel>
 
-        <!-- Action buttons -->
-        <Border Grid.Row="1" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                Padding="24,12">
+        <Border Grid.Row="2" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,1,0,0" Padding="26,14">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
-                <Button Content="Cancel" Click="CancelBtn_Click"
-                        Theme="{StaticResource DarkBtn}" Padding="18,7"/>
-                <Button Content="✅ Allow" Click="AllowBtn_Click"
-                        Theme="{StaticResource AccentBtn}"
-                        FontFamily="Segoe UI Emoji,Segoe UI" Padding="18,7"/>
+                <Button Content="Don't allow" Click="CancelBtn_Click" Theme="{StaticResource HearthPill}"/>
+                <Button Click="AllowBtn_Click" Theme="{StaticResource HearthAccent}">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconCheck}" Size="14" StrokeWidth="2.2"/>
+                        <TextBlock Text="Allow" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
             </StackPanel>
         </Border>
     </Grid>

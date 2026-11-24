@@ -1,77 +1,39 @@
 <Window x:Class="TalkBuddy.Views.AboutWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="About TalkBuddy" Height="380" Width="480"
-        Background="{DynamicResource AppBg}" CanResize="False"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="About TalkBuddy" Width="500" SizeToContent="Height"
+        Classes="hearth dialog" CanResize="False"
         WindowStartupLocation="CenterOwner">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-        </Grid.RowDefinitions>
+    <StackPanel>
+        <controls:HearthTitleBar Icon="{StaticResource IconInfo}"/>
+        <StackPanel Margin="40,4,40,26">
+            <controls:PresenceOrb x:Name="AboutOrb" Width="64" Height="64" HorizontalAlignment="Center" Margin="0,6,0,18"/>
+            <TextBlock Text="TalkBuddy" FontFamily="{StaticResource DisplayFont}" FontSize="32" FontWeight="Light"
+                       Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+            <TextBlock x:Name="VersionLabel" Text="v0.92.0" FontSize="13" Foreground="{DynamicResource TextMuted}"
+                       HorizontalAlignment="Center" Margin="0,4,0,0"/>
 
-        <StackPanel Grid.Row="0" Margin="36,32,36,20" VerticalAlignment="Center">
+            <TextBlock Text="A private AI companion for chatting and making pictures. Everything runs on this computer; your conversations never go to the cloud."
+                       FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="15" LineHeight="23"
+                       Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center"
+                       Margin="0,22,0,22"/>
 
-            <!-- App name + version -->
-            <TextBlock Text="TalkBuddy"
-                       FontSize="28" FontWeight="Bold"
-                       Foreground="{DynamicResource TextAccent}"
-                       FontFamily="Segoe UI Emoji,Segoe UI"
-                       HorizontalAlignment="Center"/>
-            <TextBlock x:Name="VersionLabel"
-                       Text="v0.92.0"
-                       FontSize="14"
-                       Foreground="{DynamicResource TextMuted}"
-                       FontFamily="Segoe UI"
-                       HorizontalAlignment="Center"
-                       Margin="0,4,0,0"/>
+            <Border Background="{DynamicResource GlassBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1"
+                    CornerRadius="16" Padding="18,14">
+                <StackPanel Spacing="8">
+                    <TextBlock Text="Built with" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"/>
+                    <TextBlock Text="llama.cpp, LLamaSharp, stable-diffusion.cpp (StableDiffusion.NET), Avalonia UI and the Fraunces typeface."
+                               FontSize="12.5" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                    <Rectangle Height="1" Fill="{DynamicResource GlassEdge}" Margin="0,4"/>
+                    <TextBlock Text="Your data lives in" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"/>
+                    <SelectableTextBlock x:Name="DataPathLabel" FontSize="12" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                </StackPanel>
+            </Border>
 
-            <Rectangle Height="1" Fill="{DynamicResource ChromeBorder}" Margin="0,20,0,20"/>
-
-            <!-- Description -->
-            <TextBlock Text="A private, offline-first AI chat and image generation app. Your conversations stay on your computer — nothing is ever sent to the cloud."
-                       FontSize="13"
-                       Foreground="{DynamicResource TextPrimary}"
-                       FontFamily="Segoe UI"
-                       TextWrapping="Wrap"
-                       TextAlignment="Center"
-                       LineHeight="20"
-                       Margin="0,0,0,20"/>
-
-            <!-- Tech credits -->
-            <TextBlock Text="Powered by:"
-                       FontSize="11"
-                       Foreground="{DynamicResource TextMuted}"
-                       FontFamily="Segoe UI"
-                       HorizontalAlignment="Center"
-                       Margin="0,0,0,6"/>
-            <TextBlock Text="LLamaSharp · Ollama · StableDiffusion.NET · Avalonia UI"
-                       FontSize="11"
-                       Foreground="{DynamicResource TextFaint}"
-                       FontFamily="Segoe UI"
-                       HorizontalAlignment="Center"
-                       TextWrapping="Wrap"
-                       TextAlignment="Center"
-                       Margin="0,0,0,20"/>
-
-            <!-- Data location -->
-            <TextBlock x:Name="DataPathLabel"
-                       FontSize="11"
-                       Foreground="{DynamicResource TextFaint}"
-                       FontFamily="Segoe UI"
-                       HorizontalAlignment="Center"
-                       TextAlignment="Center"
-                       TextWrapping="Wrap"/>
+            <Button Content="Close" Click="CloseBtn_Click" Theme="{StaticResource HearthPill}"
+                    HorizontalAlignment="Center" Margin="0,20,0,0" Padding="28,0"/>
         </StackPanel>
-
-        <!-- Close button -->
-        <Border Grid.Row="1" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                Padding="24,12">
-            <Button Content="Close" Click="CloseBtn_Click"
-                    HorizontalAlignment="Center" Padding="32,7"
-                    Theme="{StaticResource DarkBtn}"/>
-        </Border>
-    </Grid>
+    </StackPanel>
 </Window>

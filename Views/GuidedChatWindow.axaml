@@ -1,8 +1,11 @@
 <Window x:Class="TalkBuddy.Views.GuidedChatWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Try a first chat (optional)" Width="620" Height="570" MinWidth="480" MinHeight="420"
-        Background="{DynamicResource AppBg}" WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Try a first chat (optional)" Width="620" Height="570" MinWidth="480" MinHeight="420" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        Classes="hearth dialog">
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconChatBubble}"/>
     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
         <StackPanel Margin="24" Spacing="12">
             <TextBlock Text="Try a first chat" FontSize="22" FontWeight="SemiBold"
@@ -38,4 +41,5 @@
             </WrapPanel>
         </StackPanel>
     </ScrollViewer>
+    </DockPanel>
 </Window>

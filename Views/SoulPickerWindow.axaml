@@ -4,9 +4,9 @@
         xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
         Title="Choose a soul" Width="540" Height="620" MinWidth="420" MinHeight="380"
-        Background="{DynamicResource AppBg}" FontFamily="{StaticResource SansFont}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        KeyDown="Window_KeyDown">
+        KeyDown="Window_KeyDown"
+        Classes="hearth dialog">
 
     <!-- Hearth quick picker: every soul as a glowing row. One click switches; the star pins a soul
          to the top. The full library (forge, edit, import) is one click away at the bottom. -->
@@ -43,7 +43,10 @@
         </Style>
     </Window.Styles>
 
-    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24,20,24,18">
+    <Panel>
+        <!-- The window's drag strip sits behind the content; empty space at the top moves the window -->
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+    <Grid RowDefinitions="Auto,Auto,*,Auto" Margin="24,44,24,18">
         <StackPanel Spacing="2" Margin="0,0,0,14">
             <TextBlock Text="Who would you like to talk with?" FontFamily="{StaticResource DisplayFont}" FontSize="24"
                        Foreground="{DynamicResource TextPrimary}"/>
@@ -86,4 +89,5 @@
                     Content="Cancel" Click="CancelBtn_Click"/>
         </Grid>
     </Grid>
+    </Panel>
 </Window>

@@ -1,13 +1,16 @@
 <Window x:Class="TalkBuddy.Views.SetupWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         Title="Dependency Check"
         Height="620" Width="640"
         CanResize="False"
-        Background="{DynamicResource AppBg}"
         WindowStartupLocation="CenterOwner"
-        Opened="Window_Loaded">
+        Opened="Window_Loaded"
+        Classes="hearth dialog">
 
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconCheck}"/>
     <Grid Margin="20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
@@ -217,4 +220,5 @@
                     Click="CloseBtn_Click"/>
         </Grid>
     </Grid>
+    </DockPanel>
 </Window>

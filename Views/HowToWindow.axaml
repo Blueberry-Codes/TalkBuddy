@@ -1,10 +1,11 @@
 <Window x:Class="TalkBuddy.Views.HowToWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
         Title="📖 TalkBuddy Help" Height="640" Width="920"
         MinHeight="460" MinWidth="680"
-        Background="{DynamicResource AppBg}"
-        WindowStartupLocation="CenterOwner">
+        WindowStartupLocation="CenterOwner"
+        Classes="hearth">
 
     <Window.Styles>
         <Style Selector="TreeViewItem">
@@ -15,6 +16,8 @@
         </Style>
     </Window.Styles>
 
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconHelp}"/>
     <Grid>
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="230"/>
@@ -178,4 +181,5 @@
             </ScrollViewer>
         </Grid>
     </Grid>
+    </DockPanel>
 </Window>

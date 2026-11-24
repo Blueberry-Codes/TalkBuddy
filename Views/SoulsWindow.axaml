@@ -4,9 +4,9 @@
         xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
         Title="Souls" Width="1180" Height="800" MinWidth="960" MinHeight="640"
-        Background="{DynamicResource AppBg}" FontFamily="{StaticResource SansFont}"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Opened="Window_Opened">
+        Opened="Window_Opened"
+        Classes="hearth">
 
     <!-- Hearth "Souls": the Soul Manager and Soul Forge in one place. Your souls as glowing cards on
          the left; the open soul on the right, with its glow, its forged personality (roll, keep, pick),
@@ -139,10 +139,13 @@
     </Window.Styles>
 
     <Panel>
+        <!-- The window's drag strip sits behind the content; empty space at the top moves the window -->
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+    <Panel>
         <!-- Soft glow in the open soul's colour -->
         <Border x:Name="Ambient" IsHitTestVisible="False"/>
 
-        <Grid RowDefinitions="Auto,*" Margin="24,16,24,20">
+        <Grid RowDefinitions="Auto,*" Margin="24,20,24,20">
 
             <!-- Header -->
             <Panel Grid.Row="0" Margin="0,0,0,14">
@@ -217,6 +220,10 @@
                                             <TextBlock Text="{Binding Sub}" FontSize="11" Foreground="{DynamicResource TextMuted}"
                                                        TextAlignment="Center" TextWrapping="Wrap" MaxLines="2"
                                                        TextTrimming="CharacterEllipsis" LineHeight="15"/>
+                                            <Border IsVisible="{Binding IsActive}" CornerRadius="999" Padding="8,1" Margin="0,2,0,0"
+                                                    HorizontalAlignment="Center" Background="{DynamicResource AccentSoftBg}">
+                                                <TextBlock Text="talking now" FontSize="10" Foreground="{DynamicResource TextAccent}"/>
+                                            </Border>
                                         </StackPanel>
                                         <controls:HearthIcon IsVisible="{Binding IsLocked}" Data="{StaticResource IconLock}"
                                                              Size="12" StrokeWidth="2" Margin="10,9,0,0"
@@ -225,11 +232,6 @@
                                         <Path IsVisible="{Binding IsFavorite}" Data="{StaticResource IconStar}"
                                               Fill="{DynamicResource TextAccent}" Width="12" Height="12" Stretch="Uniform"
                                               Margin="0,9,10,0" HorizontalAlignment="Right" VerticalAlignment="Top"/>
-                                        <Border IsVisible="{Binding IsActive}" CornerRadius="999" Padding="7,1" Margin="0,0,0,6"
-                                                HorizontalAlignment="Center" VerticalAlignment="Bottom"
-                                                Background="{DynamicResource AccentSoftBg}">
-                                            <TextBlock Text="talking now" FontSize="10" Foreground="{DynamicResource TextAccent}"/>
-                                        </Border>
                                     </Panel>
                                 </Border>
                             </DataTemplate>
@@ -526,5 +528,6 @@
                 </StackPanel>
             </Border>
         </Border>
+    </Panel>
     </Panel>
 </Window>
