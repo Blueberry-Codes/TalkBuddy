@@ -20,11 +20,11 @@ public partial class SetupWindow : Window
     private bool _ollamaRunning;
     private bool _toolsReady;
 
-    private static readonly Avalonia.Media.SolidColorBrush BrushOk       = new(Avalonia.Media.Color.FromRgb(0x4C, 0xAF, 0x50));
-    private static readonly Avalonia.Media.SolidColorBrush BrushWarn      = new(Avalonia.Media.Color.FromRgb(0xFF, 0xB3, 0x00));
-    private static readonly Avalonia.Media.SolidColorBrush BrushError     = new(Avalonia.Media.Color.FromRgb(0xF4, 0x43, 0x36));
+    private static readonly Avalonia.Media.SolidColorBrush BrushOk       = new(Avalonia.Media.Color.FromRgb(0x7F, 0xC8, 0x8C));
+    private static readonly Avalonia.Media.SolidColorBrush BrushWarn      = new(Avalonia.Media.Color.FromRgb(0xE8, 0xB5, 0x4A));
+    private static readonly Avalonia.Media.SolidColorBrush BrushError     = new(Avalonia.Media.Color.FromRgb(0xE5, 0x73, 0x5F));
     private static readonly Avalonia.Media.SolidColorBrush BrushChecking  = new(Avalonia.Media.Color.FromRgb(0x5B, 0x9C, 0xF6));
-    private static readonly Avalonia.Media.SolidColorBrush BrushText      = new(Avalonia.Media.Color.FromRgb(0x6B, 0x7F, 0xA3));
+    private static readonly Avalonia.Media.SolidColorBrush BrushText      = new(Avalonia.Media.Color.FromRgb(0xCF, 0xC6, 0xB8));
 
     public SetupWindow(AppSettings settings)
     {
@@ -71,7 +71,7 @@ public partial class SetupWindow : Window
         ToolsBtn.IsVisible       = true;
     }
 
-    // ── Checks (no network — all local file/process checks) ───────────────────
+    // ── Checks (no network: all local file/process checks) ───────────────────
 
     private Task CheckGgufModelsAsync() => Task.Run(() =>
     {
@@ -88,7 +88,7 @@ public partial class SetupWindow : Window
 
             if (!exists || string.IsNullOrWhiteSpace(folder))
                 SetCard(ModelsCard, ModelsStatus, BrushError,
-                    "Models folder not configured — go to Settings → Models Folder.");
+                    "No models folder yet. Choose one in Settings, under Chat.");
             else if (count == 0)
                 SetCard(ModelsCard, ModelsStatus, BrushWarn,
                     "No .gguf models found. Download a model and place it in this folder.");
@@ -100,13 +100,13 @@ public partial class SetupWindow : Window
 
     private Task CheckOllamaAsync() => Task.Run(() =>
     {
-        // Check install via known path — no HTTP ping needed
+        // Check install via known path; no HTTP ping needed
         var exePath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
             "Programs", "Ollama", "ollama.exe");
         var installed = File.Exists(exePath);
 
-        // Check running via process list — no network call
+        // Check running via process list; no network call
         var running = Process.GetProcessesByName("ollama").Length > 0;
         _ollamaRunning = running;
 
@@ -129,7 +129,7 @@ public partial class SetupWindow : Window
             else
             {
                 SetCard(OllamaCard, OllamaStatus, BrushText,
-                    "Not installed — this is optional. Only needed if you want to use Ollama as your chat backend.");
+                    "Not installed. That's fine: it's only needed if you want to chat through Ollama.");
                 OllamaBtn.Content   = "Get Ollama";
                 OllamaBtn.Tag       = "download";
                 OllamaBtn.IsVisible = true;
@@ -156,7 +156,7 @@ public partial class SetupWindow : Window
             if (!exists || string.IsNullOrWhiteSpace(folder))
             {
                 SetCard(ImageModelsCard, ImageModelsStatus, BrushText,
-                    "Image Models folder not configured — optional. Set it in Settings → Image Generation if you want to use Image Studio.");
+                    "No picture models folder yet (optional). Set one in Settings, under Pictures.");
                 ImageModelsBtn.IsVisible = false;
             }
             else if (count == 0)
@@ -168,7 +168,7 @@ public partial class SetupWindow : Window
             else
             {
                 SetCard(ImageModelsCard, ImageModelsStatus, BrushOk,
-                    $"{count} image model{(count == 1 ? "" : "s")} found — Image Studio is ready.");
+                    $"{count} image model{(count == 1 ? "" : "s")} found. Pictures is ready.");
                 ImageModelsBtn.IsVisible = true;
             }
         });
@@ -202,7 +202,7 @@ public partial class SetupWindow : Window
             else
             {
                 SetCard(ToolsCard, ToolsStatus, BrushOk,
-                    $"Ready — tools enabled, workspace set, using {backend}.");
+                    $"Ready: Tools are on, the workspace is set, using {backend}.");
             }
         });
     });
@@ -216,20 +216,21 @@ public partial class SetupWindow : Window
 
         if (chatReady)
         {
-            ChatModelIcon.Text        = "✅";
+            ChatModelIcon.Text        = "✓";
+            ChatModelIcon.Foreground  = BrushOk;
             ChatModelLabel.Foreground = BrushOk;
             ChatModelLabel.Text       = _ggufCount > 0
-                ? $"Chat model ready — {_ggufCount} GGUF model{(_ggufCount == 1 ? "" : "s")} found"
-                : "Chat model ready — Ollama is running";
+                ? $"Chat model ready: {_ggufCount} model{(_ggufCount == 1 ? "" : "s")} found"
+                : "Chat model ready: Ollama is running";
             ChatModelSub.IsVisible    = false;
         }
 
         if (imageReady)
         {
-            ImageGenIcon.Text         = "✅";
-            ImageGenIcon.Foreground   = Avalonia.Media.Brushes.White;
+            ImageGenIcon.Text         = "✓";
+            ImageGenIcon.Foreground   = BrushOk;
             ImageGenLabel.Foreground  = BrushOk;
-            ImageGenLabel.Text        = $"Image Studio ready — {_imageModelCount} image model{(_imageModelCount == 1 ? "" : "s")} found";
+            ImageGenLabel.Text        = $"Pictures ready: {_imageModelCount} picture model{(_imageModelCount == 1 ? "" : "s")} found";
             ImageGenSub.IsVisible     = false;
         }
     }
@@ -268,7 +269,7 @@ public partial class SetupWindow : Window
         }
         else
         {
-            // Opens in the user's default browser — TalkBuddy makes no HTTP request
+            // Opens in the user's default browser; TalkBuddy makes no HTTP request
             OpenUrl("https://ollama.com/download");
         }
     }

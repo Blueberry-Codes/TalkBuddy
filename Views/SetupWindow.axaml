@@ -2,7 +2,7 @@
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
-        Title="Dependency Check"
+        Title="Setup check"
         Height="620" Width="640"
         CanResize="False"
         WindowStartupLocation="CenterOwner"
@@ -11,7 +11,7 @@
 
     <DockPanel>
         <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconCheck}"/>
-    <Grid Margin="20">
+    <Grid Margin="24,4,24,20">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
@@ -20,10 +20,10 @@
 
         <!-- Header -->
         <StackPanel Grid.Row="0" Margin="0,0,0,18">
-            <TextBlock Text="Dependency Check"
-                       Foreground="{DynamicResource TextPrimary}" FontSize="20" FontWeight="Bold" FontFamily="Segoe UI"/>
-            <TextBlock Text="Checks that TalkBuddy can find what it needs to chat and generate images."
-                       Foreground="{DynamicResource TextMuted}" FontSize="13" FontFamily="Segoe UI" Margin="0,4,0,0"/>
+            <TextBlock Text="Setup check"
+                       Foreground="{DynamicResource TextPrimary}" FontSize="26" FontFamily="{StaticResource DisplayFont}"/>
+            <TextBlock Text="Makes sure TalkBuddy can find what it needs to chat and make pictures. Nothing here uses the internet." TextWrapping="Wrap"
+                       Foreground="{DynamicResource TextMuted}" FontSize="13" Margin="0,4,0,0"/>
         </StackPanel>
 
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
@@ -31,52 +31,44 @@
             <StackPanel Margin="0,0,20,0">
 
                 <!-- ── Getting Started checklist ── -->
-                <Border Background="{DynamicResource PanelBg}" CornerRadius="8" Margin="0,0,0,14"
-                        BorderBrush="{DynamicResource CardBorder}" BorderThickness="1" Padding="14,12">
+                <Border Background="{DynamicResource AccentSoftBg}" CornerRadius="16" Margin="0,0,0,14"
+                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Padding="16,14">
                     <StackPanel Spacing="10">
-                        <TextBlock Text="✦  Getting Started"
-                                   Foreground="{DynamicResource TextAccent}" FontSize="14" FontWeight="Bold"
-                                   FontFamily="Segoe UI Emoji,Segoe UI" Margin="0,0,0,2"/>
+                        <TextBlock Text="Getting started"
+                                   Foreground="{DynamicResource TextAccent}" FontSize="14" FontWeight="Bold" Margin="0,0,0,2"/>
 
                         <!-- Step 1: always done -->
                         <Grid ColumnDefinitions="28,*">
-                            <TextBlock Grid.Column="0" Text="✅"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="14" VerticalAlignment="Top"/>
+                            <TextBlock Grid.Column="0" Text="✓" FontSize="14" VerticalAlignment="Top"/>
                             <TextBlock Grid.Column="1" Text="TalkBuddy is installed and running"
-                                       Foreground="{DynamicResource TextPrimary}" FontSize="13" FontFamily="Segoe UI"
+                                       Foreground="{DynamicResource TextPrimary}" FontSize="13"
                                        FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
                         </Grid>
 
                         <!-- Step 2: chat model -->
                         <Grid ColumnDefinitions="28,*">
-                            <TextBlock x:Name="ChatModelIcon" Grid.Column="0" Text="⬜"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="14" VerticalAlignment="Top"/>
+                            <TextBlock x:Name="ChatModelIcon" Grid.Column="0" Text="○" FontSize="14" VerticalAlignment="Top"/>
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock x:Name="ChatModelLabel"
                                            Text="Add a chat model"
-                                           Foreground="{DynamicResource TextPrimary}" FontSize="13"
-                                           FontFamily="Segoe UI" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                           Foreground="{DynamicResource TextPrimary}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="ChatModelSub"
                                            Text="Place a .gguf file in your Models folder, or install and start Ollama below"
-                                           Foreground="{DynamicResource TextMuted}" FontSize="11"
-                                           FontFamily="Segoe UI" TextWrapping="Wrap"/>
+                                           Foreground="{DynamicResource TextMuted}" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Grid>
 
                         <!-- Step 3: image gen (optional) -->
                         <Grid ColumnDefinitions="28,*">
-                            <TextBlock x:Name="ImageGenIcon" Grid.Column="0" Text="○"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="14"
+                            <TextBlock x:Name="ImageGenIcon" Grid.Column="0" Text="○" FontSize="14"
                                        Foreground="{DynamicResource TextFaint}" VerticalAlignment="Top"/>
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock x:Name="ImageGenLabel"
                                            Text="Add an image model to Image Studio (optional)"
-                                           Foreground="{DynamicResource TextMuted}" FontSize="13"
-                                           FontFamily="Segoe UI" FontWeight="SemiBold" TextWrapping="Wrap"/>
+                                           Foreground="{DynamicResource TextMuted}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap"/>
                                 <TextBlock x:Name="ImageGenSub"
                                            Text="Place a .safetensors or .ckpt file in your Image Models folder to generate images"
-                                           Foreground="{DynamicResource TextFaint}" FontSize="11"
-                                           FontFamily="Segoe UI" TextWrapping="Wrap"/>
+                                           Foreground="{DynamicResource TextFaint}" FontSize="11" TextWrapping="Wrap"/>
                             </StackPanel>
                         </Grid>
                     </StackPanel>
@@ -84,28 +76,27 @@
 
                 <!-- ── GGUF Chat Models ── -->
                 <Border x:Name="ModelsCard"
-                        Background="{DynamicResource PanelBg}" CornerRadius="8" Margin="0,0,0,10"
-                        BorderBrush="{DynamicResource CardBorder}" BorderThickness="4,0,0,0">
+                        Background="{DynamicResource GlassBg}" CornerRadius="14" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="3,1,1,1">
                     <Grid Margin="14,12,12,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="GGUF Chat Models"
-                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"
-                                       FontFamily="Segoe UI"/>
-                            <TextBlock Text="The built-in AI engine (LLamaSharp) loads .gguf files directly — no external server needed."
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"
+                            <TextBlock Text="Chat models"
+                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="TalkBuddy runs .gguf model files right on this computer. No server needed."
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"
                                        TextWrapping="Wrap" Margin="0,3,0,6"/>
-                            <TextBlock x:Name="ModelsFolderLabel" Text="Folder: —"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Segoe UI"
+                            <TextBlock x:Name="ModelsFolderLabel" Text="Folder: (checking)"
+                                       Foreground="{DynamicResource TextMuted}" FontSize="11"
                                        Margin="0,0,0,4"/>
                             <TextBlock x:Name="ModelsStatus" Text="Checking…"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"/>
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                         </StackPanel>
                         <Button x:Name="ModelsBtn" Grid.Column="1"
-                                Content="Open Folder" Theme="{StaticResource DarkBtn}"
+                                Content="Open folder" Theme="{StaticResource HearthPill}"
                                 VerticalAlignment="Center" Margin="10,0,0,0"
                                 Click="ModelsBtn_Click"/>
                     </Grid>
@@ -113,25 +104,24 @@
 
                 <!-- ── Ollama ── -->
                 <Border x:Name="OllamaCard"
-                        Background="{DynamicResource PanelBg}" CornerRadius="8" Margin="0,0,0,10"
-                        BorderBrush="{DynamicResource CardBorder}" BorderThickness="4,0,0,0">
+                        Background="{DynamicResource GlassBg}" CornerRadius="14" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="3,1,1,1">
                     <Grid Margin="14,12,12,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Ollama — Optional Model Server"
-                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"
-                                       FontFamily="Segoe UI"/>
-                            <TextBlock Text="An alternative way to run AI models. Only needed if you chose Ollama in Settings → External Server."
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"
+                            <TextBlock Text="Ollama (optional)"
+                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="Another way to run models. Only needed if you chose Ollama in Settings, under Chat."
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"
                                        TextWrapping="Wrap" Margin="0,3,0,6"/>
                             <TextBlock x:Name="OllamaStatus" Text="Checking…"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"/>
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                         </StackPanel>
                         <Button x:Name="OllamaBtn" Grid.Column="1"
-                                Content="Download Ollama" Theme="{StaticResource DarkBtn}"
+                                Content="Get Ollama" Theme="{StaticResource HearthPill}"
                                 IsVisible="False" VerticalAlignment="Center"
                                 Margin="10,0,0,0" Click="OllamaBtn_Click"/>
                     </Grid>
@@ -139,29 +129,28 @@
 
                 <!-- ── Agent Tools ── -->
                 <Border x:Name="ToolsCard"
-                        Background="{DynamicResource PanelBg}" CornerRadius="8" Margin="0,0,0,10"
-                        BorderBrush="{DynamicResource CardBorder}" BorderThickness="4,0,0,0">
+                        Background="{DynamicResource GlassBg}" CornerRadius="14" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="3,1,1,1">
                     <Grid Margin="14,12,12,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Agent Tools — File Access"
-                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"
-                                       FontFamily="Segoe UI"/>
-                            <TextBlock Text="Lets Ollama and llama.cpp models read and write files in a designated workspace folder."
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"
+                            <TextBlock Text="Tools: working with your files"
+                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="Lets the model read and organize files in one workspace folder you choose, asking before it changes anything."
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"
                                        TextWrapping="Wrap" Margin="0,3,0,6"/>
-                            <TextBlock x:Name="ToolsWorkspaceLabel" Text="Workspace: —"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Segoe UI"
+                            <TextBlock x:Name="ToolsWorkspaceLabel" Text="Workspace: (checking)"
+                                       Foreground="{DynamicResource TextMuted}" FontSize="11"
                                        Margin="0,0,0,4"/>
                             <TextBlock x:Name="ToolsStatus" Text="Checking…"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"/>
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                         </StackPanel>
                         <Button x:Name="ToolsBtn" Grid.Column="1"
                                 Content="Open Settings"
-                                Theme="{StaticResource DarkBtn}"
+                                Theme="{StaticResource HearthPill}"
                                 VerticalAlignment="Center" Margin="10,0,0,0"
                                 Click="ToolsBtn_Click"/>
                     </Grid>
@@ -169,28 +158,27 @@
 
                 <!-- ── Image Models ── -->
                 <Border x:Name="ImageModelsCard"
-                        Background="{DynamicResource PanelBg}" CornerRadius="8" Margin="0,0,0,10"
-                        BorderBrush="{DynamicResource CardBorder}" BorderThickness="4,0,0,0">
+                        Background="{DynamicResource GlassBg}" CornerRadius="14" Margin="0,0,0,10"
+                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="3,1,1,1">
                     <Grid Margin="14,12,12,12">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
                         <StackPanel Grid.Column="0">
-                            <TextBlock Text="Image Models — Image Studio"
-                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"
-                                       FontFamily="Segoe UI"/>
-                            <TextBlock Text="Image generation runs entirely inside TalkBuddy — no external server needed. Point Settings at a folder with .safetensors or .ckpt files."
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"
+                            <TextBlock Text="Picture models"
+                                       Foreground="{DynamicResource TextPrimary}" FontSize="14" FontWeight="SemiBold"/>
+                            <TextBlock Text="Pictures are made right inside TalkBuddy. Point Settings at a folder with .safetensors or .ckpt files."
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"
                                        TextWrapping="Wrap" Margin="0,3,0,6"/>
-                            <TextBlock x:Name="ImageModelsFolderLabel" Text="Folder: —"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="11" FontFamily="Segoe UI"
+                            <TextBlock x:Name="ImageModelsFolderLabel" Text="Folder: (checking)"
+                                       Foreground="{DynamicResource TextMuted}" FontSize="11"
                                        Margin="0,0,0,4"/>
                             <TextBlock x:Name="ImageModelsStatus" Text="Checking…"
-                                       Foreground="{DynamicResource TextMuted}" FontSize="12" FontFamily="Segoe UI"/>
+                                       Foreground="{DynamicResource TextMuted}" FontSize="12"/>
                         </StackPanel>
                         <Button x:Name="ImageModelsBtn" Grid.Column="1"
-                                Content="Open Folder" Theme="{StaticResource DarkBtn}"
+                                Content="Open folder" Theme="{StaticResource HearthPill}"
                                 IsVisible="False" VerticalAlignment="Center"
                                 Margin="10,0,0,0" Click="ImageModelsBtn_Click"/>
                     </Grid>
@@ -208,15 +196,14 @@
             </Grid.ColumnDefinitions>
 
             <TextBlock x:Name="FooterNote" Grid.Column="0"
-                       Text="" Foreground="{DynamicResource TextMuted}" FontSize="11"
-                       FontFamily="Segoe UI" VerticalAlignment="Center"/>
+                       Text="" Foreground="{DynamicResource TextMuted}" FontSize="11" VerticalAlignment="Center"/>
 
-            <Button Grid.Column="1" Content="Re-check All"
-                    Theme="{StaticResource DarkBtn}" Margin="0,0,8,0"
+            <Button Grid.Column="1" Content="Check again"
+                    Theme="{StaticResource HearthPill}" Margin="0,0,8,0"
                     Click="RecheckBtn_Click"/>
 
             <Button Grid.Column="2" Content="Close"
-                    Theme="{StaticResource DarkBtn}"
+                    Theme="{StaticResource HearthAccent}"
                     Click="CloseBtn_Click"/>
         </Grid>
     </Grid>

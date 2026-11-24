@@ -178,7 +178,7 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Classes="card">
+                    <Border x:Name="GpuCard" Classes="card">
                         <StackPanel>
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel>

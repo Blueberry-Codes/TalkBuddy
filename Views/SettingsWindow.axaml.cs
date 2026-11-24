@@ -134,6 +134,8 @@ public partial class SettingsWindow : Window
         HybridPanel.IsVisible    = RadioHybrid.IsChecked == true;
         ExtPanel.IsVisible       = RadioExtOllama.IsChecked == true || RadioExtLlamaCpp.IsChecked == true;
         ExtModelPanel.IsVisible  = RadioExtOllama.IsChecked == true;
+        // Graphics card choices only apply to the classic engine (the built-in engine sizes itself).
+        GpuCard.IsVisible        = RadioExtNone.IsChecked == true;
 
         bool tieringDisabled  = ToolTieringDisableChk.IsChecked == true;
         ToolSetPanel.IsEnabled = !tieringDisabled;
