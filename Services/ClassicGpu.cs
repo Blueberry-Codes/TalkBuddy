@@ -17,8 +17,8 @@ namespace TalkBuddy.Services;
 /// </para>
 /// <para>
 /// Where the runtime files come from, in order: a <c>cuda-runtime</c> folder next to TalkBuddy (for packages
-/// meant for PCs that never go online), an installed CUDA toolkit, then the built-in engines' folders (the
-/// online helper installs the same files with them). Everything is test-loaded first; when anything is
+/// meant for PCs that never go online), TalkBuddy's own copy in %LocalAppData%\TalkBuddy\CudaRuntime, an
+/// installed CUDA toolkit, then the built-in engines' folders (the online helper installs the same files with them). Everything is test-loaded first; when anything is
 /// missing the engines keep their own choice (Vulkan or the processor), exactly as before.
 /// </para>
 /// </summary>
@@ -52,6 +52,12 @@ public static class ClassicGpu
         && File.Exists(Path.Combine(dir, $"cublas64_{major}.dll"))
         && File.Exists(Path.Combine(dir, $"cublasLt64_{major}.dll"));
 
+    /// <summary>
+    /// TalkBuddy's own copy of the CUDA runtime on this PC: %LocalAppData%\TalkBuddy\CudaRuntime\{12,13}.
+    /// </summary>
+    public static string CudaRuntimeFolder => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "CudaRuntime");
+
     /// <summary>A folder holding the CUDA <paramref name="major"/> runtime files, or null.</summary>
     public static string? FindRuntime(int major)
     {
@@ -59,6 +65,8 @@ public static class ClassicGpu
         var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
         candidates.Add(Path.Combine(appDir, "cuda-runtime", major.ToString()));
         candidates.Add(Path.Combine(appDir, "cuda-runtime"));
+        // TalkBuddy's own copy for this PC, shared by every TalkBuddy copy on it (CudaRuntimeFolder).
+        candidates.Add(Path.Combine(CudaRuntimeFolder, major.ToString()));
         try
         {
             foreach (System.Collections.DictionaryEntry e in Environment.GetEnvironmentVariables())
@@ -145,7 +153,15 @@ public static class ClassicGpu
             _picturesDone = true;
             try
             {
-                if (StableDiffusion.NET.Backends.CudaBackend.IsAvailable) { PictureStatus = "graphics card (CUDA toolkit found)"; PicturesOnCuda = true; return; }
+                // A toolkit StableDiffusion.NET detects itself is only useful if its build for that CUDA
+                // version is here (a CUDA 13 toolkit points it at a "cuda13" build it doesn't ship).
+                var own = StableDiffusion.NET.Backends.CudaBackend;
+                if (own.IsAvailable)
+                {
+                    if (!string.IsNullOrEmpty(own.PathPart) && File.Exists(Path.Combine(NativeDir, own.PathPart, "stable-diffusion.dll")))
+                    { PictureStatus = $"graphics card (CUDA toolkit found, {own.PathPart})"; PicturesOnCuda = true; return; }
+                    own.IsEnabled = false;   // fall through to our CUDA 12 backend below
+                }
                 int driver = DriverCudaVersion();
                 if (driver < 12000) { PictureStatus = "processor (no NVIDIA driver with CUDA 12 or newer)"; return; }
                 var build = Path.Combine(NativeDir, "cuda12");
