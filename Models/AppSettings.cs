@@ -17,6 +17,9 @@ public class AppSettings
 
     // Image generation (in-process via StableDiffusion.NET)
     public string ImageModelsFolder  { get; set; } = "";
+    /// <summary>Video models (Wan...). Empty = a "Video" folder next to the picture models folder.</summary>
+    public string VideoModelsFolder  { get; set; } = "";
+    public string LastVideoModelName { get; set; } = "";
     public string VaeModelsFolder        { get; set; } = ""; // folder containing .safetensors VAE files
     public string LastVaeName            { get; set; } = ""; // filename of last selected VAE; empty = built-in
     public string LoraModelsFolder       { get; set; } = ""; // folder containing .safetensors LoRA files
@@ -185,6 +188,8 @@ public class AppSettings
             LLamaSharpGgufPath    = f.LLamaSharpGgufPath;
             LLamaSharpModelsDir   = f.LLamaSharpModelsDir;
             ImageModelsFolder     = f.ImageModelsFolder;
+            VideoModelsFolder     = f.VideoModelsFolder;
+            LastVideoModelName    = f.LastVideoModelName;
             VaeModelsFolder       = f.VaeModelsFolder;
             LastVaeName           = f.LastVaeName;
             LoraModelsFolder      = f.LoraModelsFolder;

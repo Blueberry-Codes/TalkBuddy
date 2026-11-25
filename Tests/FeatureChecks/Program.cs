@@ -839,6 +839,53 @@ Check("GGUF headers reveal mixture-of-experts models", () =>
     finally { try { Directory.Delete(dir, true); } catch { } }
 });
 
+Check("Video models: Wan gets its own VAE and encoder, clips follow 4n+1 frames, sizes keep the shape", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var img = Dir("Image"); var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
+    void Touch(string dir, string name) => File.WriteAllText(System.IO.Path.Combine(dir, name), "x");
+    Touch(video, "Wan2.2-TI2V-5B-Q8_0.gguf");
+    Touch(vae, "ae.safetensors"); Touch(vae, "wan_2.1_vae.safetensors"); Touch(vae, "wan2.2_vae.safetensors");
+    Touch(te, "umt5-xxl-encoder-Q8_0.gguf"); Touch(te, "Qwen3-4B-Q4_K_M.gguf");
+    var settings = new AppSettings { ImageModelsFolder = img, VaeModelsFolder = vae, TextEncodersFolder = te };
+    Require(string.Equals(VideoModels.Folder(settings), video, StringComparison.OrdinalIgnoreCase), "Video folder should sit next to the picture folder.");
+    var model = VideoModels.Find(settings).Single();
+    var plan = VideoModels.PlanFor(model, settings)!;
+    Require(plan.Ready && plan.Vae.EndsWith("wan2.2_vae.safetensors") && plan.TextEncoder.EndsWith("umt5-xxl-encoder-Q8_0.gguf"), "TI2V 5B needs the Wan 2.2 VAE and UMT5.");
+    Require(VideoModels.FramesFor(2, plan) == 33 && VideoModels.FramesFor(3, plan) == 49 && VideoModels.FramesFor(5, plan) == 81, "Frame counts must be 4n+1.");
+    Require(VideoModels.SizeFor(1024, 1024, 704) == (704, 704) && VideoModels.SizeFor(1600, 900, 704) == (704, 384), "Sizes keep the picture's shape in multiples of 32.");
+    File.Delete(System.IO.Path.Combine(te, "umt5-xxl-encoder-Q8_0.gguf"));
+    var missing = VideoModels.PlanFor(model, settings)!;
+    Require(!missing.Ready && missing.Missing.Contains("UMT5"), "A missing encoder must be named.");
+    Require(VideoModels.PlanFor(System.IO.Path.Combine(video, "mystery-video.gguf"), settings) is null, "Unknown families aren't guessed.");
+});
+
+Check("Bring to life explains what's missing and asks for a description first", () =>
+{
+    using var f = new Fixture();
+    var png = WritePng(f, "picture.png", 640, 480);
+    var settings = new AppSettings { ImageModelsFolder = System.IO.Path.Combine(f.Root, "NoPictures") };
+    var busy = new List<bool>();
+    var window = new MotionWindow(settings, png, () => { }, () => Task.CompletedTask, busy.Add, f.Root);
+    window.Show(); Drain();
+    var note = Find<TextBlock>(window, "ModelNote").Text ?? "";
+    Require(!Find<AButton>(window, "GoBtn").IsEnabled, "Bring to life must wait for a video model and the engine.");
+    Require(note.Contains("No video model") || note.Contains("picture engine"), $"Unexpected note: {note}");
+    Require(Find<Image>(window, "StageImage").Source is not null, "The picture should be shown.");
+    Click(Find<AButton>(window, "Len5"));
+    Require(Find<AButton>(window, "Len5").Theme == window.FindResource("HearthChipOn"), "The chosen length should light up.");
+    Require(busy.Count == 0, "Nothing should be reported busy before starting.");
+    window.Close();
+
+    using var bmp = new SkiaSharp.SKBitmap(8, 8);
+    bmp.Erase(SkiaSharp.SKColors.Coral);
+    using var webp = SkiaSharp.SKImage.FromBitmap(bmp).Encode(SkiaSharp.SKEncodedImageFormat.Webp, 90);
+    var frames = TalkBuddy.Helpers.AnimatedFrames.Decode(webp.ToArray());
+    Require(frames.Count == 1 && frames[0].Picture.PixelSize.Width == 8, "A still WebP decodes to one frame.");
+    Require(TalkBuddy.Helpers.AnimatedFrames.Decode([1, 2, 3]).Count == 0, "Garbage decodes to nothing, not a crash.");
+});
+
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();

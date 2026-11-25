@@ -26,10 +26,52 @@ public partial class ImageGenWindow : Window
     private readonly Action _reloadSettings;
     private bool _enhancing;
     private bool _reloadingChat;
-    public bool IsUsingInference => _busy || _enhancing || _reloadingChat;
+    public bool IsUsingInference => _busy || _enhancing || _reloadingChat || _motionBusy;
     public bool IsClosed { get; private set; }
     public event Action? InferenceStateChanged;
-    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); }
+    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); _motion?.CancelWork(); }
+
+    // ── Bring to life (video) ─────────────────────────────────────────────
+
+    private MotionWindow? _motion;
+    private bool _motionBusy;
+
+    private async void BringToLifeBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_busy || _motion is not null || _lastBitmap is null) return;
+        string source;
+        try
+        {
+            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
+            Directory.CreateDirectory(dir);
+            source = Path.Combine(dir, "bring-to-life-source.png");
+            _lastBitmap.Save(source);
+        }
+        catch (Exception ex) { ImgStatus.Text = "Couldn't prepare the picture: " + ex.Message; return; }
+
+        _motion = new MotionWindow(_settings, source, _saveSettings, PrepareGpuForVideoAsync, busy =>
+        {
+            _motionBusy = busy;
+            InferenceStateChanged?.Invoke();
+            RefreshChatAvailability();
+        }, GenerationsFolderPath);
+        try { await _motion.ShowDialog(this); }
+        finally { _motion = null; RefreshAlbum(); }
+    }
+
+    /// <summary>
+    /// Video needs the whole graphics card: stop the Lightbox's picture engine, and pause the chat model
+    /// (it comes back when the Lightbox closes, the same as after a Low VRAM picture).
+    /// </summary>
+    private async Task PrepareGpuForVideoAsync()
+    {
+        _imgGen.ReleaseEngine();
+        if (_llmBackend?.IsModelLoaded == true)
+        {
+            await Task.Run(() => _llmBackend.UnloadModel());
+            _llmWasUnloadedThisSession = true;
+        }
+    }
     public void SetChatBackend(ILocalModelBackend? backend)
     {
         if (IsUsingInference)

@@ -268,6 +268,13 @@
                                 <Button x:Name="EditCreatedBtn" Theme="{StaticResource HearthPill}" Content="Edit this picture" Margin="4"
                                         FontSize="12" Click="EditCreatedBtn_Click"
                                         ToolTip.Tip="Open this picture as a photo to edit"/>
+                                <Button x:Name="BringToLifeBtn" Theme="{StaticResource HearthPill}" Margin="4" Click="BringToLifeBtn_Click"
+                                        ToolTip.Tip="Turn this picture into a short video clip">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="12"/>
+                                        <TextBlock Text="Bring to life" FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </WrapPanel>
                         </Grid>
                     </Border>

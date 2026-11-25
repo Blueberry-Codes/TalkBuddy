@@ -1,0 +1,82 @@
+<Window x:Class="TalkBuddy.Views.MotionWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Bring to life" Width="780" Height="760" MinWidth="560" MinHeight="600"
+        Classes="hearth dialog"
+        WindowStartupLocation="CenterOwner">
+
+    <!-- Bring to life: turns a finished picture into a short video clip with a video model (Wan),
+         run by the built-in picture engine. The clip plays here in a loop and is saved with the pictures. -->
+
+    <Window.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+        <Style Selector="Button.len">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Padding" Value="12,5"/>
+            <Setter Property="Margin" Value="0,0,6,0"/>
+        </Style>
+    </Window.Styles>
+
+    <Grid RowDefinitions="Auto,*,Auto">
+        <controls:HearthTitleBar Icon="{StaticResource IconSparkle}"/>
+
+        <!-- The stage: the picture, then the clip -->
+        <Border Grid.Row="1" Margin="22,2,22,12" CornerRadius="18" ClipToBounds="True"
+                Background="{DynamicResource GlassBg}" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+            <Grid>
+                <Image x:Name="StageImage" Stretch="Uniform" Margin="10"/>
+                <Border x:Name="WorkingVeil" IsVisible="False" Background="#99000000">
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" Width="360">
+                        <controls:PresenceOrb x:Name="WorkingOrb" Width="54" Height="54" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="StageText" Text="Getting ready…" HorizontalAlignment="Center" TextAlignment="Center"
+                                   FontFamily="{StaticResource SerifFont}" FontSize="17" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                        <ProgressBar x:Name="WorkProgress" Height="4" Minimum="0" Maximum="1" CornerRadius="2"/>
+                        <TextBlock x:Name="ElapsedText" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                    </StackPanel>
+                </Border>
+                <Border x:Name="PlayBadge" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="16"
+                        CornerRadius="10" Padding="9,3" Background="#99000000">
+                    <TextBlock x:Name="PlayBadgeText" FontSize="11" Foreground="White"/>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- What should happen, how long, go -->
+        <StackPanel Grid.Row="2" Margin="22,0,22,20" Spacing="10">
+            <TextBlock Text="What should happen?" Classes="label"/>
+            <TextBox x:Name="MotionPrompt" FontSize="14" MinHeight="40" TextWrapping="Wrap" AcceptsReturn="False"
+                     PlaceholderText="For example: the fox wakes up, stretches and looks around while snow falls"/>
+            <Grid ColumnDefinitions="Auto,*,Auto">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Length" Classes="label" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                    <Button x:Name="Len2" Classes="len" Theme="{StaticResource HearthChipOn}" Content="2 s" Click="Len_Click" Tag="2"/>
+                    <Button x:Name="Len3" Classes="len" Theme="{StaticResource HearthPill}" Content="3 s" Click="Len_Click" Tag="3"/>
+                    <Button x:Name="Len5" Classes="len" Theme="{StaticResource HearthPill}" Content="5 s" Click="Len_Click" Tag="5"/>
+                </StackPanel>
+                <TextBlock x:Name="ModelNote" Grid.Column="1" Margin="14,0" VerticalAlignment="Center" FontSize="12"
+                           Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <Button x:Name="ShowFileBtn" Theme="{StaticResource HearthPill}" IsVisible="False" Click="ShowFileBtn_Click"
+                            ToolTip.Tip="Show the saved clip in its folder">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <controls:HearthIcon Data="{StaticResource IconFolder}" Size="14"/>
+                            <TextBlock Text="Show file" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <Button x:Name="GoBtn" Theme="{StaticResource HearthAccent}" Click="GoBtn_Click">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <controls:HearthIcon x:Name="GoIcon" Data="{StaticResource IconPlay}" Size="14"/>
+                            <TextBlock x:Name="GoText" Text="Bring to life" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
+            <TextBlock x:Name="StatusText" FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+        </StackPanel>
+    </Grid>
+</Window>

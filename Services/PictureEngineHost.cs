@@ -201,12 +201,40 @@ public sealed class PictureEngineHost : IDisposable
     public async Task<byte[]> GenerateAsync(JsonObject request, CancellationToken ct,
         Action<int, int>? progress = null, Action<string>? stage = null, Action<byte[]>? preview = null)
     {
+        var result = await RunJobAsync("img_gen", request, ct, progress, stage, preview);
+        var img = result?["images"]?[0]?["b64_json"]?.GetValue<string>()
+            ?? throw new InvalidOperationException("The picture engine finished without a picture.");
+        return Convert.FromBase64String(img);
+    }
+
+    /// <summary>A finished video: the whole file (animated WebP, WebM or AVI), its type, frame count and speed.</summary>
+    public sealed record VideoResult(byte[] Data, string MimeType, int FrameCount, double Fps);
+
+    /// <summary>
+    /// Submits a video job (text to video, or picture to video with <c>init_image</c>) and waits for it.
+    /// Ask for <c>"output_format": "webp"</c> to get an animated WebP TalkBuddy can play itself.
+    /// </summary>
+    public async Task<VideoResult> GenerateVideoAsync(JsonObject request, CancellationToken ct,
+        Action<int, int>? progress = null, Action<string>? stage = null, Action<byte[]>? preview = null)
+    {
+        var result = await RunJobAsync("vid_gen", request, ct, progress, stage, preview);
+        var b64 = result?["b64_json"]?.GetValue<string>()
+            ?? throw new InvalidOperationException("The engine finished without a video.");
+        int frames = result?["frame_count"] is JsonValue fc && fc.TryGetValue<int>(out var f) ? f : 0;
+        double fps = result?["fps"] is JsonValue fv && fv.TryGetValue<double>(out var d) ? d : 16;
+        return new VideoResult(Convert.FromBase64String(b64), result?["mime_type"]?.GetValue<string>() ?? "", frames, fps);
+    }
+
+    /// <summary>Runs one job of the engine's native API ("img_gen" or "vid_gen") and returns its result object.</summary>
+    private async Task<JsonNode?> RunJobAsync(string kind, JsonObject request, CancellationToken ct,
+        Action<int, int>? progress, Action<string>? stage, Action<byte[]>? preview)
+    {
         if (!IsRunning) throw new InvalidOperationException("The picture engine isn't running.");
         if (preview is not null && request["preview"] is null) { request["preview"] = "proj"; request["preview_interval"] = 1; }
 
         string jobId;
         using (var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json"))
-        using (var resp = await Http.PostAsync(BaseUrl + "/sdcpp/v1/img_gen", content, ct))
+        using (var resp = await Http.PostAsync($"{BaseUrl}/sdcpp/v1/{kind}", content, ct))
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
             if (resp.StatusCode != HttpStatusCode.Accepted && !resp.IsSuccessStatusCode)
@@ -261,9 +289,7 @@ public sealed class PictureEngineHost : IDisposable
             switch (status)
             {
                 case "completed":
-                    var img = job?["result"]?["images"]?[0]?["b64_json"]?.GetValue<string>()
-                        ?? throw new InvalidOperationException("The picture engine finished without a picture.");
-                    return Convert.FromBase64String(img);
+                    return job?["result"];
                 case "cancelled":
                     throw new OperationCanceledException(ct);
                 case "failed":

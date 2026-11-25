@@ -787,6 +787,17 @@ public class ImageGenService : IDisposable
         _loadedControlNetPath = ControlNetModelPath;
     }
 
+    /// <summary>
+    /// Stops the picture engine and frees its graphics memory (for "Bring to life", which runs a video
+    /// model in its own engine). The next picture simply starts it again.
+    /// </summary>
+    public void ReleaseEngine()
+    {
+        _engine?.Stop();
+        _loadedModelPath = null;
+        ForceReloadOnNext();
+    }
+
     /// <summary>The engine's last log lines, for the "what went wrong" details.</summary>
     public string EngineLog => _engine?.LogTail(6000) ?? "";
 
