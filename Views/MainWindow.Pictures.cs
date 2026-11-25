@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Avalonia.Media.Imaging;
 using Avalonia.Threading;
+using TalkBuddy.Backends;
 using TalkBuddy.Models;
 using TalkBuddy.Services;
 using TalkBuddy.ViewModels;
@@ -100,16 +101,46 @@ public partial class MainWindow
         string? failure = null;
         string? savedPath = null;
         Bitmap? finished = null;
+        string paintWith = description;      // what the picture model is given
+        string? describedBy = null;          // who rewrote it, for the caption
+        bool pausedChat = false;
         try
         {
             // The Lightbox's own engine steps aside (it isn't busy: ModelIsFree says so).
             _imgGen?.ReleaseEngine();
-            service.ConfigureFromSettings(_settings);
+            service.ConfigureFromSettings(_settings, modelPath);
+
+            // 1. Prompt enhancement (Settings > Pictures). It needs the chat model, so it runs before any pause.
+            if (_settings.PictureEnhancement is "Soul" or "Professional" && _modelLoaded && _backend is { } chatBackend)
+            {
+                bool bySoul = _settings.PictureEnhancement == "Soul";
+                var soulName = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
+                bubble.ProgressText = bySoul ? $"{soulName} is describing the picture…" : "Writing a detailed description…";
+                var better = await EnhancePictureDescriptionAsync(chatBackend, description, bySoul, ct);
+                if (!string.IsNullOrWhiteSpace(better))
+                {
+                    paintWith = better;
+                    describedBy = bySoul ? $"{soulName}'s description" : "Detailed description";
+                }
+            }
+            ct.ThrowIfCancellationRequested();
+
+            // 2. Load balancing: pause the chat model if both won't fit (or Low VRAM is on, or Settings say so).
+            var decision = PictureMemory.ShouldPauseChat(_settings, service.EstimatedNeedBytes(modelPath),
+                _settings.LastModelPath, _backend is ILocalModelBackend { IsModelLoaded: true });
+            if (decision.Pause && _backend is ILocalModelBackend local)
+            {
+                bubble.ProgressText = "Pausing the chat model to make room…";
+                SetStatus($"The chat model pauses while painting: {decision.Reason}. It comes back right after.");
+                await Task.Run(local.UnloadModel);
+                _modelLoaded = false;
+                pausedChat = true;
+            }
 
             var arch = service.InspectModel(modelPath);
             var recipe = ImageRecipes.For(arch, Path.GetFileName(modelPath));
             int side = recipe?.LongSide ?? Math.Max(_settings.ImageWidth, _settings.ImageHeight);
-            var p = new ImageGenParams(description,
+            var p = new ImageGenParams(paintWith,
                 Width: recipe is not null ? side : _settings.ImageWidth,
                 Height: recipe is not null ? side : _settings.ImageHeight,
                 Steps: recipe?.Steps ?? _settings.ImageSteps,
@@ -154,7 +185,7 @@ public partial class MainWindow
             bubble.Picture = finished;
             if (!ReferenceEquals(old, finished)) old?.Dispose();
             bubble.ImagePath = savedPath;
-            bubble.Content = $"*{description}*";
+            bubble.Content = describedBy is null ? $"*{description}*" : $"*{description}*\n\n{describedBy}: {paintWith}";
             _chat.AddPictureMessage(bubble.Content, savedPath);
         }
         else
@@ -172,6 +203,75 @@ public partial class MainWindow
         SaveChatTurn();
         SelectCurrentInSidebar(); ScrollToBottom();
         if (savedPath is not null) SetStatus($"Painted with {Path.GetFileNameWithoutExtension(modelPath)}. Click the picture to open it; it's also in the Lightbox album.");
+        if (pausedChat)
+        {
+            // Hand the card back: stop the picture engine first, then bring the chat model back.
+            service.ReleaseEngine();
+            await ResumeChatModelAsync();
+        }
+    }
+
+    /// <summary>Reloads the chat model after a picture paused it, keeping the conversation as it is.</summary>
+    private async Task ResumeChatModelAsync()
+    {
+        var model = _models.Models.FirstOrDefault(m => m.Id == _settings.LastModelPath) ?? _models.Active;
+        if (model is null) return;
+        await LoadModelAsync(model, preserveConversation: true);
+    }
+
+    private const string SoulPictureInstruction =
+        "Someone asked you to paint a picture. Write the description you would give an artist, in your own voice and taste, " +
+        "so the picture feels like yours. Describe the subject, setting, light, colours and mood in one paragraph of at most 80 words. " +
+        "Keep everything they asked for. Reply with the description only: no greeting, no explanation, no lists.";
+
+    private const string ProfessionalPictureInstruction =
+        "You write descriptions for an image generation model. Rewrite the person's request as one clear, detailed description: " +
+        "main subject, setting, composition, lighting, colours, style and mood. Keep everything they asked for and add nothing that " +
+        "contradicts it. One paragraph of at most 80 words, no lists. Reply with the description only.";
+
+    /// <summary>
+    /// Prompt enhancement for /picture: the soul (its own system prompt plus a short brief, so results vary with
+    /// its personality) or a neutral prompt writer (the same for every soul). Null when it fails or takes too
+    /// long; the picture then uses the person's own words.
+    /// </summary>
+    private async Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, CancellationToken ct)
+    {
+        var system = bySoul ? (_souls.Active?.SystemPrompt ?? "") + "\n\n" + SoulPictureInstruction : ProfessionalPictureInstruction;
+        var history = new List<ConversationMessage>
+        {
+            new(MessageRole.System, system.Trim()),
+            new(MessageRole.User, $"Picture to paint: {description}"),
+        };
+        var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        void Done(string text) => result.TrySetResult(text);
+        void Failed(string _) => result.TrySetResult(null);
+        backend.OnComplete += Done;
+        backend.OnError += Failed;
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(90));
+            try { await Task.Run(() => backend.SendAsync(history, limit.Token), limit.Token); }
+            catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+        }
+        finally
+        {
+            backend.OnComplete -= Done;
+            backend.OnError -= Failed;
+        }
+        ct.ThrowIfCancellationRequested();
+        return result.Task.IsCompletedSuccessfully ? CleanDescription(result.Task.Result) : null;
+    }
+
+    /// <summary>One plain paragraph: no quotes, labels, Markdown or line breaks.</summary>
+    internal static string? CleanDescription(string? text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return null;
+        var t = Regex.Replace(text, @"[*_`#>]+", "");
+        t = Regex.Replace(t, @"^\s*(description|prompt|picture|image)\s*:\s*", "", RegexOptions.IgnoreCase);
+        t = Regex.Replace(t, @"\s+", " ").Trim().Trim('"', '\u201C', '\u201D', '\'').Trim();
+        if (t.Length > 1200) t = t[..1200];
+        return t.Length < 3 ? null : t;
     }
 
     /// <summary>Restores a saved chat picture into its bubble (scaled for the chat, so long chats stay light).</summary>

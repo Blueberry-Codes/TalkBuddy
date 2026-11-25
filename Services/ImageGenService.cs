@@ -810,6 +810,21 @@ public class ImageGenService : IDisposable
     }
 
     /// <summary>
+    /// Like <see cref="ConfigureFromSettings(AppSettings)"/>, but only hands over the helper files this model's
+    /// family uses, so a leftover encoder in another slot (say a Qwen3 file in the T5 slot) never reaches the engine.
+    /// </summary>
+    public void ConfigureFromSettings(AppSettings s, string modelPath)
+    {
+        ConfigureFromSettings(s);
+        var info = InspectModel(modelPath);
+        if (info.Arch is ModelArch.Unknown or ModelArch.UnknownDiffusionOnly) return;   // not sure: keep the person's choices
+        if (!info.NeedsClipL) ClipLPath = "";
+        if (!info.NeedsClipG) ClipGPath = "";
+        if (!info.NeedsT5)    T5xxlPath = "";
+        if (!info.NeedsLlm)   LlmPath   = "";
+    }
+
+    /// <summary>
     /// Seconds of idleness after which the engine hands its graphics memory back (it keeps the model in
     /// RAM, so the next picture is still quick). -1 = keep it (the Lightbox, painting one after another).
     /// </summary>
@@ -825,6 +840,10 @@ public class ImageGenService : IDisposable
         _loadedModelPath = null;
         ForceReloadOnNext();
     }
+
+    /// <summary>What painting with this model and the current helper files needs on the graphics card.</summary>
+    public long EstimatedNeedBytes(string modelPath) =>
+        PictureMemory.PictureNeedBytes(modelPath, VaePath, LlmPath, T5xxlPath, ClipLPath, ClipGPath);
 
     /// <summary>The engine's last log lines, for the "what went wrong" details.</summary>
     public string EngineLog => _engine?.LogTail(6000) ?? "";

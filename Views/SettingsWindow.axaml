@@ -295,6 +295,36 @@
 
                     <Border Classes="card">
                         <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Prompt enhancement for /picture" Classes="title"/>
+                                    <TextBlock x:Name="PictureEnhanceDesc" Classes="desc"/>
+                                </StackPanel>
+                                <ComboBox x:Name="PictureEnhanceCombo" Grid.Column="1" Width="200" VerticalAlignment="Center" Margin="16,0,0,0"
+                                          SelectionChanged="PictureEnhanceCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Off"/>
+                                    <ComboBoxItem Content="By the soul"/>
+                                    <ComboBoxItem Content="Professional"/>
+                                </ComboBox>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Pause the chat model while painting" Classes="title"/>
+                                    <TextBlock x:Name="PauseChatDesc" Classes="desc"/>
+                                </StackPanel>
+                                <ComboBox x:Name="PauseChatCombo" Grid.Column="1" Width="200" VerticalAlignment="Center" Margin="16,0,0,0"
+                                          SelectionChanged="PauseChatCombo_SelectionChanged">
+                                    <ComboBoxItem Content="Automatically"/>
+                                    <ComboBoxItem Content="Always"/>
+                                    <ComboBoxItem Content="Never"/>
+                                </ComboBox>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
                             <TextBlock Text="Picture models" Classes="title"/>
                             <TextBlock Text="Your .safetensors, .ckpt or .gguf picture models." Classes="desc"/>
                             <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">

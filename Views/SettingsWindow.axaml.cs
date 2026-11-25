@@ -42,6 +42,10 @@ public partial class SettingsWindow : Window
 
         GentleAnimChk.IsChecked = _settings.GentleAnimations;
         ClassicPictureChk.IsChecked = _settings.ClassicPictureEngine;
+        PictureEnhanceCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_enhanceModes, _settings.PictureEnhancement));
+        PauseChatCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_pauseModes, _settings.PauseChatWhilePainting));
+        PictureEnhanceCombo_SelectionChanged(null, null!);
+        PauseChatCombo_SelectionChanged(null, null!);
         if (PictureEngineHost.FindServer() is null)
             PictureEngineDesc.Text = "The built-in picture engine isn't installed, so pictures are painted inside TalkBuddy. The online helper can install it (Picture engine).";
         AutoGpuChk.IsChecked  = _settings.GpuModeAuto;
@@ -226,6 +230,31 @@ public partial class SettingsWindow : Window
     private string SelectedToolSetMode() =>
         ToolSetCombo.SelectedIndex >= 0 ? _toolSetModes[ToolSetCombo.SelectedIndex] : "Auto";
 
+    private static readonly string[] _enhanceModes = ["Off", "Soul", "Professional"];
+    private static readonly string[] _pauseModes = ["Auto", "Always", "Never"];
+
+    private void PictureEnhanceCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (PictureEnhanceDesc is null) return;
+        PictureEnhanceDesc.Text = PictureEnhanceCombo.SelectedIndex switch
+        {
+            1 => "Before painting, the soul rewrites your description in its own voice and taste. Results vary with its personality, which is half the fun. Needs a chat model loaded.",
+            2 => "Before painting, your description is rewritten as a detailed, neutral prompt: the same style whichever soul you're talking with. Needs a chat model loaded.",
+            _ => "Pictures are painted from exactly what you type after /picture.",
+        };
+    }
+
+    private void PauseChatCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (PauseChatDesc is null) return;
+        PauseChatDesc.Text = PauseChatCombo.SelectedIndex switch
+        {
+            1 => "The chat model always steps aside while a picture or video is made, then comes back.",
+            2 => "The chat model stays loaded. Pictures share the graphics card with it, so big models can make painting slower.",
+            _ => "The chat model steps aside only when it and the picture model don't both fit your graphics card, or Low VRAM is on, then comes back.",
+        };
+    }
+
     private void ToolSetCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
         if (_loading) return;
@@ -396,6 +425,8 @@ public partial class SettingsWindow : Window
         _settings.ShowWelcomeOnLaunch = ShowWelcomeChk.IsChecked  == true;
         _settings.GentleAnimations    = GentleAnimChk.IsChecked   == true;
         _settings.ClassicPictureEngine = ClassicPictureChk.IsChecked == true;
+        _settings.PictureEnhancement   = _enhanceModes[Math.Max(0, PictureEnhanceCombo.SelectedIndex)];
+        _settings.PauseChatWhilePainting = _pauseModes[Math.Max(0, PauseChatCombo.SelectedIndex)];
         _settings.OfflineMode         = OfflineModeChk.IsChecked  == true;
 
         // Agent tools

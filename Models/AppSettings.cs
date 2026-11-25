@@ -117,6 +117,10 @@ public class AppSettings
     public bool   ImageGenLowVram       { get; set; } = false;
     /// <summary>True = paint with the classic in-app engine even when the built-in picture engine is installed.</summary>
     public bool   ClassicPictureEngine  { get; set; } = false;
+    /// <summary>/picture descriptions: "Off", "Soul" (the soul rewrites it in its own voice) or "Professional" (a neutral prompt writer).</summary>
+    public string PictureEnhancement    { get; set; } = "Off";
+    /// <summary>Pause the chat model while painting: "Auto" (when both don't fit, or Low VRAM is on), "Always" or "Never".</summary>
+    public string PauseChatWhilePainting { get; set; } = "Auto";
     public double WindowWidth        { get; set; } = 1000;
     public double WindowHeight       { get; set; } = 720;
     // HasWindowPosition is the real "position was saved" flag — WindowX/Y can be
@@ -249,6 +253,8 @@ public class AppSettings
             ImageStudioSimpleMode        = f.ImageStudioSimpleMode;
             ImageGenLowVram       = f.ImageGenLowVram;
             ClassicPictureEngine  = f.ClassicPictureEngine;
+            PictureEnhancement    = string.IsNullOrEmpty(f.PictureEnhancement) ? "Off" : f.PictureEnhancement;
+            PauseChatWhilePainting = string.IsNullOrEmpty(f.PauseChatWhilePainting) ? "Auto" : f.PauseChatWhilePainting;
             WindowWidth           = f.WindowWidth;
             WindowHeight          = f.WindowHeight;
             HasWindowPosition     = f.HasWindowPosition;

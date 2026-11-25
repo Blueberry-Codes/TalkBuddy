@@ -66,7 +66,8 @@ public partial class ImageGenWindow : Window
     private async Task PrepareGpuForVideoAsync()
     {
         _imgGen.ReleaseEngine();
-        if (_llmBackend?.IsModelLoaded == true)
+        // Video needs the whole card, so the chat model pauses unless Settings say Never.
+        if (_llmBackend?.IsModelLoaded == true && _settings.PauseChatWhilePainting != "Never")
         {
             await Task.Run(() => _llmBackend.UnloadModel());
             _llmWasUnloadedThisSession = true;
@@ -1348,12 +1349,15 @@ public partial class ImageGenWindow : Window
 
         try
         {
-            // Low VRAM swap: free the chat model's GPU allocation before loading the image model
-            if (_settings.ImageGenLowVram && _llmBackend?.IsModelLoaded == true)
+            // Load balancing: pause the chat model when Low VRAM is on or both models don't fit the card
+            // (Settings > Pictures). It comes back when the Lightbox closes.
+            var pause = PictureMemory.ShouldPauseChat(_settings, _imgGen.EstimatedNeedBytes(modelPath),
+                _settings.LastModelPath, _llmBackend?.IsModelLoaded == true);
+            if (pause.Pause && _llmBackend?.IsModelLoaded == true)
             {
                 SwapPanel.IsVisible          = true;
                 SwapProgress.IsIndeterminate = true;
-                SwapStatus.Text              = "Freeing chat model GPU memory…";
+                SwapStatus.Text              = $"Pausing the chat model: {pause.Reason}…";
                 await Task.Run(() => _llmBackend.UnloadModel());
                 _llmWasUnloadedThisSession = true;
             }

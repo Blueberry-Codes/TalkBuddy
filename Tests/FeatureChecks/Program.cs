@@ -910,6 +910,52 @@ Check("/picture is recognised, and chat pictures save with the conversation (old
     Require(load.Invoke(null, new object?[] { System.IO.Path.Combine(f.Root, "gone.png") }) is null, "A deleted picture just leaves the caption.");
 });
 
+Check("Load balancing: the chat model pauses for pictures only when it should", () =>
+{
+    using var f = new Fixture();
+    string Put(string name, int bytes) { var path = System.IO.Path.Combine(f.Root, name); File.WriteAllBytes(path, new byte[bytes]); return path; }
+    var picture = Put("small-picture.gguf", 4096);
+    var chat = Put("small-chat.gguf", 4096);
+    long need = PictureMemory.PictureNeedBytes(picture, Put("vae.safetensors", 1024), null);
+    Require(need > 4096 + 1024, "The estimate counts the model, its biggest helper and working room.");
+    var s = new AppSettings();
+    Require(!PictureMemory.ShouldPauseChat(s, need, chat, chatLoaded: false).Pause, "Nothing to pause when no chat model is loaded.");
+    Require(!PictureMemory.ShouldPauseChat(s, need, chat, chatLoaded: true).Pause, "Small models that fit together stay loaded.");
+    s.ImageGenLowVram = true;
+    var lowVram = PictureMemory.ShouldPauseChat(s, need, chat, chatLoaded: true);
+    Require(lowVram.Pause && lowVram.Reason.Contains("Low VRAM"), "Low VRAM pauses, and says why.");
+    s.PauseChatWhilePainting = "Never";
+    Require(!PictureMemory.ShouldPauseChat(s, need, chat, chatLoaded: true).Pause, "Never means never, even with Low VRAM on.");
+    s.ImageGenLowVram = false; s.PauseChatWhilePainting = "Always";
+    Require(PictureMemory.ShouldPauseChat(s, need, chat, chatLoaded: true).Pause, "Always means always.");
+    Require(PictureMemory.PictureNeedBytes(System.IO.Path.Combine(f.Root, "missing.gguf")) == 0, "A missing model needs nothing.");
+});
+
+Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only the helpers a model uses", () =>
+{
+    var clean = typeof(MainWindow).GetMethod("CleanDescription", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    string? Clean(string? t) => (string?)clean.Invoke(null, new object?[] { t });
+    Require(Clean("Description: **A red fox** reads\n a book by a\n\ncampfire.") == "A red fox reads a book by a campfire.", Clean("Description: **A red fox** reads\n a book by a\n\ncampfire.") ?? "null");
+    Require(Clean("\"A quiet lighthouse at dawn\"") == "A quiet lighthouse at dawn", "Quotes are trimmed.");
+    Require(Clean("  ") is null && Clean(null) is null && Clean("ok") is null, "Nothing useful gives null, so the person's own words are used.");
+    Require(Clean(new string('a', 2000))!.Length == 1200, "Very long replies are capped.");
+
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-helpers-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        var model = System.IO.Path.Combine(dir, "flux-2-klein-4b.gguf");
+        File.WriteAllBytes(model, Encoding.ASCII.GetBytes("GGUF\x03\0\0\0double_blocks.0.x.weight single_blocks.0.x.weight double_stream_modulation_img.lin.weight"));
+        var settings = new AppSettings { TextEncodersFolder = dir, VaeModelsFolder = dir, LastLlmEncoderName = "Qwen3-4B.gguf",
+                                         LastT5xxlName = "Qwen3-4B.gguf", LastClipLName = "clip_l.safetensors", LastVaeName = "flux2-vae.safetensors" };
+        var service = new ImageGenService();
+        service.ConfigureFromSettings(settings, model);
+        Require(service.LlmPath.EndsWith("Qwen3-4B.gguf") && service.VaePath.EndsWith("flux2-vae.safetensors"), "FLUX.2 keeps its LLM encoder and VAE.");
+        Require(service.T5xxlPath == "" && service.ClipLPath == "", "A leftover T5 or CLIP never reaches the engine for FLUX.2.");
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();
