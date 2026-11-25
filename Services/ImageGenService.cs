@@ -842,6 +842,10 @@ public class ImageGenService : IDisposable
     public void ReleaseEngine()
     {
         _engine?.Stop();
+        // The classic engine holds its model inside TalkBuddy: let that go too. Callers only do this
+        // while nothing is painting (ModelIsFree / the Lightbox isn't busy).
+        _model?.Dispose();
+        _model = null;
         _loadedModelPath = null;
         ForceReloadOnNext();
     }

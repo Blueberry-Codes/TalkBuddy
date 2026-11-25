@@ -278,7 +278,7 @@
                 <!-- ══ Pictures ══ -->
                 <StackPanel x:Name="PicturesSection" IsVisible="False">
                     <TextBlock Text="Pictures" Classes="h"/>
-                    <TextBlock Text="Folders the Lightbox uses. Only the first one is needed to start." Classes="sub"/>
+                    <TextBlock Text="How pictures are made, and the folders the Lightbox uses." Classes="sub"/>
 
                     <Border Classes="card">
                         <StackPanel>

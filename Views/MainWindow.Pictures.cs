@@ -16,6 +16,8 @@ public partial class MainWindow
 {
     /// <summary>Chat's own picture service, so painting here never changes the Lightbox's choices.</summary>
     private ImageGenService? _chatPictures;
+    /// <summary>True while a /picture is being painted (its engine must not be released meanwhile).</summary>
+    private bool _chatPainting;
 
     private static readonly Regex PictureCommand = new(@"^/(?:picture|pic|paint|draw)\b\s*(?<what>.*)$",
         RegexOptions.IgnoreCase | RegexOptions.Singleline | RegexOptions.CultureInvariant);
@@ -81,6 +83,7 @@ public partial class MainWindow
         var ct = cancellation.Token;
 
         var service = _chatPictures ??= new ImageGenService { EngineIdleReleaseSeconds = 120 };
+        _chatPainting = true;
         void OnProgress(int step, int total) => Dispatcher.UIThread.Post(() =>
         {
             if (total > 0) bubble.ProgressText = $"Painting… step {step} of {total}";
@@ -174,6 +177,7 @@ public partial class MainWindow
             service.PreviewReady -= OnPreview;
         }
 
+        _chatPainting = false;
         if (ReferenceEquals(_cts, cancellation)) _cts = null;
         cancellation.Dispose();
         var stopped = _wasStopped || ct.IsCancellationRequested;
@@ -253,6 +257,7 @@ public partial class MainWindow
             limit.CancelAfter(TimeSpan.FromSeconds(90));
             try { await Task.Run(() => backend.SendAsync(history, limit.Token), limit.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
+            catch (Exception ex) when (ex is not OperationCanceledException) { return null; }   // the person's own words will do
         }
         finally
         {
