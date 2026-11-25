@@ -382,9 +382,16 @@ public class LLamaSharpBackend : ILocalModelBackend
         // This is slower for long conversations but never gets into a degenerate state.
         var executor = new StatelessExecutor(_weights, _lastParams);
 
+        // Room to write: whatever the conversation memory has left after the prompt, like the built-in
+        // engine. A fixed 2,048 cut thinking models off mid-thought with no answer at all.
+        int promptTokens = 0;
+        try { promptTokens = _weights.Tokenize(prompt, true, true, Encoding.UTF8).Length; } catch { }
+        int contextSize = (int)(_lastParams.ContextSize ?? (uint)Math.Max(2048, _settings.ContextSize));
+        int room = Math.Max(512, contextSize - promptTokens - 8);
+
         var inferParams = new InferenceParams
         {
-            MaxTokens   = 2048,
+            MaxTokens   = room,
             AntiPrompts = ["<|im_end|>", "<end_of_turn>", "</s>", "<|eot_id|>",
                            "<|endoftext|>", "<|end|>", "[/INST]"],
             SamplingPipeline = new DefaultSamplingPipeline
@@ -453,6 +460,18 @@ public class LLamaSharpBackend : ILocalModelBackend
                         break;
                     }
                 }
+            }
+            if (inThink && !responseStarted && !ct.IsCancellationRequested)
+            {
+                // Out of room while still thinking: show the thinking and say what happened,
+                // instead of an empty reply that looks like a failure.
+                var thought = thinking.ToString().Trim();
+                if (thought.Length > 0) OnThinkingComplete?.Invoke(thought);
+                var note = "*(I was still thinking when I ran out of room, so there's no answer yet. Try again, or give me more " +
+                           "memory in Settings > Chat > Memory for a conversation.)*";
+                OnToken?.Invoke(note);
+                OnComplete?.Invoke(note);
+                return;
             }
             OnComplete?.Invoke(CleanResponse(raw.ToString()));
         }
