@@ -583,7 +583,8 @@ public partial class HowToWindow : Window
             The helper puts each file where it belongs: chat models in your models folder, picture models, styles, VAEs, encoders and video models in theirs.
 
             What to look for:
-            • Chat models: .gguf files, ideally Q4_K_M or Q5_K_M. A model split into parts (name-00001-of-00003.gguf) needs every part, in the same folder.
+            • Chat models: .gguf files, ideally Q4_K_M or Q5_K_M.
+            • Big models often come in parts (name-00001-of-00003.gguf, or name.gguf.part1of2). Download any one part and the helper fetches all of them into one folder, skipping parts you already have. Parts named ".part1of2" are joined into one file afterwards.
             • Picture models: .safetensors or .gguf. On Civitai, look for "Checkpoint."
             """),
 

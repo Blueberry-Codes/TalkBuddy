@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -12,6 +13,8 @@ using Avalonia.Input.Platform;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
 using TalkBuddyOnline.Models;
+
+using TalkBuddyOnline.Services;
 
 namespace TalkBuddyOnline.Views;
 
@@ -346,134 +349,60 @@ public partial class ModelDownloaderWindow : Window
         var ct = _dlCts.Token;
 
         SetDownloadingState(true);
-        ShowLog($"Connecting to {url}…");
-        SetStatus("Connecting…");
-
-        string? destPath = null;
+        string? destPath = null;   // the file being written right now; only that is deleted on failure
+        void Track(string? path) => destPath = path;
         try
         {
-            // Every hop (including the first) is validated before it is requested
-            using var response = await SendValidatedAsync(new Uri(url), ct);
-            response.EnsureSuccessStatusCode();
-
-            // A login/landing page saved as a "model" is a common silent failure
-            var mediaType = response.Content.Headers.ContentType?.MediaType;
-            if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException(
-                    "The site returned a web page instead of a file (you may need to log in on the site first).");
-
-            var filename = ExtractFilename(response, url);
-
-            // Block known-dangerous extensions regardless of what the user selected
-            var ext = Path.GetExtension(filename);
-            if (_blockedExtensions.Contains(ext))
-                throw new InvalidOperationException(
-                    $"The server is sending a '{ext}' file, which is not a model format. Download cancelled for your safety.");
-
-            if (!_modelExtensions.Contains(ext) && !string.IsNullOrEmpty(ext))
-                ShowLog($"Note: '{ext}' is an unusual extension for a model file. Continuing anyway.");
-
-            var finalPath = Path.Combine(folder, filename);
-
-            // Abort if Content-Disposition tried to escape the destination folder
-            if (!PathIsUnderFolder(finalPath, folder))
-                throw new InvalidOperationException(
-                    "The server specified a path that would save the file outside your models folder. Download cancelled for your safety.");
-
-            // Never overwrite an existing file (a failed download used to delete the user's model)
-            if (File.Exists(finalPath))
-                throw new InvalidOperationException(
-                    $"A file named \"{filename}\" already exists in your models folder. Rename or move it first, then download again.");
-
-            Directory.CreateDirectory(folder);
-            destPath = finalPath + ".part"; // only the .part file is ever deleted on failure
-
-            var totalBytes = response.Content.Headers.ContentLength ?? -1L;
-            ShowLog($"File: {filename}");
-            ShowLog(totalBytes > 0 ? $"Size: {FormatBytes(totalBytes)}" : "Size: unknown");
-
-            // Disk space check (aborts when free space is below the known size)
-            string? lowSpace = null;
-            if (totalBytes > 0)
+            var plan = SplitParts.From(url);
+            if (plan is null)
             {
-                try
+                var saved = await DownloadOneAsync(url, folder, null, checkHeader: true, Track, ct);
+                // A part of a split model fetched by a link the other parts can't be worked out from.
+                if (SplitParts.FromFileName(Path.GetFileName(saved)) is { } piece)
+                    ShowLog($"This is part {piece.Part} of {piece.Count} of one model. Download the other parts from the same page " +
+                            "into the same folder" + (piece.Kind == SplitParts.Kind.ByteSplit
+                                ? "; this helper joins them when you download them with it." : "; TalkBuddy lists them as one model."));
+                SetStatus($"Downloaded to {folder}");
+            }
+            else
+            {
+                ShowLog($"This model comes in {plan.Count} parts. Downloading all of them into one folder.");
+                if (plan.JoinedName is { } already && File.Exists(Path.Combine(folder, already)))
                 {
-                    var root = Path.GetPathRoot(folder);
-                    if (!string.IsNullOrEmpty(root))
-                    {
-                        var drive = new DriveInfo(root);
-                        if (drive.AvailableFreeSpace < totalBytes)
-                            lowSpace = $"Not enough disk space: {FormatBytes(drive.AvailableFreeSpace)} free, but the file is {FormatBytes(totalBytes)}.";
-                    }
+                    ShowLog($"{already} is already here, so there's nothing to download.");
+                    SetStatus("Already downloaded");
+                    return;
                 }
-                catch { /* DriveInfo unavailable, non-fatal */ }
-                if (lowSpace != null) throw new InvalidOperationException(lowSpace);
-            }
-
-            if (totalBytes > 25_000_000_000L)
-                ShowLog($"Large file: {FormatBytes(totalBytes)}. This will take a while.");
-
-            ShowLog($"Saving to: {finalPath}");
-            SetStatus($"Downloading {filename}…");
-
-            long downloaded = 0;
-            using (var contentStream = await response.Content.ReadAsStreamAsync(ct))
-            using (var fileStream    = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
-            {
-
-            var  buffer     = new byte[81920];
-            var  startTime  = DateTime.UtcNow;
-            int  read;
-
-            // First bytes of the download — validated against the claimed extension as soon
-            // as enough have arrived, so a mislabeled executable aborts immediately instead
-            // of after a 10 GB transfer
-            var  headerBytes   = new byte[16];
-            int  headerFilled  = 0;
-            bool headerChecked = false;
-
-            while ((read = await contentStream.ReadAsync(buffer, ct)) > 0)
-            {
-                if (!headerChecked)
+                var paths = new List<string>();
+                for (int i = 0; i < plan.Count; i++)
                 {
-                    var take = Math.Min(read, headerBytes.Length - headerFilled);
-                    Array.Copy(buffer, 0, headerBytes, headerFilled, take);
-                    headerFilled += take;
-                    if (headerFilled == headerBytes.Length)
+                    var have = Path.Combine(folder, plan.FileNames[i]);
+                    if (File.Exists(have))
                     {
-                        ValidateFirstBytes(ext, headerBytes, headerFilled);
-                        headerChecked = true;
+                        ShowLog($"Part {i + 1} of {plan.Count} is already here.");
+                        paths.Add(have);
+                        continue;
                     }
+                    // Plain byte splits: only the first part starts with the model's own header.
+                    bool checkHeader = plan.Kind == SplitParts.Kind.GgufSplit || i == 0;
+                    paths.Add(await DownloadOneAsync(plan.Urls[i], folder, $"part {i + 1} of {plan.Count}", checkHeader, Track, ct));
                 }
-                await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
-                downloaded += read;
-                UpdateProgress(downloaded, totalBytes, startTime);
+                if (plan.JoinedName is { } joinedName)
+                {
+                    var joined = Path.Combine(folder, joinedName);
+                    SetStatus("Joining the parts into one model…");
+                    ShowLog($"Joining the {plan.Count} parts into {joinedName}…");
+                    Track(joined + ".joining");
+                    var start = DateTime.UtcNow;
+                    long total = paths.Sum(p => new FileInfo(p).Length);
+                    await SplitParts.JoinAsync(paths, joined,
+                        new Progress<double>(f => UpdateProgress((long)(f * total), total, start)), ct);
+                    Track(null);
+                    ShowLog($"Done. Saved as {joined}");
+                }
+                else ShowLog("Done. TalkBuddy lists the parts as one model; keep them together in this folder.");
+                SetStatus($"All {plan.Count} parts downloaded to {folder}");
             }
-
-            // Files smaller than the header buffer still get checked once at EOF
-            if (!headerChecked)
-                ValidateFirstBytes(ext, headerBytes, headerFilled);
-
-            await fileStream.FlushAsync(ct);
-            } // streams closed here so the .part file can be renamed
-
-            if (totalBytes > 0 && downloaded != totalBytes)
-                throw new IOException(
-                    $"Download incomplete: received {FormatBytes(downloaded)} of {FormatBytes(totalBytes)}.");
-
-            // Last safety net: a GGUF model that arrived without its .gguf name still gets one, so
-            // TalkBuddy (which lists *.gguf) can see it.
-            if (!finalPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && StartsWithGguf(destPath))
-            {
-                finalPath += ".gguf";
-                ShowLog($"Named it {Path.GetFileName(finalPath)} (it's a GGUF model).");
-            }
-
-            File.Move(destPath, finalPath); // throws if something appeared at the target meanwhile
-            destPath = null;                // nothing left to clean up
-
-            ShowLog($"Done. Saved as {finalPath}");
-            SetStatus($"Downloaded to {folder}");
             DownloadProgress.Value = 100;
         }
         catch (OperationCanceledException)
@@ -491,7 +420,7 @@ public partial class ModelDownloaderWindow : Window
         }
         catch (InvalidOperationException ex)
         {
-            ShowLog($"🛑 Blocked: {ex.Message}");
+            ShowLog($"Blocked: {ex.Message}");
             SetStatus("Download blocked. See What happened for details.");
             TryDeletePartial(destPath);
         }
@@ -508,6 +437,143 @@ public partial class ModelDownloaderWindow : Window
             _dlCts = null;
             SetDownloadingState(false);
         }
+    }
+
+    /// <summary>
+    /// One file: every redirect validated, streamed to "{name}.part", first bytes checked against what the
+    /// name claims (unless <paramref name="checkHeader"/> is false, for the middle of a byte-split model), size
+    /// checked, then renamed. <paramref name="tracking"/> hears the .part path so a failure can delete it.
+    /// Returns the saved path. Throws on any problem.
+    /// </summary>
+    private async Task<string> DownloadOneAsync(string url, string folder, string? partNote, bool checkHeader,
+        Action<string?> tracking, CancellationToken ct)
+    {
+        ShowLog($"Connecting to {url}…");
+        SetStatus(partNote is null ? "Connecting…" : $"Connecting ({partNote})…");
+        string? destPath;
+        // Every hop (including the first) is validated before it is requested
+        using var response = await SendValidatedAsync(new Uri(url), ct);
+        response.EnsureSuccessStatusCode();
+
+        // A login/landing page saved as a "model" is a common silent failure
+        var mediaType = response.Content.Headers.ContentType?.MediaType;
+        if (string.Equals(mediaType, "text/html", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidOperationException(
+                "The site returned a web page instead of a file (you may need to log in on the site first).");
+
+        var filename = ExtractFilename(response, url);
+
+        // Block known-dangerous extensions regardless of what the user selected
+        var ext = Path.GetExtension(filename);
+        if (_blockedExtensions.Contains(ext))
+            throw new InvalidOperationException(
+                $"The server is sending a '{ext}' file, which is not a model format. Download cancelled for your safety.");
+
+        if (!_modelExtensions.Contains(ext) && !string.IsNullOrEmpty(ext))
+            ShowLog($"Note: '{ext}' is an unusual extension for a model file. Continuing anyway.");
+
+        var finalPath = Path.Combine(folder, filename);
+
+        // Abort if Content-Disposition tried to escape the destination folder
+        if (!PathIsUnderFolder(finalPath, folder))
+            throw new InvalidOperationException(
+                "The server specified a path that would save the file outside your models folder. Download cancelled for your safety.");
+
+        // Never overwrite an existing file (a failed download used to delete the user's model)
+        if (File.Exists(finalPath))
+            throw new InvalidOperationException(
+                $"A file named \"{filename}\" already exists in your models folder. Rename or move it first, then download again.");
+
+        Directory.CreateDirectory(folder);
+        destPath = finalPath + ".part"; // only the .part file is ever deleted on failure
+        tracking(destPath);
+
+        var totalBytes = response.Content.Headers.ContentLength ?? -1L;
+        ShowLog($"File: {filename}");
+        ShowLog(totalBytes > 0 ? $"Size: {FormatBytes(totalBytes)}" : "Size: unknown");
+
+        // Disk space check (aborts when free space is below the known size)
+        string? lowSpace = null;
+        if (totalBytes > 0)
+        {
+            try
+            {
+                var root = Path.GetPathRoot(folder);
+                if (!string.IsNullOrEmpty(root))
+                {
+                    var drive = new DriveInfo(root);
+                    if (drive.AvailableFreeSpace < totalBytes)
+                        lowSpace = $"Not enough disk space: {FormatBytes(drive.AvailableFreeSpace)} free, but the file is {FormatBytes(totalBytes)}.";
+                }
+            }
+            catch { /* DriveInfo unavailable, non-fatal */ }
+            if (lowSpace != null) throw new InvalidOperationException(lowSpace);
+        }
+
+        if (totalBytes > 25_000_000_000L)
+            ShowLog($"Large file: {FormatBytes(totalBytes)}. This will take a while.");
+
+        ShowLog($"Saving to: {finalPath}");
+        SetStatus(partNote is null ? $"Downloading {filename}…" : $"Downloading {partNote}: {filename}…");
+
+        long downloaded = 0;
+        using (var contentStream = await response.Content.ReadAsStreamAsync(ct))
+        using (var fileStream    = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
+        {
+
+        var  buffer     = new byte[81920];
+        var  startTime  = DateTime.UtcNow;
+        int  read;
+
+        // First bytes of the download — validated against the claimed extension as soon
+        // as enough have arrived, so a mislabeled executable aborts immediately instead
+        // of after a 10 GB transfer
+        var  headerBytes   = new byte[16];
+        int  headerFilled  = 0;
+        bool headerChecked = false;
+
+        while ((read = await contentStream.ReadAsync(buffer, ct)) > 0)
+        {
+            if (!headerChecked)
+            {
+                var take = Math.Min(read, headerBytes.Length - headerFilled);
+                Array.Copy(buffer, 0, headerBytes, headerFilled, take);
+                headerFilled += take;
+                if (headerFilled == headerBytes.Length)
+                {
+                    if (checkHeader) ValidateFirstBytes(ext, headerBytes, headerFilled);
+                    headerChecked = true;
+                }
+            }
+            await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
+            downloaded += read;
+            UpdateProgress(downloaded, totalBytes, startTime);
+        }
+
+        // Files smaller than the header buffer still get checked once at EOF
+        if (!headerChecked && checkHeader)
+            ValidateFirstBytes(ext, headerBytes, headerFilled);
+
+        await fileStream.FlushAsync(ct);
+        } // streams closed here so the .part file can be renamed
+
+        if (totalBytes > 0 && downloaded != totalBytes)
+            throw new IOException(
+                $"Download incomplete: received {FormatBytes(downloaded)} of {FormatBytes(totalBytes)}.");
+
+        // Last safety net: a GGUF model that arrived without its .gguf name still gets one, so
+        // TalkBuddy (which lists *.gguf) can see it.
+        if (!finalPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && StartsWithGguf(destPath))
+        {
+            finalPath += ".gguf";
+            ShowLog($"Named it {Path.GetFileName(finalPath)} (it's a GGUF model).");
+        }
+
+        File.Move(destPath, finalPath); // throws if something appeared at the target meanwhile
+        tracking(null);                 // nothing left to clean up
+
+        ShowLog($"Done. Saved as {finalPath}");
+        return finalPath;
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
