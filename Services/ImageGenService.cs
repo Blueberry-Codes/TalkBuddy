@@ -770,7 +770,9 @@ public class ImageGenService : IDisposable
     private async Task LoadWithEngineAsync(string fullPath, CancellationToken ct)
     {
         var arch = InspectModel(fullPath);
-        var offload = LowVramMode || await Task.Run(() => ExceedsVram(fullPath), ct);
+        // The engine always keeps weights in RAM and copies them to the card, at full speed when they fit;
+        // it's only slower (and only worth saying so) when the model really doesn't fit.
+        var offload = await Task.Run(() => ExceedsVram(fullPath), ct);
         var files = new PictureModelFiles(fullPath, arch.IsDiffusionOnly, VaePath, ClipLPath, ClipGPath, T5xxlPath,
             LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode);
         _engine ??= new PictureEngineHost();

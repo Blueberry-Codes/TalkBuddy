@@ -31,13 +31,19 @@ public static class ModelFolders
         return list;
     }
 
-    /// <summary>Vision projector files sit next to models but aren't chat models themselves.</summary>
+    /// <summary>
+    /// Helper files that sit next to models but can't be talked to: vision projectors ("mmproj") and
+    /// speculative-decoding drafts (EAGLE heads, "-draft" files).
+    /// </summary>
     public static bool IsProjector(string path)
     {
         var name = Path.GetFileName(path);
         return name.StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)
             || name.Contains("-mmproj", StringComparison.OrdinalIgnoreCase)
-            || name.Contains(".mmproj", StringComparison.OrdinalIgnoreCase);
+            || name.Contains(".mmproj", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("eagle", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("-eagle", StringComparison.OrdinalIgnoreCase)
+            || name.Contains("-draft", StringComparison.OrdinalIgnoreCase);
     }
 
     /// <summary>All chat model files (.gguf, top level of each folder), sorted by name.</summary>

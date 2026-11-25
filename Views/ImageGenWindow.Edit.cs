@@ -41,8 +41,8 @@ public partial class ImageGenWindow
         "Describe how the whole picture should look afterwards, for example: \"the same scene at night, moonlight, glowing windows\". Faces and small details can shift a little.";
     private const string DescribeHint =
         "Type the change as an instruction, for example: \"remove the man in the blue shirt\" or \"make it night with glowing lanterns\". "
-        + "This needs an edit model such as Qwen-Image-Edit or FLUX Kontext, which are large: expect it to be slow on most computers. "
-        + "Edit models usually work best with a CFG around 2.5 (Advanced).";
+        + "This needs a model that can edit: FLUX.2 klein is small and quick; Qwen-Image-Edit and FLUX Kontext are larger and slower. "
+        + "Qwen-Image-Edit works best with a CFG around 2.5 (Advanced); FLUX.2 klein uses 1.";
     private const string PaintHint =
         "Paint over what you want to change, then describe what should be there instead. To remove someone, paint over them (and their shadow) and describe the background, for example: \"empty wooden dock, calm water\".";
 
@@ -119,6 +119,13 @@ public partial class ImageGenWindow
             && !LooksLikeEditModel(Path.GetFileName(path));
     }
 
+    /// <summary>FLUX.2 models edit from a reference picture by design, whatever their file name.</summary>
+    private bool SelectedModelEditsNatively()
+    {
+        var path = SelectedImageModelPath();
+        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.Flux2;
+    }
+
     private static bool LooksLikeEditModel(string name) =>
         name.Contains("edit", StringComparison.OrdinalIgnoreCase) || name.Contains("kontext", StringComparison.OrdinalIgnoreCase);
 
@@ -130,9 +137,9 @@ public partial class ImageGenWindow
         if (DescribeTool && _selectedModelFile is { } name)
         {
             if (SelectedModelCannotFollowInstructions())
-                hint += $"\n\n⚠ {name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
-            else if (!name.Contains("edit", StringComparison.OrdinalIgnoreCase) && !name.Contains("kontext", StringComparison.OrdinalIgnoreCase))
-                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name). It may ignore your instruction.";
+                hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
+            else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
+                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2). It may ignore your instruction.";
         }
         EditHintText.Text = hint;
     }

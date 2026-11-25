@@ -49,11 +49,17 @@ public static class GpuInfo
         }
     }
 
+    /// <summary>
+    /// Graphics cards the engines can actually use: the NVIDIA ones when there are any (CUDA can't use
+    /// a Radeon built into the processor), otherwise every discrete card.
+    /// </summary>
+    public static IReadOnlyList<DiscreteGpu> UsableGpus => CudaGpus.Count > 0 ? CudaGpus : DiscreteGpus;
+
     public static string VramLabel
     {
         get
         {
-            var gpus = DiscreteGpus;
+            var gpus = UsableGpus;
             if (gpus.Count == 0) return "VRAM: no discrete GPU detected";
             if (gpus.Count == 1) return $"Detected: {gpus[0].Name}  ({Gb(gpus[0].VramBytes)} VRAM)";
             long total = 0;
@@ -66,7 +72,7 @@ public static class GpuInfo
     public static (string Badge, string Tip) FitHint(long fileSizeBytes)
     {
         if (fileSizeBytes <= 0) return ("", "");
-        var gpus = DiscreteGpus;
+        var gpus = UsableGpus;
         if (gpus.Count == 0) return ("", "");
 
         long needed = (long)(fileSizeBytes * 1.15); // 15% overhead for KV cache / activations

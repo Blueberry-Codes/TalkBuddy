@@ -201,6 +201,8 @@ public partial class ImageGenWindow : Window
         LowVramSwitch.IsChecked    = _settings.ImageGenLowVram;
         _imgGen.LowVramMode        = _settings.ImageGenLowVram;
         _imgGen.UseEngine          = PictureEngineHost.ShouldUse(_settings);
+        if (_imgGen.UseEngine)
+            LowVramHint.Text = "Uses less graphics memory and pauses the chat model while painting, leaving room for both. Big models run either way.";
         _imgGen.LoraFolder         = _settings.LoraModelsFolder;
         _imgGen.ActiveLoras        = _settings.ActiveLoras;
 
@@ -286,9 +288,10 @@ public partial class ImageGenWindow : Window
             var size      = sizeBytes > 0 ? FormatBytes(sizeBytes) : "";
             // Tag GGUF image models as experimental (only here — GGUF is the normal,
             // fully-supported format for chat models, so the chat picker is untouched).
-            var isGguf = f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase);
+            // The built-in picture engine runs GGUF picture models fully; only the classic one is shaky.
+            var isGguf = f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine;
             var label  = isGguf
-                ? (string.IsNullOrEmpty(size) ? "⚗ GGUF (experimental)" : $"{size}  ·  ⚗ experimental")
+                ? (string.IsNullOrEmpty(size) ? "GGUF (experimental here)" : $"{size}  ·  experimental with the classic engine")
                 : size;
             return new ModelInfo(f, Path.GetFileNameWithoutExtension(f),
                 label, BackendType.LLamaSharp, sizeBytes);
@@ -316,8 +319,14 @@ public partial class ImageGenWindow : Window
             _imgGen.ForceReloadOnNext();
         ImgStatus.Text = $"Model selected: {result.Id}";
         UpdateModelRequirements();
-        // A different model usually needs different settings (size, steps, CFG, sampler).
-        if (previousModel != result.Id) ApplyRecommendedSettings(announceUnknown: false);
+        // A different model usually needs different settings (size, steps, CFG, sampler) and its own
+        // VAE and text encoder.
+        if (previousModel != result.Id)
+        {
+            var matched = AutoPickCompanions(modelPath);
+            ApplyRecommendedSettings(announceUnknown: false);
+            if (matched is not null) ImgStatus.Text = $"{ImgStatus.Text} {matched}".Trim();
+        }
     }
 
     // ── Mode / visibility ─────────────────────────────────────────────────
@@ -457,7 +466,7 @@ public partial class ImageGenWindow : Window
 
         if (!info.IsDiffusionOnly)
         {
-            ModelReqLabel.Text       = $"✅ {info.Label}: ready to use (VAE and text encoder are built in).";
+            ModelReqLabel.Text       = $"✓ {info.Label}: ready to use (VAE and text encoder are built in).";
             ModelReqBorder.IsVisible = true;
             return;
         }
@@ -507,14 +516,14 @@ public partial class ImageGenWindow : Window
 
         // Generic, requirement-first wording (no brand names) — we report what the model
         // needs, not a family name we can't always be sure of.
-        var lines = new List<string> { $"{(allHave ? "✅" : "⚠")} {info.Label}" };
+        var lines = new List<string> { $"{(allHave ? "✓" : "!")} {info.Label}" };
         lines.Add(allHave ? "All required file types selected." : $"Needs: {info.Needs}");
         lines.Add("(check the model's page to confirm the exact files)");
         if (parts.Count > 0) lines.Add(string.Join("    ", parts));
 
-        // GGUF image models are only experimentally supported by the engine.
-        if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
-            lines.Add("⚗ GGUF image support is experimental. If it won't load, use the model's .safetensors version.");
+        // GGUF picture models are only experimentally supported by the classic engine.
+        if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine)
+            lines.Add("Note: the classic engine's GGUF support is experimental. If it won't load, use the model's .safetensors version, or the built-in picture engine.");
 
         ModelReqLabel.Text       = string.Join("\n", lines);
         ModelReqBorder.IsVisible = true;

@@ -756,7 +756,7 @@ Check("FLUX.2 files are told apart from FLUX.1 and get klein defaults", () =>
         string Fake(string name, string tensors)
         {
             var path = System.IO.Path.Combine(dir, name);
-            File.WriteAllBytes(path, Encoding.ASCII.GetBytes("GGUF   " + tensors));
+            File.WriteAllBytes(path, Encoding.ASCII.GetBytes("GGUF\x03\0\0\0" + tensors));
             return path;
         }
         var flux1 = ModelInspector.Inspect(Fake("flux1.gguf", "double_blocks.0.img_attn.qkv.weight single_blocks.0.linear1.weight"));
@@ -767,6 +767,39 @@ Check("FLUX.2 files are told apart from FLUX.1 and get klein defaults", () =>
         Require(ImageRecipes.For(flux2, "flux-2-klein-base-4b.gguf") is { Steps: > 10 }, "klein base needs more steps.");
     }
     finally { try { Directory.Delete(dir, true); } catch { } }
+});
+Check("Picking a picture model matches its VAE and text encoder and clears encoders it doesn't use", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var img = Dir("img"); var vae = Dir("vae"); var te = Dir("te");
+    string Put(string dir, string name, string text = "x")
+    {
+        var path = System.IO.Path.Combine(dir, name);
+        File.WriteAllBytes(path, Encoding.ASCII.GetBytes("GGUF\x03\0\0\0" + text));
+        return path;
+    }
+    var klein = Put(img, "flux-2-klein-4b-Q8_0.gguf", "double_blocks.0.x.weight single_blocks.0.x.weight double_stream_modulation_img.lin.weight");
+    var zimage = Put(img, "z_image_turbo-Q6_K.gguf", "layers.0.adaLN_modulation.0.weight cap_embedder.0.weight");
+    foreach (var v in new[] { "ae.safetensors", "flux2-vae.safetensors", "wan2.2_vae.safetensors" }) Put(vae, v);
+    foreach (var e in new[] { "Qwen3-4B-Q4_K_M.gguf", "t5xxl_fp16.safetensors", "umt5-xxl-encoder-Q8_0.gguf" }) Put(te, e);
+    var settings = new AppSettings
+    {
+        ImageModelsFolder = img, VaeModelsFolder = vae, TextEncodersFolder = te,
+        LastImageModelName = "z_image_turbo-Q6_K.gguf", LastVaeName = "ae.safetensors",
+        LastT5xxlName = "Qwen3-4B-Q4_K_M.gguf",   // a leftover in the wrong slot, as found on a real PC
+    };
+    var studio = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { });
+    studio.Show(); Drain();
+    var matched = Invoke(studio, "AutoPickCompanions", klein) as string;
+    Require(Find<ComboBox>(studio, "VaeCombo").SelectedItem as string == "flux2-vae.safetensors", "FLUX.2 should get the FLUX.2 VAE.");
+    Require(Find<ComboBox>(studio, "LlmCombo").SelectedItem as string == "Qwen3-4B-Q4_K_M.gguf", "klein 4B should get Qwen3 4B.");
+    Require(Find<ComboBox>(studio, "T5Combo").SelectedItem as string == "None" && settings.LastT5xxlName == "", "An unused T5 slot should be cleared.");
+    Require(matched is not null && matched.Contains("flux2-vae"), "The status should say what was matched.");
+    Invoke(studio, "AutoPickCompanions", zimage);
+    Require(Find<ComboBox>(studio, "VaeCombo").SelectedItem as string == "ae.safetensors" && settings.LastVaeName == "ae.safetensors", "Z-Image should go back to the FLUX.1 VAE.");
+    Require(Find<ComboBox>(studio, "LlmCombo").SelectedItem as string == "Qwen3-4B-Q4_K_M.gguf", "Z-Image keeps Qwen3 4B.");
+    studio.Close();
 });
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {

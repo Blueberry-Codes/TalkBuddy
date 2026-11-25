@@ -212,7 +212,7 @@
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel Spacing="2">
                                 <TextBlock Text="Low VRAM" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
-                                <TextBlock Text="Split the model between graphics card and memory: slower, but bigger models fit" Classes="hint"/>
+                                <TextBlock x:Name="LowVramHint" Text="Split the model between graphics card and memory: slower, but bigger models fit" Classes="hint"/>
                             </StackPanel>
                             <ToggleSwitch x:Name="LowVramSwitch" Grid.Column="1" OffContent="" OnContent="" VerticalAlignment="Center"
                                           IsCheckedChanged="LowVramSwitch_IsCheckedChanged"/>
