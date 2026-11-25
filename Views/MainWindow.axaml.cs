@@ -73,8 +73,7 @@ public partial class MainWindow : Window
         _toolExecutor = new ToolExecutor(_settings, _notes);
         _agentRunner  = new AgentRunner(_settings, _toolExecutor);
         _gbnfRunner   = new GbnfAgentRunner(_backend as LLamaSharpBackend, _toolExecutor, _settings);
-        WireAgentRunner();
-        WireGbnfRunner();
+        WireToolConfirmations();
 
         if (_backend is ILocalModelBackend llm)
             llm.OnLoadStatus += s => Dispatcher.UIThread.Post(() => SetStatus(s));
@@ -124,6 +123,15 @@ public partial class MainWindow : Window
             // A deliberate quit may end a native image call midway; that is not a crash to report.
             ImageGenService.ClearCrashFlag();
             _howToWin?.Close();
+        };
+        Closed += (_, _) =>
+        {
+            // Let go of the chat model, the engine and chat's picture helper. Only when nothing is
+            // mid-reply or mid-picture: a native call cut off halfway can crash on the way out, and
+            // the process ending cleans that case up anyway.
+            if (!ModelIsFree || _chatPainting) return;
+            try { (_backend as IDisposable)?.Dispose(); } catch { }
+            try { _chatPictures?.Dispose(); } catch { }
         };
 
         LoadSouls();
@@ -1051,46 +1059,29 @@ public partial class MainWindow : Window
     /// <summary>The tool confirmation on screen, if any, so Stop can answer it ("Don't allow").</summary>
     private ToolConfirmDialog? _openToolConfirm;
 
-    private void WireAgentRunner()
+    private void WireToolConfirmations()
     {
-        _agentRunner.ConfirmWrite = (toolName, path, contentPreview) =>
-        {
-            var tcs = new TaskCompletionSource<bool>();
-            Dispatcher.UIThread.Post(async () =>
-            {
-                try
-                {
-                    var dlg    = new ToolConfirmDialog(toolName, path, contentPreview);
-                    _openToolConfirm = dlg;
-                    var result = await dlg.ShowDialog<bool?>(this) == true;
-                    if (ReferenceEquals(_openToolConfirm, dlg)) _openToolConfirm = null;
-                    tcs.SetResult(result);
-                }
-                catch (Exception ex) { tcs.SetException(ex); }
-            });
-            return tcs.Task;
-        };
+        _agentRunner.ConfirmWrite = ConfirmToolAsync;
+        _gbnfRunner.ConfirmWrite  = ConfirmToolAsync;
     }
 
-    private void WireGbnfRunner()
+    /// <summary>Asks before a tool changes files. Both runners call this from their own thread.</summary>
+    private Task<bool> ConfirmToolAsync(string toolName, string path, string contentPreview)
     {
-        _gbnfRunner.ConfirmWrite = (toolName, path, contentPreview) =>
+        var tcs = new TaskCompletionSource<bool>();
+        Dispatcher.UIThread.Post(async () =>
         {
-            var tcs = new TaskCompletionSource<bool>();
-            Dispatcher.UIThread.Post(async () =>
+            try
             {
-                try
-                {
-                    var dlg    = new ToolConfirmDialog(toolName, path, contentPreview);
-                    _openToolConfirm = dlg;
-                    var result = await dlg.ShowDialog<bool?>(this) == true;
-                    if (ReferenceEquals(_openToolConfirm, dlg)) _openToolConfirm = null;
-                    tcs.SetResult(result);
-                }
-                catch (Exception ex) { tcs.SetException(ex); }
-            });
-            return tcs.Task;
-        };
+                var dlg    = new ToolConfirmDialog(toolName, path, contentPreview);
+                _openToolConfirm = dlg;
+                var result = await dlg.ShowDialog<bool?>(this) == true;
+                if (ReferenceEquals(_openToolConfirm, dlg)) _openToolConfirm = null;
+                tcs.SetResult(result);
+            }
+            catch (Exception ex) { tcs.SetException(ex); }
+        });
+        return tcs.Task;
     }
 
     // ── Helpers ────────────────────────────────────────────────────────────

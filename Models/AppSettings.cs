@@ -158,6 +158,7 @@ public class AppSettings
                     s.PromptHistory = s.ImagePromptHistory
                         .Select(p => new PromptHistoryEntry { Prompt = p })
                         .ToList();
+                s.Normalize();
                 return s;
             }
         }
@@ -180,87 +181,29 @@ public class AppSettings
 
     // Re-reads settings.json into the current instance so stale in-memory values
     // are replaced without needing to restart the app (e.g. after TalkBuddyOnline runs).
+    // Every public setting is copied, so a new setting can't be forgotten here (a hand-written
+    // copy once missed seven of them, including Gentle Animations and the photo-edit settings).
     public void ReloadFromDisk()
     {
         try
         {
-            var f = Load();
-            BackendType           = f.BackendType;
-            OllamaUrl             = f.OllamaUrl;
-            OllamaModel           = f.OllamaModel;
-            LlamaCppUrl           = f.LlamaCppUrl;
-            LLamaSharpGgufPath    = f.LLamaSharpGgufPath;
-            LLamaSharpModelsDir   = f.LLamaSharpModelsDir;
-            ImageModelsFolder     = f.ImageModelsFolder;
-            VideoModelsFolder     = f.VideoModelsFolder;
-            LastVideoModelName    = f.LastVideoModelName;
-            VaeModelsFolder       = f.VaeModelsFolder;
-            LastVaeName           = f.LastVaeName;
-            LoraModelsFolder      = f.LoraModelsFolder;
-            ActiveLoras           = f.ActiveLoras;
-            TextEncodersFolder    = f.TextEncodersFolder;
-            LastClipLName              = f.LastClipLName;
-            LastClipGName              = f.LastClipGName;
-            LastT5xxlName              = f.LastT5xxlName;
-            LastLlmEncoderName         = f.LastLlmEncoderName;
-            ControlNetModelsFolder     = f.ControlNetModelsFolder;
-            LastControlNetModelName    = f.LastControlNetModelName;
-            ImageGenBackend       = f.ImageGenBackend;
-            A1111Url              = f.A1111Url;
-            ForgeUrl              = f.ForgeUrl;
-            ComfyUiUrl            = f.ComfyUiUrl;
-            ImageSampler          = f.ImageSampler;
-            ImageCfgScale         = f.ImageCfgScale;
-            ImageSeed             = f.ImageSeed;
-            ImageWidth            = f.ImageWidth;
-            ImageHeight           = f.ImageHeight;
-            ImageSteps            = f.ImageSteps;
-            ImageKarras           = f.ImageKarras;
-            ImageHiresFix         = f.ImageHiresFix;
-            ImageHiresScale       = f.ImageHiresScale;
-            ImageHiresDenoising   = f.ImageHiresDenoising;
-            ModelsFolder          = f.ModelsFolder;
-            ExtraModelsFolders    = f.ExtraModelsFolders ?? new();
-            EngineChoiceMade      = f.EngineChoiceMade;
-            GpuModeAuto           = f.GpuModeAuto;
-            GpuMode               = f.GpuMode;
-            GpuLayers             = f.GpuLayers;
-            ContextSize           = f.ContextSize;
-            RepeatPenalty         = f.RepeatPenalty;
-            PromptHistory         = f.PromptHistory?.Count > 0 ? f.PromptHistory
-                                    : (f.ImagePromptHistory ?? new()).Select(p => new PromptHistoryEntry { Prompt = p }).ToList();
-            GenerationsFolder     = f.GenerationsFolder;
-            PromptLibrary         = f.PromptLibrary;
-            SoulModelBindings     = f.SoulModelBindings;
-            FavoriteImageModels   = f.FavoriteImageModels;
-            FavoriteChatModels    = f.FavoriteChatModels;
-            FavoriteLoraFiles     = f.FavoriteLoraFiles;
-            FavoriteSouls         = f.FavoriteSouls;
-            LockedSouls           = f.LockedSouls;
-            LastSoulName          = f.LastSoulName;
-            LastImageModelName    = f.LastImageModelName;
-            LastModelPath         = f.LastModelPath;
-            ShowWelcomeOnLaunch   = f.ShowWelcomeOnLaunch;
-            ChatFontSize          = f.ChatFontSize;
-            ThemeName             = f.ThemeName;
-            SimplifiedMode               = f.SimplifiedMode;
-            OfflineMode                  = f.OfflineMode;
-            WorkspaceFolder              = f.WorkspaceFolder;
-            ToolsEnabled                 = f.ToolsEnabled;
-            RequireConfirmationOnWrite   = f.RequireConfirmationOnWrite;
-            ToolSetMode                  = f.ToolSetMode;
-            ToolTieringEnabled           = f.ToolTieringEnabled;
-            ImageStudioSimpleMode        = f.ImageStudioSimpleMode;
-            ImageGenLowVram       = f.ImageGenLowVram;
-            ClassicPictureEngine  = f.ClassicPictureEngine;
-            PictureEnhancement    = string.IsNullOrEmpty(f.PictureEnhancement) ? "Off" : f.PictureEnhancement;
-            PauseChatWhilePainting = string.IsNullOrEmpty(f.PauseChatWhilePainting) ? "Auto" : f.PauseChatWhilePainting;
-            WindowWidth           = f.WindowWidth;
-            WindowHeight          = f.WindowHeight;
-            HasWindowPosition     = f.HasWindowPosition;
-            WindowX               = f.WindowX;
-            WindowY               = f.WindowY;
+            var fresh = Load();
+            foreach (var p in SettingProperties)
+                p.SetValue(this, p.GetValue(fresh));
         }
         catch { }
+    }
+
+    private static readonly System.Reflection.PropertyInfo[] SettingProperties =
+        typeof(AppSettings).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.CanRead && p.SetMethod?.IsPublic == true && p.GetIndexParameters().Length == 0)
+            .ToArray();
+
+    /// <summary>Fills gaps an older or hand-edited settings file can leave.</summary>
+    private void Normalize()
+    {
+        ExtraModelsFolders ??= new();
+        if (string.IsNullOrEmpty(PictureEnhancement)) PictureEnhancement = "Off";
+        if (string.IsNullOrEmpty(PauseChatWhilePainting)) PauseChatWhilePainting = "Auto";
     }
 }
