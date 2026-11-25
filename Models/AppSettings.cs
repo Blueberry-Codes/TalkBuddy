@@ -123,6 +123,18 @@ public class AppSettings
     public string PictureEnhancement    { get; set; } = "Off";
     /// <summary>Pause the chat model while painting: "Auto" (when both don't fit, or Low VRAM is on), "Always" or "Never".</summary>
     public string PauseChatWhilePainting { get; set; } = "Auto";
+
+    // ── Voice (Settings > Voice) ──
+    /// <summary>The voice used when a soul doesn't name its own (a Kokoro voice id such as "af_heart").</summary>
+    public string VoiceName { get; set; } = "af_heart";
+    /// <summary>Speaking speed, 0.7 to 1.4.</summary>
+    public float  VoiceSpeed { get; set; } = 1.0f;
+    /// <summary>Speak every reply as it arrives.</summary>
+    public bool   ReadRepliesAloud { get; set; } = false;
+    /// <summary>After speaking into the microphone: false = put the words in the message box, true = send them.</summary>
+    public bool   SendAfterSpeaking { get; set; } = false;
+    /// <summary>The Whisper model file name to listen with; empty = the quickest one found.</summary>
+    public string ListeningModelName { get; set; } = "";
     public double WindowWidth        { get; set; } = 1000;
     public double WindowHeight       { get; set; } = 720;
     // HasWindowPosition is the real "position was saved" flag — WindowX/Y can be
@@ -207,5 +219,8 @@ public class AppSettings
         ExtraModelsFolders ??= new();
         if (string.IsNullOrEmpty(PictureEnhancement)) PictureEnhancement = "Off";
         if (string.IsNullOrEmpty(PauseChatWhilePainting)) PauseChatWhilePainting = "Auto";
+        if (string.IsNullOrEmpty(VoiceName)) VoiceName = "af_heart";
+        if (VoiceSpeed is < 0.5f or > 2f) VoiceSpeed = 1.0f;
+        ListeningModelName ??= "";
     }
 }

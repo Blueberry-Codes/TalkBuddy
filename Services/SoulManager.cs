@@ -73,9 +73,9 @@ public class SoulManager
     }
 
     // Single writer for soul files so every window escapes values the same way.
-    // glow and forge are optional extras (see SoulPreset.Glow / SoulPreset.Forge); older readers ignore them.
+    // glow, voice and forge are optional extras (see SoulPreset.Glow / Voice / Forge); older readers ignore them.
     public static string BuildFileText(string name, string desc, string author, string version, string body,
-                                       string? glow = null, IReadOnlyDictionary<string, string>? forge = null)
+                                       string? glow = null, IReadOnlyDictionary<string, string>? forge = null, string? voice = null)
     {
         var sb = new System.Text.StringBuilder();
         sb.AppendLine("---");
@@ -84,6 +84,7 @@ public class SoulManager
         if (!string.IsNullOrEmpty(author)) sb.AppendLine($"author: {Quote(author)}");
         sb.AppendLine($"version: {Quote(version)}");
         if (!string.IsNullOrEmpty(glow))   sb.AppendLine($"glow: {Quote(glow)}");
+        if (!string.IsNullOrEmpty(voice))  sb.AppendLine($"voice: {Quote(voice)}");
         if (forge is not null)
             foreach (var (key, value) in forge)
                 if (IsForgeKey(key) && !string.IsNullOrEmpty(value)) sb.AppendLine($"{ForgePrefix}{key}: {Quote(value)}");
@@ -142,6 +143,7 @@ public class SoulManager
                 SystemPrompt = body,
                 FilePath     = path,
                 Glow         = fields.GetValueOrDefault("glow", ""),
+                Voice        = fields.GetValueOrDefault("voice", ""),
                 Forge        = forge
             };
         }

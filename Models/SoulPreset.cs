@@ -11,6 +11,8 @@ public class SoulPreset
 
     /// <summary>Glow colour name from <c>glow:</c> in the frontmatter (Amber, Violet, ...); empty = automatic.</summary>
     public string Glow         { get; init; } = "";
+    /// <summary>Speaking voice from <c>voice:</c> in the frontmatter (a Kokoro voice id); empty = Settings' voice.</summary>
+    public string Voice        { get; init; } = "";
 
     /// <summary>
     /// The Soul Forge recipe this soul was made from (<c>forge_*</c> frontmatter keys, key without the

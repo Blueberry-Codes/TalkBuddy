@@ -34,6 +34,13 @@
     <PackageReference Include="StableDiffusion.NET" Version="7.0.0" />
     <PackageReference Include="StableDiffusion.NET.Backend.Cpu" Version="7.0.0" />
     <PackageReference Include="StableDiffusion.NET.Backend.Cuda12.Windows" Version="7.0.0" />
+    <!-- Voice, all on this computer: Kokoro speaks (KokoroSharp MIT, Kokoro model Apache 2.0, MisakiSharp
+         pronunciation Apache 2.0, no espeak-ng), Whisper listens (Whisper.net MIT, whisper.cpp MIT), NAudio (MIT)
+         records and plays. Model files are only ever loaded from disk; the online helper downloads them. -->
+    <PackageReference Include="KokoroSharp.CPU" Version="0.8.5" />
+    <PackageReference Include="Whisper.net" Version="1.9.1" />
+    <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
+    <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
   </ItemGroup>
 
   <!-- Soul files -->

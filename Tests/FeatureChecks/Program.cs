@@ -523,6 +523,79 @@ Check("Prompt history, library and styles: Hearth lists, and clearing or deletin
     finally { try { Directory.Delete(dir, true); } catch { } }
 });
 
+Check("Voice: replies become plain sentences, code is never read out, and streaming waits for whole sentences", () =>
+{
+    var plain = SpeakableText.Clean("## Your plan\n\n**Bring** a *blanket* 🧺 and [the map](https://maps.example/x).\n- Sandwiches\n- Lemonade\n\n```python\nprint('hi')\n```\nSee https://example.com for more.");
+    Require(plain == "Your plan. Bring a blanket and the map. Sandwiches. Lemonade. There's some code on screen. See a link for more.", plain);
+    var pieces = SpeakableText.Sentences("Hello there. Dr. Smith arrived at 3.5 o'clock! Did you know? " + string.Join(" ", Enumerable.Repeat("This is a long sentence that keeps going on and on.", 12)));
+    Require(pieces[0].StartsWith("Hello there. Dr. Smith arrived at 3.5 o'clock!") && pieces.All(p => p.Length <= 290), string.Join(" | ", pieces));
+    Require(pieces[0].Length <= 125, "The first piece is short so speaking starts soon.");
+    Require(SpeakableText.SafeEnd("Hello there. How are", 0) == "Hello there.".Length, "An unfinished sentence waits.");
+    Require(SpeakableText.SafeEnd("Here you go:\n```\ncode. more code. ", 0) <= "Here you go:\n".Length, "An unclosed code block waits.");
+    Require(SpeakableText.SafeEnd("Done.", 0) == 0, "A sentence with nothing after it may still continue.");
+    Require(SpeakableText.SafeEnd("Mr. Fox said hi. Then", 0) == "Mr. Fox said hi.".Length, "Abbreviations don't end a sentence.");
+});
+
+Check("Voice: files are found in TalkBuddy's folders, souls carry their own voices, and silence is never transcribed", () =>
+{
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-voice-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    var overrideProp = typeof(VoiceFiles).GetProperty("FoldersOverride", BindingFlags.NonPublic | BindingFlags.Static)!;
+    try
+    {
+        foreach (var (n, size) in new[] { ("kokoro.onnx", 300), ("kokoro-fp16.onnx", 160), ("kokoro-zh-fp16.onnx", 160), ("ggml-small-q5_1.bin", 190), ("ggml-base-q5_1.bin", 60) })
+            File.WriteAllBytes(System.IO.Path.Combine(dir, n), new byte[size]);
+        overrideProp.SetValue(null, new List<string> { dir });
+        Require(System.IO.Path.GetFileName(VoiceFiles.SpeakingModel()) == "kokoro-fp16.onnx", "The half-size English model is preferred.");
+        var listening = VoiceFiles.ListeningModels().Select(System.IO.Path.GetFileName).ToList();
+        Require(string.Join(",", listening) == "ggml-base-q5_1.bin,ggml-small-q5_1.bin", string.Join(",", listening));
+        Require(System.IO.Path.GetFileName(VoiceFiles.ListeningModel("ggml-small-q5_1.bin")) == "ggml-small-q5_1.bin"
+                && System.IO.Path.GetFileName(VoiceFiles.ListeningModel("missing.bin")) == "ggml-base-q5_1.bin", "Settings' choice, else the quickest.");
+        Require(VoiceFiles.ListeningLabel(System.IO.Path.Combine(dir, "ggml-base-q5_1.bin")).StartsWith("Quick (base)"), "Plain labels.");
+    }
+    finally { overrideProp.SetValue(null, null); try { Directory.Delete(dir, true); } catch { } }
+
+    var souls = new SoulManager(); souls.LoadFromDirectory(System.IO.Path.Combine(AppContext.BaseDirectory, "Souls"));
+    Require(souls.FindByName("Dungeon GM")?.Voice == "bm_george" && souls.FindByName("Blank Slate")?.Voice == "", "Souls name their voices.");
+    Require(souls.Souls.Where(x => x.Voice.Length > 0).All(x => VoiceFiles.EnglishVoices.Any(v => v.Id == x.Voice)), "Every soul voice is one TalkBuddy offers.");
+    Require(SoulManager.BuildFileText("A", "", "", "1.0", "body", voice: "bf_emma").Contains("voice: \"bf_emma\""), "Saving keeps the voice.");
+
+    var tidy = typeof(VoiceIn).GetMethod("Tidy", BindingFlags.NonPublic | BindingFlags.Static)!;
+    Require((string)tidy.Invoke(null, [" [BLANK_AUDIO] Hello  there (music) "])! == "Hello there", "Whisper's sound markers are removed.");
+    var silence = new float[16000];
+    Require(VoiceIn.TranscribeAsync(silence, "no-model.bin").GetAwaiter().GetResult() == "", "Silence never reaches Whisper.");
+});
+
+Check("Voice: Kokoro speaks and Whisper writes it down (when the voice files are on this PC), and Stop silences at once", () =>
+{
+    var kokoro = VoiceFiles.SpeakingModel();
+    var whisper = VoiceFiles.ListeningModel("");
+    if (kokoro is null || whisper is null) { Console.WriteLine("   (skipped: no voice files on this PC)"); return; }
+    KokoroSharp.KokoroVoiceManager.LoadVoicesFromPath(VoiceFiles.VoicesFolder);
+    using var synth = KokoroSharp.KokoroWavSynthesizer.LoadModel(kokoro);
+    var pcm = synth.Synthesize("Good evening. Shall we plan a picnic by the lake?", KokoroSharp.KokoroVoiceManager.GetVoice("af_heart"));
+    var s24 = new float[pcm.Length / 2];
+    for (int i = 0; i < s24.Length; i++) s24[i] = BitConverter.ToInt16(pcm, i * 2) / 32768f;
+    var s16 = new float[s24.Length * 2 / 3];
+    for (int i = 0; i < s16.Length; i++) { double src = i * 1.5; int a = (int)src; s16[i] = (float)(s24[Math.Min(a, s24.Length - 1)] * (1 - (src - a)) + s24[Math.Min(a + 1, s24.Length - 1)] * (src - a)); }
+    var heard = Task.Run(() => VoiceIn.TranscribeAsync(s16, whisper)).GetAwaiter().GetResult();
+    Require(heard.Contains("picnic", StringComparison.OrdinalIgnoreCase) && heard.Contains("lake", StringComparison.OrdinalIgnoreCase), $"Whisper heard: {heard}");
+
+    using var voice = new VoiceOut(() => new SilentPlayer());
+    var changes = new System.Collections.Concurrent.ConcurrentQueue<bool>();
+    voice.SpeakingChanged += changes.Enqueue;
+    voice.Say("Hello there. This is TalkBuddy speaking quietly, into nothing at all.", "bm_george");
+    var sw = Stopwatch.StartNew();
+    while (voice.IsSpeaking && sw.Elapsed < TimeSpan.FromSeconds(60)) Thread.Sleep(50);
+    Require(!voice.IsSpeaking && changes.ToArray() is [true, false], $"Speaking started and ended ({string.Join(",", changes)}).");
+    voice.Say(string.Join(" ", Enumerable.Repeat("A very long story keeps going here.", 30)), "af_heart");
+    Thread.Sleep(300);
+    voice.Stop();
+    sw.Restart();
+    while (voice.IsSpeaking && sw.Elapsed < TimeSpan.FromSeconds(15)) Thread.Sleep(20);
+    Require(!voice.IsSpeaking && sw.Elapsed < TimeSpan.FromSeconds(12), $"Stop silenced it ({sw.Elapsed.TotalSeconds:F1}s).");
+});
+
 Check("Model picker: 'Quick on processor' only for Q4_0 and IQ4_NL, and only without a supported graphics card", () =>
 {
     var itemType = typeof(ModelPickerWindow).GetNestedType("PickerItem", BindingFlags.NonPublic)!;
@@ -1562,4 +1635,26 @@ sealed class ControlledBackend : ILLMBackend
         }
         finally { if (CleanupGate is { } cleanup) await cleanup.Task; }
     }
+}
+
+/// <summary>A player that takes the sound and makes none (checks must never play through the speakers).</summary>
+sealed class SilentPlayer : NAudio.Wave.IWavePlayer
+{
+    private NAudio.Wave.IWaveProvider? _source;
+    private volatile bool _running;
+    public float Volume { get; set; } = 1;
+    public NAudio.Wave.PlaybackState PlaybackState { get; private set; }
+    public NAudio.Wave.WaveFormat OutputWaveFormat => _source!.WaveFormat;
+    public event EventHandler<NAudio.Wave.StoppedEventArgs>? PlaybackStopped;
+    public void Init(NAudio.Wave.IWaveProvider waveProvider) => _source = waveProvider;
+    public void Play()
+    {
+        if (_running) return;
+        _running = true;
+        PlaybackState = NAudio.Wave.PlaybackState.Playing;
+        new Thread(() => { var buffer = new byte[4800]; while (_running) { _source!.Read(buffer, 0, buffer.Length); Thread.Sleep(5); } }) { IsBackground = true }.Start();
+    }
+    public void Stop() { _running = false; PlaybackState = NAudio.Wave.PlaybackState.Stopped; PlaybackStopped?.Invoke(this, new NAudio.Wave.StoppedEventArgs()); }
+    public void Pause() => Stop();
+    public void Dispose() => Stop();
 }

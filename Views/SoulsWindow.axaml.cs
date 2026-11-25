@@ -128,6 +128,7 @@ public partial class SoulsWindow : Window
     private string? _originTemplate;      // the same with {domain}, when known
     private readonly bool[] _keep = new bool[7];   // 0 archetype 1 tone 2 subject 3 quirk 4 quirk 5 speech 6 backstory
     private string _glow = "Amber";
+    private string _voice = "";   // the soul's speaking voice (Kokoro id); empty = Settings' voice
     private DispatcherTimer? _rollTimer;
     private Dictionary<string, SoulRecipe>? _historyRecipes;
 
@@ -367,6 +368,7 @@ public partial class SoulsWindow : Window
             PromptBox.Text = parsed.SystemPrompt;
             _loadedVersion = string.IsNullOrWhiteSpace(parsed.Version) ? "1.0" : parsed.Version;
             _glow = CanonicalGlow(parsed.Glow) ?? SoulColors.DefaultGlowName(parsed.Name);
+            _voice = parsed.Voice;
 
             var recipe = SoulRecipe.FromFields(parsed.Forge) ?? HistoryRecipeFor(parsed);
             _forged = recipe is not null;
@@ -398,6 +400,7 @@ public partial class SoulsWindow : Window
         _promptFollows = true;
         _descFollows = true;
         _loadedVersion = "1.0";
+        _voice = "";
         Array.Clear(_keep);
 
         _suppress = true;
@@ -842,7 +845,7 @@ public partial class SoulsWindow : Window
         {
             Directory.CreateDirectory(_soulsDir);
             var text = SoulManager.BuildFileText(name, desc, author, _loadedVersion, body, _glow,
-                                                 _forged ? ReadRecipe().ToFields() : null);
+                                                 _forged ? ReadRecipe().ToFields() : null, _voice);
             File.WriteAllText(destPath, text, Encoding.UTF8);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
