@@ -956,6 +956,39 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
     finally { try { Directory.Delete(dir, true); } catch { } }
 });
 
+Check("Opening one saved chat reads only its own file, and odd ids are refused", () =>
+{
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-store-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        var store = new ConversationStore(dir);
+        var record = new ConversationRecord { Title = "Owl library" };
+        record.Messages.Add(new ConversationMessage(MessageRole.User, "Tell me about owls"));
+        store.Save(record);
+        var loaded = store.Load(record.Id);
+        Require(loaded is not null && loaded.Title == "Owl library" && loaded.Messages.Count == 1, "A saved chat loads by id.");
+        Require(store.Load("missing") is null && store.Load("") is null, "Unknown ids give null.");
+        Require(store.Load("..\\" + record.Id) is null && store.Load("../" + record.Id) is null, "Ids that point outside the folder are refused.");
+        File.WriteAllText(System.IO.Path.Combine(dir, "broken.json"), "{ not json");
+        Require(store.Load("broken") is null, "A damaged file gives null instead of an error.");
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
+Check("Classic chat: thinking tags split over pieces are held back, and stray closing tags never reach the reply", () =>
+{
+    var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static;
+    var partial = typeof(LLamaSharpBackend).GetMethod("PartialTagLength", flags)!;
+    int Partial(string t) => (int)partial.Invoke(null, new object[] { t })!;
+    Require(Partial("Let me<th") == 3 && Partial("done</think") == 7 && Partial("x<") == 1 && Partial("<|chan") == 6, "Half tags are held back.");
+    Require(Partial("hello") == 0 && Partial("a < b") == 0 && Partial("<div>") == 0, "Ordinary text is not held back.");
+    var clean = typeof(LLamaSharpBackend).GetMethod("CleanResponse", flags)!;
+    string Clean(string t) => (string)clean.Invoke(null, new object[] { t })!;
+    Require(Clean("<channel|>In a hollow oak") == "In a hollow oak", Clean("<channel|>In a hollow oak"));
+    Require(Clean("<think>hmm</think>Hello") == "Hello" && Clean("<|channel>thought\nok<channel|>Hi") == "Hi", "Thinking blocks are removed.");
+    Require(Clean("<think>planning the story") == "", "An unfinished thought leaves no reply text.");
+});
+
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();

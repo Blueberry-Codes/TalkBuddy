@@ -685,8 +685,7 @@ public partial class MainWindow : Window
         {
             SaveChatTurn();
 
-            var records = _store.LoadAll();
-            var record = records.FirstOrDefault(r => r.Id == vm.Id);
+            var record = _store.Load(vm.Id);
             if (record is null) return;
 
             _currentConvo = record;
@@ -796,8 +795,7 @@ public partial class MainWindow : Window
         vm.Title = dlg.NewTitle.Trim();
         if (_currentConvo?.Id == vm.Id) _currentConvo.Title = vm.Title;
 
-        var records = _store.LoadAll();
-        var record = records.FirstOrDefault(r => r.Id == vm.Id);
+        var record = _store.Load(vm.Id);
         if (record is null) return;
         record.Title = vm.Title;
         _store.Save(record);

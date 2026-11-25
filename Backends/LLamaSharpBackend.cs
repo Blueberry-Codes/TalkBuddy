@@ -405,72 +405,88 @@ public class LLamaSharpBackend : ILocalModelBackend
         var thinking         = new StringBuilder();
         var loopBuf          = new StringBuilder();
         int loopTokenCount   = 0;
-        bool inThink         = false;
+        // Some chat templates open the thinking block themselves at the end of the prompt.
+        var preOpened        = OpenTags.FirstOrDefault(t => prompt.TrimEnd().EndsWith(t, StringComparison.Ordinal));
+        bool inThink         = preOpened is not null;
         bool responseStarted = false;
         var thinkClock       = System.Diagnostics.Stopwatch.StartNew();
         try
         {
-            await foreach (var token in executor.InferAsync(prompt, inferParams, ct))
+            // Reply text: shown as it comes, watched for a model repeating itself. True = stop.
+            bool EmitReply(string part)
             {
-                raw.Append(token);
-
-                // <think> for most models; <|channel> is Gemma 4's channel opener
-                if (!inThink && (token.Contains("<think>") || token.Contains("<|channel>")))
+                var clean = FilterToken(part);
+                if (string.IsNullOrEmpty(clean)) return false;
+                responseStarted = true;
+                loopBuf.Append(clean);
+                OnToken?.Invoke(clean);
+                // Loop check every 30 pieces, on the recent part only (not a copy of the whole reply).
+                if (++loopTokenCount % 30 == 0 && IsLooping(RecentText(loopBuf, 4000)))
                 {
-                    inThink = true;
-                    thinking.Clear();
-                    continue;
+                    OnToken?.Invoke("\n\n*(Auto-stopped: the model was repeating itself.)*");
+                    return true;
                 }
+                return false;
+            }
 
-                if (inThink)
+            // Show the thinking as it grows (like the built-in engine), so a long think doesn't look stuck.
+            void ShowThinkingSoFar()
+            {
+                if (thinkClock.ElapsedMilliseconds <= 400) return;
+                thinkClock.Restart();
+                var sofar = ThoughtText(thinking.ToString());
+                if (sofar.Length > 0) OnThinkingComplete?.Invoke(sofar);
+            }
+
+            // Splits text around thinking tags (<think> for most models, <|channel> for Gemma 4). True = stop.
+            bool HandleText(string text)
+            {
+                while (text.Length > 0)
                 {
-                    if (token.Contains("</think>") || token.Contains("<channel|>"))
+                    if (!inThink)
                     {
-                        inThink = false;
-
-                        // Gemma 4 prepends the channel name ("thought\n") — strip it, it's not content
-                        var thinkText = thinking.ToString().TrimStart();
-                        if (thinkText.StartsWith("thought", StringComparison.OrdinalIgnoreCase))
-                            thinkText = thinkText[7..].TrimStart('\n', '\r');
-                        thinkText = thinkText.Trim();
+                        int open = FindTag(text, OpenTags, out int len);
+                        if (EmitReply(open < 0 ? text : text[..open])) return true;
+                        if (open < 0) return false;
+                        inThink = true;
                         thinking.Clear();
-
-                        if (thinkText.Length > 0)
-                            OnThinkingComplete?.Invoke(thinkText);
-                        else if (responseStarted)
-                            break; // empty think block after response = model looping, stop cleanly
+                        text = text[(open + len)..];
                     }
                     else
                     {
-                        thinking.Append(token);
-                        // Show the thinking as it grows (like the built-in engine), not only once it ends,
-                        // so a long think doesn't look like nothing is happening.
-                        if (thinkClock.ElapsedMilliseconds > 400)
+                        int close = FindTag(text, CloseTags, out int len);
+                        if (close < 0)
                         {
-                            thinkClock.Restart();
-                            var sofar = thinking.ToString().TrimStart();
-                            if (sofar.StartsWith("thought", StringComparison.OrdinalIgnoreCase)) sofar = sofar[7..].TrimStart('\n', '\r');
-                            if (sofar.Trim().Length > 0) OnThinkingComplete?.Invoke(sofar.Trim());
+                            thinking.Append(text);
+                            ShowThinkingSoFar();
+                            return false;
                         }
-                    }
-                    continue;
-                }
-
-                var clean = FilterToken(token);
-                if (!string.IsNullOrEmpty(clean))
-                {
-                    responseStarted = true;
-                    loopBuf.Append(clean);
-                    OnToken?.Invoke(clean);
-
-                    // N-gram loop detection: check every 30 response tokens
-                    if (++loopTokenCount % 30 == 0 && IsLooping(loopBuf.ToString()))
-                    {
-                        OnToken?.Invoke("\n\n*(Auto-stopped: the model was repeating itself.)*");
-                        break;
+                        thinking.Append(text[..close]);
+                        inThink = false;
+                        var thinkText = ThoughtText(thinking.ToString());
+                        thinking.Clear();
+                        if (thinkText.Length > 0) OnThinkingComplete?.Invoke(thinkText);
+                        else if (responseStarted) return true;   // empty think block after the reply = looping, stop cleanly
+                        text = text[(close + len)..];
                     }
                 }
+                return false;
             }
+
+            string pending = "";
+            bool stop = false;
+            await foreach (var piece in executor.InferAsync(prompt, inferParams, ct))
+            {
+                raw.Append(piece);
+                // A tag can arrive split over two pieces ("<th" + "ink>"): hold back a possible half tag
+                // until the next piece shows what it is.
+                var text = pending + piece;
+                int hold = PartialTagLength(text);
+                pending = hold > 0 ? text[^hold..] : "";
+                if (hold > 0) text = text[..^hold];
+                if (stop = HandleText(text)) break;
+            }
+            if (!stop && pending.Length > 0) HandleText(pending);
             if (inThink && !responseStarted && !ct.IsCancellationRequested)
             {
                 // Out of room while still thinking: show the thinking and say what happened,
@@ -483,11 +499,11 @@ public class LLamaSharpBackend : ILocalModelBackend
                 OnComplete?.Invoke(note);
                 return;
             }
-            OnComplete?.Invoke(CleanResponse(raw.ToString()));
+            OnComplete?.Invoke(CleanResponse(preOpened + raw));
         }
         catch (OperationCanceledException)
         {
-            OnComplete?.Invoke(CleanResponse(raw.ToString()));
+            OnComplete?.Invoke(CleanResponse(preOpened + raw));
         }
         catch (Exception ex)
         {
@@ -500,6 +516,43 @@ public class LLamaSharpBackend : ILocalModelBackend
     }
 
     // ── Loop detection ────────────────────────────────────────────────────────
+
+    /// <summary>The last <paramref name="max"/> characters, without copying the whole reply each time.</summary>
+    private static string RecentText(StringBuilder sb, int max) =>
+        sb.Length <= max ? sb.ToString() : sb.ToString(sb.Length - max, max);
+
+    private static readonly string[] OpenTags  = ["<think>", "<|channel>"];
+    private static readonly string[] CloseTags = ["</think>", "<channel|>"];
+
+    /// <summary>Where the first of <paramref name="tags"/> starts in <paramref name="text"/>, or -1.</summary>
+    private static int FindTag(string text, string[] tags, out int length)
+    {
+        int best = -1; length = 0;
+        foreach (var tag in tags)
+        {
+            int i = text.IndexOf(tag, StringComparison.Ordinal);
+            if (i >= 0 && (best < 0 || i < best)) { best = i; length = tag.Length; }
+        }
+        return best;
+    }
+
+    /// <summary>Thinking text without Gemma 4's leading channel name ("thought").</summary>
+    private static string ThoughtText(string raw)
+    {
+        var t = raw.TrimStart();
+        if (t.StartsWith("thought", StringComparison.OrdinalIgnoreCase)) t = t[7..];
+        return t.Trim();
+    }
+
+    /// <summary>How many characters at the end of <paramref name="text"/> could be the start of a thinking tag.</summary>
+    internal static int PartialTagLength(string text)
+    {
+        int best = 0;
+        foreach (var tag in OpenTags.Concat(CloseTags))
+            for (int k = Math.Min(tag.Length - 1, text.Length); k > best; k--)
+                if (text.EndsWith(tag[..k], StringComparison.Ordinal)) { best = k; break; }
+        return best;
+    }
 
     private static bool IsLooping(string text)
     {
@@ -532,12 +585,14 @@ public class LLamaSharpBackend : ILocalModelBackend
     // Unclosed block (stopped or token-capped mid-think): strip from the opener to the end
     private static readonly Regex _unclosedThinkRx = new(
         @"<think>[\s\S]*$|<\|channel>[\s\S]*$", RegexOptions.Compiled);
+    private static readonly Regex _strayCloseRx = new(@"</think>\s*|<channel\|>\s*", RegexOptions.Compiled);
     private static readonly Regex _metricRx  = new(@"\|\d+\.\d+\|", RegexOptions.Compiled);
 
     private static string CleanResponse(string text)
     {
         text = _thinkRx.Replace(text, "");
         text = _unclosedThinkRx.Replace(text, "");
+        text = _strayCloseRx.Replace(text, "");   // a closing tag with no opener (seen with Gemma 4)
         text = _metricRx.Replace(text, "");
         text = _prefixRx.Replace(text, "");
         text = _suffixRx.Replace(text, "");

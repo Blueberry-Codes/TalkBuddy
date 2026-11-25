@@ -39,6 +39,22 @@ public class ConversationStore
         return [.. records.OrderByDescending(r => r.UpdatedAt)];
     }
 
+    /// <summary>
+    /// One conversation by id, reading only its own file (opening a chat used to read them all).
+    /// Null when it doesn't exist, can't be read, or the id isn't a plain file name.
+    /// </summary>
+    public ConversationRecord? Load(string id)
+    {
+        if (string.IsNullOrWhiteSpace(id) || id.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || id.Contains(".."))
+            return null;
+        var path = Path.Combine(_dir, $"{id}.json");
+        try
+        {
+            return File.Exists(path) ? JsonSerializer.Deserialize<ConversationRecord>(File.ReadAllText(path), _json) : null;
+        }
+        catch { return null; }   // same as LoadAll: a damaged file is skipped, not fatal
+    }
+
     public void Save(ConversationRecord record)
     {
         record.UpdatedAt = DateTime.UtcNow;
