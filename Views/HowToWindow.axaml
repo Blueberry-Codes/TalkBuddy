@@ -47,11 +47,11 @@
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Welcome to TalkBuddy"/>
                         <TreeViewItem Header="Your First Chat"/>
-                        <TreeViewItem Header="Optional Guided Chat"/>
+                        <TreeViewItem Header="Getting a Model"/>
                         <TreeViewItem Header="Choosing a Chat Model"/>
-                        <TreeViewItem Header="Model Memory Guide"/>
-                        <TreeViewItem Header="Model Speed and Quantization"/>
+                        <TreeViewItem Header="Model Sizes and Speed"/>
                         <TreeViewItem Header="What is a Soul?"/>
+                        <TreeViewItem Header="Optional Guided Chat"/>
                     </TreeViewItem>
 
                     <TreeViewItem>
@@ -64,13 +64,14 @@
                             </StackPanel>
                         </TreeViewItem.Header>
                         <TreeViewItem Header="Starting a New Conversation"/>
-                        <TreeViewItem Header="Your Conversation History"/>
-                        <TreeViewItem Header="Saving and Exporting Chats"/>
-                        <TreeViewItem Header="Copying Messages"/>
+                        <TreeViewItem Header="Your Journal"/>
+                        <TreeViewItem Header="Commands and Shortcuts"/>
+                        <TreeViewItem Header="Copying and Saving Chats"/>
                         <TreeViewItem Header="Retrying and Editing Messages"/>
+                        <TreeViewItem Header="Thinking Models"/>
+                        <TreeViewItem Header="Memory for a Conversation"/>
                         <TreeViewItem Header="What I Remember"/>
                         <TreeViewItem Header="Attaching Documents"/>
-                        <TreeViewItem Header="Keyboard Shortcuts"/>
                     </TreeViewItem>
 
                     <TreeViewItem>
@@ -84,8 +85,8 @@
                         </TreeViewItem.Header>
                         <TreeViewItem Header="What Are Souls?"/>
                         <TreeViewItem Header="Switching Souls"/>
-                        <TreeViewItem Header="Soul Manager"/>
-                        <TreeViewItem Header="Creating Souls with Soul Forge"/>
+                        <TreeViewItem Header="The Souls Window"/>
+                        <TreeViewItem Header="Forging a New Soul"/>
                         <TreeViewItem Header="Binding a Soul to a Model"/>
                     </TreeViewItem>
 
@@ -94,19 +95,21 @@
                             <StackPanel Orientation="Horizontal" Spacing="9">
                                 <controls:HearthIcon Data="{StaticResource IconPicture}" Size="14" VerticalAlignment="Center"
                                                      TextElement.Foreground="{DynamicResource TextAccent}"/>
-                                <TextBlock Text="Pictures" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                <TextBlock Text="Pictures and video" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
                         </TreeViewItem.Header>
-                        <TreeViewItem Header="What is Image Studio?"/>
-                        <TreeViewItem Header="Loading an Image Model"/>
-                        <TreeViewItem Header="Generating Your First Image"/>
-                        <TreeViewItem Header="Aspect Ratios and Image Size"/>
-                        <TreeViewItem Header="Enhancing Your Prompt"/>
-                        <TreeViewItem Header="Reproducing Images with Seeds"/>
-                        <TreeViewItem Header="Saving Your Images"/>
-                        <TreeViewItem Header="What Are LoRAs?"/>
-                        <TreeViewItem Header="What Are VAEs?"/>
+                        <TreeViewItem Header="The Lightbox"/>
+                        <TreeViewItem Header="Choosing a Picture Model"/>
+                        <TreeViewItem Header="Your First Picture"/>
+                        <TreeViewItem Header="Picture Size and Shape"/>
+                        <TreeViewItem Header="Changing a Photo"/>
+                        <TreeViewItem Header="Pictures in Chat"/>
+                        <TreeViewItem Header="Prompt Enhancement"/>
+                        <TreeViewItem Header="Bring to Life"/>
+                        <TreeViewItem Header="Your Album and Seeds"/>
+                        <TreeViewItem Header="Styles and VAEs"/>
+                        <TreeViewItem Header="Pictures and Chat Together"/>
                     </TreeViewItem>
 
                     <TreeViewItem>
@@ -114,31 +117,15 @@
                             <StackPanel Orientation="Horizontal" Spacing="9">
                                 <controls:HearthIcon Data="{StaticResource IconPanel}" Size="14" VerticalAlignment="Center"
                                                      TextElement.Foreground="{DynamicResource TextAccent}"/>
-                                <TextBlock Text="Settings and themes" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                <TextBlock Text="Settings" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
                         </TreeViewItem.Header>
-                        <TreeViewItem Header="Changing the Theme"/>
-                        <TreeViewItem Header="Text Size and Accessibility"/>
-                        <TreeViewItem Header="Simplified Mode"/>
-                        <TreeViewItem Header="Offline vs. Online Mode"/>
-                    </TreeViewItem>
-
-                    <TreeViewItem>
-                        <TreeViewItem.Header>
-                            <StackPanel Orientation="Horizontal" Spacing="9">
-                                <controls:HearthIcon Data="{StaticResource IconWrench}" Size="14" VerticalAlignment="Center"
-                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
-                                <TextBlock Text="Troubleshooting" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
-                                           Foreground="{DynamicResource TextPrimary}"/>
-                            </StackPanel>
-                        </TreeViewItem.Header>
-                        <TreeViewItem Header="Model Won't Load"/>
-                        <TreeViewItem Header="App Feels Slow or Stuck"/>
-                        <TreeViewItem Header="Image Generation Failed"/>
-                        <TreeViewItem Header="llama.cpp Server with GPU"/>
-                        <TreeViewItem Header="My Chat History is Empty"/>
-                        <TreeViewItem Header="Getting More Help"/>
+                        <TreeViewItem Header="Themes and Text Size"/>
+                        <TreeViewItem Header="Simple View"/>
+                        <TreeViewItem Header="Chat Engines"/>
+                        <TreeViewItem Header="Graphics Card Settings"/>
+                        <TreeViewItem Header="Staying Offline"/>
                     </TreeViewItem>
 
                     <TreeViewItem>
@@ -163,9 +150,26 @@
                                            Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
                         </TreeViewItem.Header>
-                        <TreeViewItem Header="Downloading New Models"/>
-                        <TreeViewItem Header="Setting Up Ollama"/>
-                        <TreeViewItem Header="What is Offline Mode?"/>
+                        <TreeViewItem Header="The Online Helper"/>
+                        <TreeViewItem Header="Downloading Models"/>
+                        <TreeViewItem Header="Ollama and Your Own Server"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconWrench}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Troubleshooting" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Model Won't Load"/>
+                        <TreeViewItem Header="Slow Replies"/>
+                        <TreeViewItem Header="I Ran Out of Room"/>
+                        <TreeViewItem Header="Picture or Video Failed"/>
+                        <TreeViewItem Header="My Journal is Empty"/>
+                        <TreeViewItem Header="Health Check and Logs"/>
                     </TreeViewItem>
 
                 </TreeView>

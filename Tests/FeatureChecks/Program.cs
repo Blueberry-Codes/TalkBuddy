@@ -447,6 +447,24 @@ Check("Help opens the optional guide only on request and connects it to the main
     Require(Find<ATextBox>(main, "InputBox").Text!.Contains("rainbow") && backend.SendCount == 0, "Help guide was not connected or sent a prompt automatically.");
     help.Close(); main.Close();
 });
+Check("Every Help topic in the list opens its own text, and no text has an em dash", () =>
+{
+    var help = new HowToWindow();
+    help.Show(); Drain();
+    var tree = Find<TreeView>(help, "HelpTree");
+    var leaves = tree.Items.OfType<TreeViewItem>().SelectMany(c => c.Items.OfType<TreeViewItem>()).ToList();
+    var names = (IReadOnlyCollection<string>)typeof(HowToWindow).GetProperty("TopicNames", BindingFlags.NonPublic | BindingFlags.Static)!.GetValue(null)!;
+    Require(leaves.Count == names.Count && leaves.Count >= 40, $"{leaves.Count} topics listed, {names.Count} written.");
+    foreach (var leaf in leaves)
+    {
+        tree.SelectedItem = leaf; Drain();
+        var title = Find<TextBlock>(help, "ContentTitle").Text;
+        var body = Find<SelectableTextBlock>(help, "ContentBody").Text ?? "";
+        Require(title == leaf.Header?.ToString() && body.Length > 100, $"Topic '{leaf.Header}' shows '{title}'.");
+        Require(!body.Contains('\u2014') && !title!.Contains('\u2014'), $"Topic '{leaf.Header}' has an em dash.");
+    }
+    help.Close();
+});
 Check("Model picker displays the selected model's memory advice", () =>
 {
     var model = new ModelInfo("small", "Small local model", "4 GB", BackendType.LLamaSharp, 4L << 30);
