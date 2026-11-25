@@ -46,6 +46,14 @@ public partial class ModelPickerWindow : Window
         /// <summary>A mixture-of-experts chat model (read from the file): quick even when it spills into RAM.</summary>
         public bool      IsExperts    { get; }
         public string    ExpertsTip   { get; } = "";
+        /// <summary>
+        /// No supported graphics card, and packed as Q4_0 or IQ4_NL: llama.cpp rearranges these for the processor's
+        /// fast instructions (AVX2/AVX-512, ARM), so they read prompts and answer noticeably quicker there.
+        /// </summary>
+        public bool      IsCpuQuick   { get; }
+        public const string CpuQuickTip = "Packed as Q4_0 or IQ4_NL, which the engine runs especially fast on a processor. " +
+                                          "A good choice for a computer without a graphics card.";
+        public string    CpuQuickTipText => CpuQuickTip;
 
         private static readonly Regex ParamsRx = new(@"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)[Bb](?![A-Za-z0-9])", RegexOptions.Compiled);
         private static readonly Regex QuantRx = new(@"(?<![A-Za-z0-9])((?:UD-)?I?Q\d(?:_[A-Z0-9]+)*|P?Q\d_\d|BF16|F16|F32|FP16|FP8)(?![A-Za-z0-9])",
@@ -61,6 +69,8 @@ public partial class ModelPickerWindow : Window
             Params = ParamsRx.Match(name) is { Success: true } p ? p.Groups[1].Value + "B" : "";
             Quant  = QuantRx.Match(name) is { Success: true } q ? q.Groups[1].Value.ToUpperInvariant() : "";
             FitBadge = ""; FitTip = ""; FitDot = Brushes.Transparent; FitBack = Brushes.Transparent;
+            IsCpuQuick = chatSystemRam >= 0 && GpuInfo.CudaGpus.Count == 0
+                         && Quant is "Q4_0" or "IQ4_NL";
             if (chatSystemRam >= 0 && info.Id.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
                 && GgufReader.Read(info.Id) is { IsMixtureOfExperts: true } meta)
             {

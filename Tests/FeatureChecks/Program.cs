@@ -523,6 +523,20 @@ Check("Prompt history, library and styles: Hearth lists, and clearing or deletin
     finally { try { Directory.Delete(dir, true); } catch { } }
 });
 
+Check("Model picker: 'Quick on processor' only for Q4_0 and IQ4_NL, and only without a supported graphics card", () =>
+{
+    var itemType = typeof(ModelPickerWindow).GetNestedType("PickerItem", BindingFlags.NonPublic)!;
+    object Item(string file) => Activator.CreateInstance(itemType, BindingFlags.Public | BindingFlags.Instance, null,
+        [new ModelInfo(file, file, "4 GB", BackendType.BuiltIn, 4L << 30), false, false, false, 32L << 30], null)!;
+    string Quant(object i) => (string)itemType.GetProperty("Quant")!.GetValue(i)!;
+    bool Quick(object i) => (bool)itemType.GetProperty("IsCpuQuick")!.GetValue(i)!;
+    var q40 = Item(@"C:\models\Llama-3.2-3B-Instruct-Q4_0.gguf");
+    var nl = Item(@"C:\models\Qwen3-4B-IQ4_NL.gguf");
+    var km = Item(@"C:\models\Qwen3-4B-Q4_K_M.gguf");
+    Require(Quant(q40) == "Q4_0" && Quant(nl) == "IQ4_NL" && Quant(km) == "Q4_K_M", $"{Quant(q40)} {Quant(nl)} {Quant(km)}");
+    bool noCard = GpuInfo.CudaGpus.Count == 0;
+    Require(Quick(q40) == noCard && Quick(nl) == noCard && !Quick(km), "The hint follows the packing and the graphics card.");
+});
 Check("Model picker displays the selected model's memory advice", () =>
 {
     var model = new ModelInfo("small", "Small local model", "4 GB", BackendType.LLamaSharp, 4L << 30);
