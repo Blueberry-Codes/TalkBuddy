@@ -66,7 +66,7 @@ public partial class ModelBrowserWindow : Window
         }
         else
         {
-            StatusLabel.Text = "WebView2 not installed — browser unavailable";
+            StatusLabel.Text = "The browser part of Windows (WebView2) is missing, so browsing is unavailable.";
         }
 
         RefreshWatchlistPanel();
@@ -95,7 +95,7 @@ public partial class ModelBrowserWindow : Window
     private void OnTitleChanged(object? sender, string title)
     {
         Dispatcher.UIThread.Post(() =>
-            Title = string.IsNullOrEmpty(title) ? "Model Browser" : $"Model Browser — {title}");
+            Title = string.IsNullOrEmpty(title) ? "Model browser" : $"Model browser: {title}");
     }
 
     private void OnNavStateChanged(object? sender, EventArgs e)
@@ -135,7 +135,7 @@ public partial class ModelBrowserWindow : Window
         Dispatcher.UIThread.Post(() =>
         {
             BlockedBanner.IsVisible = true;
-            StatusLabel.Text = $"⚠ Blocked: {Truncate(url, 60)}";
+            StatusLabel.Text = $"Stopped a link outside Hugging Face and Civitai: {Truncate(url, 60)}";
             _blockBannerCts?.Cancel();
             _blockBannerCts?.Dispose();
             _blockBannerCts = new CancellationTokenSource();
@@ -204,7 +204,7 @@ public partial class ModelBrowserWindow : Window
         _watchlistOpen = true;
         WatchlistPanel.IsVisible = true;
         BrowserGrid.ColumnDefinitions[1].Width = new GridLength(260);
-        WatchlistToggleBtn.Content = "📋 Watchlist ✕";
+        WatchlistToggleBtn.Content = "Hide watchlist";
     }
 
     private void CloseWatchlist()
@@ -212,7 +212,7 @@ public partial class ModelBrowserWindow : Window
         _watchlistOpen = false;
         WatchlistPanel.IsVisible = false;
         BrowserGrid.ColumnDefinitions[1].Width = new GridLength(0);
-        WatchlistToggleBtn.Content = "📋 Watchlist";
+        WatchlistToggleBtn.Content = "Watchlist";
     }
 
     private void RefreshWatchlistPanel()
@@ -223,7 +223,7 @@ public partial class ModelBrowserWindow : Window
         WatchlistEmpty.IsVisible = isEmpty;
         ClearAllBtn.IsVisible    = !isEmpty;
         WatchlistCount.Text      = isEmpty ? "0 saved" : $"{_favorites.Count} saved";
-        WatchlistToggleBtn.Content = _watchlistOpen ? "📋 Watchlist ✕" : "📋 Watchlist";
+        WatchlistToggleBtn.Content = _watchlistOpen ? "Hide watchlist" : "Watchlist";
 
         foreach (var fav in _favorites)
         {
@@ -237,8 +237,7 @@ public partial class ModelBrowserWindow : Window
             var titleBlock = new TextBlock
             {
                 Text              = capture.Title,
-                FontFamily        = new FontFamily("Segoe UI"),
-                FontSize          = 12,
+                FontSize          = 12.5,
                 TextTrimming      = TextTrimming.CharacterEllipsis,
                 VerticalAlignment = VerticalAlignment.Center,
                 Margin            = new Thickness(4, 4, 6, 4),
@@ -247,13 +246,20 @@ public partial class ModelBrowserWindow : Window
                 titleBlock.Foreground = brush;
             ToolTip.SetTip(titleBlock, capture.Url);
 
+            var ghost = this.FindResource("HearthGhost") as Avalonia.Styling.ControlTheme;
+            Control Icon(string key) => new TalkBuddy.Controls.HearthIcon
+            {
+                Data = this.FindResource(key) as Geometry, Size = 12,
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+            };
             var goBtn = new Button
             {
-                Content           = "▶",
+                Content           = Icon("IconPlay"),
+                Theme             = ghost,
                 Width             = 28,
-                Height            = 26,
-                FontSize          = 11,
-                Margin            = new Thickness(0, 0, 4, 0),
+                Height            = 28,
+                Padding           = new Thickness(0),
+                Margin            = new Thickness(0, 0, 2, 0),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             ToolTip.SetTip(goBtn, $"Go to: {capture.Title}");
@@ -265,10 +271,11 @@ public partial class ModelBrowserWindow : Window
 
             var removeBtn = new Button
             {
-                Content           = "✕",
-                Width             = 26,
-                Height            = 26,
-                FontSize          = 11,
+                Content           = Icon("IconX"),
+                Theme             = ghost,
+                Width             = 28,
+                Height            = 28,
+                Padding           = new Thickness(0),
                 VerticalAlignment = VerticalAlignment.Center,
             };
             ToolTip.SetTip(removeBtn, "Remove from watchlist");
@@ -305,7 +312,7 @@ public partial class ModelBrowserWindow : Window
                 _ => Dispatcher.UIThread.Post(() =>
                 {
                     _clearAllPending    = false;
-                    ClearAllBtn.Content = "Clear All";
+                    ClearAllBtn.Content = "Clear all";
                 }),
                 TaskContinuationOptions.OnlyOnRanToCompletion);
             return;
@@ -314,7 +321,7 @@ public partial class ModelBrowserWindow : Window
         _clearAllResetCts?.Dispose();
         _clearAllResetCts   = null;
         _clearAllPending    = false;
-        ClearAllBtn.Content = "Clear All";
+        ClearAllBtn.Content = "Clear all";
         _favorites.Clear();
         BrowserFavoritesStore.Save(_favorites);
         RefreshWatchlistPanel();
