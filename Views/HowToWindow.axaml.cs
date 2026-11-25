@@ -496,7 +496,7 @@ public partial class HowToWindow : Window
             Settings, Chat, "Chat engine" chooses what runs your chat model. Everything stays on this computer.
 
             • Built-in engine: runs llama.cpp beside TalkBuddy. Newer models, quicker replies in long chats, and Tools work. The online helper installs and updates it. Recommended.
-            • Classic engine: runs inside TalkBuddy itself, with nothing extra to install, for computers that never go online. It uses an NVIDIA graphics card when the card's runtime files are present (the helper's engines bring them).
+            • Classic engine: runs inside TalkBuddy itself, with nothing extra to install, for computers that never go online. It uses an NVIDIA graphics card when NVIDIA's runtime files are present: the helper's "Graphics card for the classic engines" installs them, and the built-in engines bring their own.
             • Ollama: talk through Ollama if you already use it.
             • Your own llama.cpp server: for a server you start yourself.
 

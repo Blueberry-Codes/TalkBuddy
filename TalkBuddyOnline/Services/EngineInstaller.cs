@@ -299,6 +299,88 @@ public sealed class EngineInstaller
         }
     }
 
+    // ── NVIDIA's runtime for the classic engines ────────────────────────────
+
+    /// <summary>
+    /// TalkBuddy's own copy of NVIDIA's CUDA runtime (cudart, cuBLAS, cuBLASLt) in {12,13} subfolders, shared by
+    /// every TalkBuddy on this PC. The classic engines (TalkBuddy's ClassicGpu) look here; without it they can only
+    /// borrow the files from the installed engines, or run on the processor.
+    /// </summary>
+    public static string ClassicRuntimeRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "CudaRuntime");
+
+    private static bool HasRuntimeFiles(string dir, int major) =>
+        File.Exists(Path.Combine(dir, $"cudart64_{major}.dll"))
+        && File.Exists(Path.Combine(dir, $"cublas64_{major}.dll"))
+        && File.Exists(Path.Combine(dir, $"cublasLt64_{major}.dll"));
+
+    public static bool HasClassicRuntime(int major) => HasRuntimeFiles(Path.Combine(ClassicRuntimeRoot, major.ToString()), major);
+
+    /// <summary>The CUDA versions this PC's driver can run, newest first. Empty without an NVIDIA card.</summary>
+    public static int[] ClassicRuntimeVersionsWanted()
+    {
+        if (RuntimeInformation.OSArchitecture != Architecture.X64) return [];
+        var cuda = NvidiaCudaVersion();
+        if (cuda is null || cuda.Major < 12) return [];
+        return cuda.Major >= 13 ? [13, 12] : [12];
+    }
+
+    /// <summary>
+    /// Downloads the runtime files the classic engines need. CUDA 12 comes from stable-diffusion.cpp's release
+    /// (12.8, the version the classic picture engine was tested with; llama.cpp only ships 12.4, which is older
+    /// than what the CUDA 12 builds expect), CUDA 13 from llama.cpp's (13.x, for RTX 50-series chat).
+    /// NVIDIA allows apps to ship these three files.
+    /// </summary>
+    public async Task InstallClassicRuntimeAsync(CancellationToken ct)
+    {
+        var wanted = ClassicRuntimeVersionsWanted();
+        if (wanted.Length == 0)
+            throw new InvalidOperationException(
+                "This computer has no NVIDIA graphics card with a CUDA 12 or newer driver, so the classic engines use Vulkan or the processor instead.");
+        foreach (var major in wanted)
+        {
+            if (HasClassicRuntime(major)) { Log?.Invoke($"The CUDA {major} runtime is already here."); continue; }
+            Asset? asset;
+            if (major == 12)
+            {
+                Log?.Invoke("Asking GitHub for stable-diffusion.cpp's CUDA 12 runtime…");
+                var release = await GetReleaseAsync("https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest", ct);
+                asset = release.Assets.FirstOrDefault(a => a.Name.StartsWith("cudart-", StringComparison.OrdinalIgnoreCase)
+                    && a.Name.Contains("win-cu12", StringComparison.OrdinalIgnoreCase) && a.Name.EndsWith("-x64.zip", StringComparison.OrdinalIgnoreCase));
+            }
+            else
+            {
+                Log?.Invoke($"Asking GitHub for llama.cpp's CUDA {major} runtime…");
+                var release = await ResolveReleaseAsync(ct);
+                asset = release.Assets
+                    .Where(a => a.Name.StartsWith("cudart-", StringComparison.OrdinalIgnoreCase)
+                             && Regex.IsMatch(a.Name, $@"win-cuda-{major}\.\d+-x64\.zip$", RegexOptions.IgnoreCase))
+                    .OrderByDescending(a => a.Name, StringComparer.OrdinalIgnoreCase)
+                    .FirstOrDefault();
+            }
+            if (asset is null) { Log?.Invoke($"No CUDA {major} runtime in the current release; skipped."); continue; }
+
+            var finalDir = Path.Combine(ClassicRuntimeRoot, major.ToString());
+            var work = finalDir + ".installing";
+            if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+            Directory.CreateDirectory(work);
+            try
+            {
+                await DownloadAndExtractAsync(asset, work, $"CUDA {major} runtime", ct, flatten: true);
+                if (!HasRuntimeFiles(work, major))
+                    throw new InvalidOperationException($"The CUDA {major} download didn't contain the expected files.");
+                if (Directory.Exists(finalDir)) Directory.Delete(finalDir, recursive: true);
+                Directory.Move(work, finalDir);
+                Log?.Invoke($"Installed the CUDA {major} runtime in {finalDir}");
+            }
+            catch
+            {
+                try { Directory.Delete(work, recursive: true); } catch { }
+                throw;
+            }
+        }
+    }
+
     private async Task DownloadAndExtractAsync(Asset asset, string dir, string what, CancellationToken ct, bool flatten = true)
     {
         Log?.Invoke($"Downloading the {what} ({asset.Size / 1_000_000.0:F0} MB)…");

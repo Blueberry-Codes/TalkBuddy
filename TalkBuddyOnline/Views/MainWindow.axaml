@@ -141,6 +141,26 @@
                     </StackPanel>
                 </Border>
 
+                <!-- NVIDIA's runtime for the classic engines -->
+                <Border x:Name="ClassicRuntimeCard" Classes="card">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Border Classes="mark">
+                                <controls:HearthIcon Data="{StaticResource IconBolt}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Classes="cardTitle" Text="Graphics card for the classic engines"/>
+                                <TextBlock x:Name="ClassicRuntimeStatus" Classes="cardText" Text="Checking…"/>
+                            </StackPanel>
+                            <Button x:Name="ClassicRuntimeBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center"
+                                    Margin="12,0,0,0" Click="ClassicRuntimeBtn_Click" Content="Install"/>
+                        </Grid>
+                        <ProgressBar x:Name="ClassicRuntimeProgress" Height="4" Minimum="0" Maximum="1" IsVisible="False" CornerRadius="2"/>
+                        <TextBlock x:Name="ClassicRuntimeLog" Classes="cardText" IsVisible="False" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- Ollama -->
                 <Border Classes="card">
                     <Grid ColumnDefinitions="Auto,*,Auto">

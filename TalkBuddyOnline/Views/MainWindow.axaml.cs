@@ -21,6 +21,7 @@ public partial class MainWindow : Window
         SettingsPathLabel.Text = settingsPath;
         ModelsFolderLabel.Text = $"Saving to {_settings.ModelsFolder}";
         RefreshPictureEngine();
+        RefreshClassicRuntime();
 
         Activated += (_, _) =>
         {
@@ -92,6 +93,47 @@ public partial class MainWindow : Window
         {
             PictureEngineProgress.IsVisible = false;
             PictureEngineBtn.IsEnabled = true;
+        }
+    }
+
+    // ── NVIDIA's runtime for the classic engines ────────────────────────────
+
+    private void RefreshClassicRuntime()
+    {
+        var wanted = Services.EngineInstaller.ClassicRuntimeVersionsWanted();
+        // Without an NVIDIA card there is nothing to install: the classic engines use Vulkan or the processor.
+        ClassicRuntimeCard.IsVisible = wanted.Length > 0;
+        if (wanted.Length == 0) return;
+        bool all = wanted.All(Services.EngineInstaller.HasClassicRuntime);
+        ClassicRuntimeStatus.Text = all
+            ? "Installed. TalkBuddy's classic chat and picture engines, kept for computers that stay offline, can use your NVIDIA card."
+            : "Lets TalkBuddy's classic engines, kept for computers that stay offline, use your NVIDIA card instead of the processor (about 10 times faster). NVIDIA's runtime files, about 1 GB. The built-in engines don't need this.";
+        ClassicRuntimeBtn.Content = all ? "Installed" : "Install";
+        ClassicRuntimeBtn.IsEnabled = !all;
+    }
+
+    private async void ClassicRuntimeBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        ClassicRuntimeBtn.IsEnabled = false;
+        ClassicRuntimeProgress.IsVisible = true;
+        ClassicRuntimeLog.IsVisible = true;
+        var installer = new Services.EngineInstaller();
+        installer.Log += s => Avalonia.Threading.Dispatcher.UIThread.Post(() => ClassicRuntimeLog.Text = s);
+        installer.Progress += p => Avalonia.Threading.Dispatcher.UIThread.Post(() => ClassicRuntimeProgress.Value = p);
+        try
+        {
+            await installer.InstallClassicRuntimeAsync(System.Threading.CancellationToken.None);
+            RefreshClassicRuntime();
+            ClassicRuntimeLog.Text = "Done. The classic engines use your graphics card the next time TalkBuddy starts.";
+        }
+        catch (Exception ex)
+        {
+            ClassicRuntimeLog.Text = "The install didn't finish: " + ex.Message;
+            ClassicRuntimeBtn.IsEnabled = true;
+        }
+        finally
+        {
+            ClassicRuntimeProgress.IsVisible = false;
         }
     }
 
