@@ -1,39 +1,29 @@
 <Window x:Class="TalkBuddyOnline.Views.LlamaCppSetupWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="llama.cpp Server Setup" Height="700" Width="640"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Engine and llama.cpp server" Height="700" Width="640"
         MinHeight="520" MinWidth="520"
-        Background="{DynamicResource AppBg}"
+        Classes="hearth"
         WindowStartupLocation="CenterScreen">
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="52"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
             <RowDefinition Height="28"/>
         </Grid.RowDefinitions>
 
-        <!-- ══ Header ══ -->
-        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
-            <Grid Margin="20,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="⚙️" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="20"
-                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Text="llama.cpp Server Setup"
-                               Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
-                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="detect · start · connect"
-                           Foreground="{DynamicResource TextFaint}" FontSize="11"
-                           FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic"/>
-            </Grid>
-        </Border>
+        <!-- Title strip and heading -->
+        <StackPanel Grid.Row="0">
+            <controls:HearthTitleBar Icon="{StaticResource IconEngine}" ShowTitle="False"/>
+            <StackPanel Margin="26,0,26,10" Spacing="3">
+                <TextBlock Text="Engine and llama.cpp server" FontFamily="{DynamicResource SerifFont}" FontSize="24"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="Install or update TalkBuddy's built-in engine, or run your own llama.cpp server by hand." FontSize="12.5" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextMuted}"/>
+            </StackPanel>
+        </StackPanel>
 
         <!-- ══ Content ══ -->
         <ScrollViewer x:Name="ContentScroll" Grid.Row="1"
@@ -67,7 +57,7 @@
                                     IsVisible="False"
                                     Click="BrowseBinaryBtn_Click"/>
                             <Button x:Name="GetLlamaCppBtn" Grid.Column="4"
-                                    Content="⬇ Auto-Install"
+                                    Content="Install"
                                     Theme="{StaticResource AccentBtn}"
                                     IsVisible="False"
                                     ToolTip.Tip="Downloads llama-server.exe automatically from GitHub"
@@ -86,17 +76,17 @@
                                            FontFamily="Segoe UI" FontSize="13" VerticalAlignment="Center"/>
                             </StackPanel>
                             <Button x:Name="StartBtn" Grid.Column="2"
-                                    Content="▶ Start"
+                                    Content="Start"
                                     Theme="{StaticResource AccentBtn}"
                                     IsVisible="False"
                                     Click="StartBtn_Click"/>
                             <Button x:Name="StopBtn" Grid.Column="4"
-                                    Content="⏹ Stop"
+                                    Content="Stop"
                                     Theme="{StaticResource DarkBtn}"
                                     IsVisible="False"
                                     Click="StopBtn_Click"/>
                             <Button x:Name="CheckBtn" Grid.Column="6"
-                                    Content="↻ Check"
+                                    Content="Check again"
                                     Theme="{StaticResource DarkBtn}"
                                     Click="CheckBtn_Click"/>
                         </Grid>
@@ -121,16 +111,16 @@
                         <Grid ColumnDefinitions="*,8,Auto">
                             <ComboBox x:Name="ModelCombo" Grid.Column="0"
                                       FontFamily="Segoe UI" FontSize="13"
-                                      PlaceholderText="— no models found —"/>
+                                      PlaceholderText="No models found"/>
                             <Button x:Name="ScanModelsBtn" Grid.Column="2"
-                                    Content="⟳ Scan"
+                                    Content="Scan"
                                     Theme="{StaticResource DarkBtn}"
                                     Click="ScanModelsBtn_Click"/>
                         </Grid>
                         <TextBlock x:Name="ModelsFolderHint"
                                    Foreground="{DynamicResource TextFaint}"
                                    FontFamily="Segoe UI" FontSize="11" TextWrapping="Wrap"
-                                   Text="Set your Models Folder in TalkBuddy → Settings → Local Models to see GGUFs here."/>
+                                   Text="Choose your chat models folder in TalkBuddy's Settings &gt; Chat to see your models here."/>
 
                         <!-- Port + GPU layers -->
                         <Grid ColumnDefinitions="*,16,*" Margin="0,4,0,0">
@@ -190,7 +180,7 @@
                                    Foreground="{DynamicResource TextFaint}"
                                    VerticalAlignment="Top" Margin="0,1,10,0"/>
                         <TextBlock Grid.Column="1"
-                                   Text="Once the server is running, open TalkBuddy → Settings → External Server, choose llama.cpp, and set the URL to http://localhost:8080 (or whichever port you chose above). To use Agent Tools, also enable them and set a workspace folder in Settings → Agent Tools."
+                                   Text="Once the server is running, in TalkBuddy open Settings &gt; Chat &gt; Chat engine, choose the llama.cpp server, and set the address to http://localhost:8080 (or whichever port you chose above). To use Agent Tools, also enable them and set a workspace folder in Settings &gt; Tools."
                                    Foreground="{DynamicResource TextFaint}"
                                    FontFamily="Segoe UI" FontSize="12" TextWrapping="Wrap"/>
                     </Grid>
