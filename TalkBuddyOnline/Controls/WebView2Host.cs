@@ -125,6 +125,15 @@ public class WebView2Host : NativeControlHost
 
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        // A model download link goes straight to our downloader. Following it here would redirect to
+        // the sites' file servers (Hugging Face sends downloads to *.hf.co), which the browsing
+        // allowlist rightly blocks, so the download would never start.
+        if (IsModelDownloadLink(e.Uri))
+        {
+            e.Cancel = true;
+            DownloadRequested?.Invoke(this, e.Uri);
+            return;
+        }
         if (!IsAllowedHost(e.Uri))
         {
             e.Cancel = true;
@@ -138,7 +147,9 @@ public class WebView2Host : NativeControlHost
     {
         // Never open a second window (it would bypass the allowlist); reuse this view if allowed
         e.Handled = true;
-        if (IsAllowedHost(e.Uri))
+        if (IsModelDownloadLink(e.Uri))
+            DownloadRequested?.Invoke(this, e.Uri);
+        else if (IsAllowedHost(e.Uri))
             _controller?.CoreWebView2.Navigate(e.Uri);
         else
             NavigationBlocked?.Invoke(this, e.Uri);
@@ -161,6 +172,19 @@ public class WebView2Host : NativeControlHost
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /// <summary>Hugging Face file links (".../resolve/...") and Civitai's "/api/download/..." links.</summary>
+    private static bool IsModelDownloadLink(string url)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;
+        var host = uri.Host.ToLowerInvariant();
+        var path = uri.AbsolutePath;
+        if (host is "huggingface.co" or "www.huggingface.co")
+            return path.Contains("/resolve/", StringComparison.Ordinal);
+        if (host is "civitai.com" or "www.civitai.com")
+            return path.StartsWith("/api/download/", StringComparison.OrdinalIgnoreCase);
+        return false;
+    }
 
     private static bool IsAllowedHost(string url)
     {
