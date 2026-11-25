@@ -14,6 +14,7 @@ namespace TalkBuddy.Backends;
 public class LLamaSharpBackend : ILocalModelBackend
 {
     private readonly AppSettings _settings;
+    private uint _contextSize = 4096;   // chosen per model load
     private LLamaWeights? _weights;
     private ModelParams?  _lastParams;
 
@@ -46,6 +47,8 @@ public class LLamaSharpBackend : ILocalModelBackend
         CpuFallbackActive = false;
         ModelFolders.EnsureComplete(ggufPath);   // a split model with a missing part gets a plain answer
         OnLoadStatus?.Invoke($"Loading {ModelFolders.DisplayName(ggufPath)}…");
+        // Conversation memory: automatic asks the engine's fit tool what fits (see ContextPlanner).
+        _contextSize = (uint)await ContextPlanner.ChooseAsync(_settings, ggufPath, null, ct);
 
         ModelParams firstParams;
         if (_settings.GpuModeAuto)
@@ -75,7 +78,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             firstParams = new ModelParams(ggufPath)
             {
                 GpuLayerCount  = gpuLayers,
-                ContextSize    = _settings.ContextSize,
+                ContextSize    = _contextSize,
                 FlashAttention = true,
                 BatchSize      = 1024,
             };
@@ -101,7 +104,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             _lastParams = new ModelParams(ggufPath)
             {
                 GpuLayerCount  = 0,
-                ContextSize    = _settings.ContextSize,
+                ContextSize    = _contextSize,
                 FlashAttention = true,
                 BatchSize      = 1024,
             };
@@ -152,7 +155,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             return new ModelParams(ggufPath)
             {
                 GpuLayerCount  = 0,
-                ContextSize    = _settings.ContextSize,
+                ContextSize    = _contextSize,
                 FlashAttention = true,
                 BatchSize      = 1024,
             };
@@ -180,7 +183,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             {
                 GpuLayerCount  = -1, // all layers
                 MainGpu        = bestGpuIndex,
-                ContextSize    = _settings.ContextSize,
+                ContextSize    = _contextSize,
                 FlashAttention = true,
                 BatchSize      = 1024,
             };
@@ -198,7 +201,7 @@ public class LLamaSharpBackend : ILocalModelBackend
                 GpuLayerCount  = -1,
                 SplitMode      = GPUSplitMode.Layer,
                 TensorSplits   = new TensorSplitsCollection(splits),
-                ContextSize    = _settings.ContextSize,
+                ContextSize    = _contextSize,
                 FlashAttention = true,
                 BatchSize      = 1024,
             };
@@ -215,7 +218,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             {
                 GpuLayerCount  = layersOnGpu,
                 MainGpu        = bestGpuIndex,
-                ContextSize    = _settings.ContextSize,
+                ContextSize    = _contextSize,
                 FlashAttention = true,
                 BatchSize      = 1024,
             };
@@ -226,7 +229,7 @@ public class LLamaSharpBackend : ILocalModelBackend
         return new ModelParams(ggufPath)
         {
             GpuLayerCount  = 0,
-            ContextSize    = _settings.ContextSize,
+            ContextSize    = _contextSize,
             FlashAttention = true,
                 BatchSize      = 1024,
         };

@@ -213,10 +213,16 @@
 
                     <Border Classes="card">
                         <StackPanel>
-                            <TextBlock Text="Memory for a conversation" Classes="title"/>
-                            <TextBlock Text="How much of the conversation the model keeps in mind, in tokens. More remembers longer chats but uses more memory." Classes="desc"/>
-                            <Grid ColumnDefinitions="*,60" Margin="0,6,0,0">
-                                <Slider x:Name="ContextSlider" Minimum="512" Maximum="16384" TickFrequency="512" IsSnapToTickEnabled="True"
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Memory for a conversation" Classes="title"/>
+                                    <TextBlock Text="How much of the conversation the model keeps in mind, in tokens. Automatic gives each model as much as fits on your graphics card, between 8,192 and 16,384, so thinking models have room to finish." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ContextAutoChk" Grid.Column="1"
+                                              IsCheckedChanged="ContextAutoChk_Changed"/>
+                            </Grid>
+                            <Grid x:Name="ContextManualPanel" ColumnDefinitions="*,60" Margin="0,6,0,0">
+                                <Slider x:Name="ContextSlider" Minimum="2048" Maximum="65536" TickFrequency="1024" IsSnapToTickEnabled="True"
                                         ValueChanged="ContextSlider_ValueChanged"/>
                                 <TextBlock x:Name="ContextLabel" Grid.Column="1" Classes="value" TextAlignment="Right"/>
                             </Grid>

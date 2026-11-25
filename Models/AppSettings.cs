@@ -66,6 +66,8 @@ public class AppSettings
     public string GpuMode       { get; set; } = "GPU";   // "CPU", "Hybrid", "GPU" — used when GpuModeAuto is false
     public int    GpuLayers     { get; set; } = 20;       // used when GpuMode == "Hybrid"
     public uint   ContextSize   { get; set; } = 4096;
+    /// <summary>Conversation memory picked per model from what fits on the card (ContextPlanner); ContextSize is used when off.</summary>
+    public bool   ContextAuto   { get; set; } = true;
     public float  RepeatPenalty { get; set; } = 1.1f;    // 1.0 = off, higher = stronger
 
     // Prompt history with paired negative prompts (most-recent first, max 20)

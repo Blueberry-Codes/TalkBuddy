@@ -91,7 +91,14 @@ public sealed class EngineHost : IDisposable
 
     // ── Start / stop ────────────────────────────────────────────────────────
 
-    /// <summary>Starts the engine with a model and waits until it answers. Throws with a plain message on failure.</summary>
+    /// <summary>The conversation memory (tokens) the running model was started with, 0 when none.</summary>
+    public int ContextSize { get; private set; }
+
+    /// <summary>
+    /// Starts the engine with a model and waits until it answers. Throws with a plain message on failure.
+    /// <paramref name="contextSize"/> 0 or less = automatic (<see cref="ContextPlanner"/>), measured after the
+    /// previous model has let go of the card.
+    /// </summary>
     public async Task StartAsync(string modelPath, int contextSize, CancellationToken ct, Action<string>? status = null,
         Action<double>? progress = null)
     {
@@ -101,13 +108,21 @@ public sealed class EngineHost : IDisposable
             "The built-in engine isn't installed yet. The online helper can install it, or switch to the classic engine in Settings > Chat.");
 
         Port = FreePort();
+        var tuning = SpeedTuning(modelPath);
+        string memoryWhy;
+        if (contextSize > 0) { ContextSize = Math.Max(contextSize, 2048); memoryWhy = "set by hand in Settings"; }
+        else
+        {
+            status?.Invoke("Working out how much conversation memory fits…");
+            ContextSize = await ContextPlanner.AutomaticAsync(modelPath, ContextPlanner.CacheArgs(tuning.Args), ct);
+            memoryWhy = ContextPlanner.LastReason;
+        }
         var args = new List<string>
         {
             "-m", modelPath, "--host", "127.0.0.1", "--port", Port.ToString(), "--api-key", ApiKey,
-            "-c", Math.Max(contextSize, 2048).ToString(), "--fit", "on", "-fa", "auto", "--jinja",
+            "-c", ContextSize.ToString(), "--fit", "on", "-fa", "auto", "--jinja",
             "-np", "1", "--no-webui", "--no-mmproj",
         };
-        var tuning = SpeedTuning(modelPath);
         args.AddRange(tuning.Args);
         var psi = new ProcessStartInfo(server)
         {
@@ -117,7 +132,12 @@ public sealed class EngineHost : IDisposable
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
 
-        lock (_logLock) { _log.Clear(); _log.AppendLine("TalkBuddy tuning: " + tuning.Why); }
+        lock (_logLock)
+        {
+            _log.Clear();
+            _log.AppendLine("TalkBuddy tuning: " + tuning.Why);
+            _log.AppendLine($"TalkBuddy conversation memory: {ContextSize:N0} tokens ({memoryWhy})");
+        }
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         proc.OutputDataReceived += (_, e) => AppendLog(e.Data);
         proc.ErrorDataReceived += (_, e) => AppendLog(e.Data);

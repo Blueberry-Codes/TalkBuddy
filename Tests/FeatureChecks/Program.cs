@@ -989,6 +989,17 @@ Check("Classic chat: thinking tags split over pieces are held back, and stray cl
     Require(Clean("<think>planning the story") == "", "An unfinished thought leaves no reply text.");
 });
 
+Check("Conversation memory: by hand is respected, automatic stays in range, and only cache options reach the fit tool", () =>
+{
+    var byHand = new AppSettings { ContextAuto = false, ContextSize = 6144 };
+    Require(ContextPlanner.ChooseAsync(byHand, "missing.gguf").GetAwaiter().GetResult() == 6144, "A hand-set size is used as is.");
+    Require(new AppSettings().ContextAuto, "New settings start on automatic.");
+    int auto = ContextPlanner.AutomaticAsync(System.IO.Path.Combine(System.IO.Path.GetTempPath(), "no-such-model.gguf")).GetAwaiter().GetResult();
+    Require(auto >= ContextPlanner.Floor && auto <= ContextPlanner.Cap, $"Automatic stays between the floor and the cap ({auto}).");
+    var cache = ContextPlanner.CacheArgs(["-ctk", "q8_0", "-ctv", "q8_0", "--load-mode", "none", "-ngl", "99"]);
+    Require(string.Join(" ", cache) == "-ctk q8_0 -ctv q8_0", string.Join(" ", cache));
+});
+
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();

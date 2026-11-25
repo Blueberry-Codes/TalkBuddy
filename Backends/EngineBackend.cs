@@ -65,7 +65,7 @@ public sealed class EngineBackend : ILocalModelBackend
         LastLoadException = null;
         try
         {
-            await _host.StartAsync(ggufPath, (int)Math.Max(_settings.ContextSize, 8192), ct, s => OnLoadStatus?.Invoke(s),
+            await _host.StartAsync(ggufPath, _settings.ContextAuto ? 0 : (int)Math.Max(_settings.ContextSize, 8192), ct, s => OnLoadStatus?.Invoke(s),
                 p => OnLoadProgress?.Invoke(p));
             Active = this;
             OnLoadStatus?.Invoke($"Ready: {Path.GetFileNameWithoutExtension(ggufPath)} (built-in engine)");

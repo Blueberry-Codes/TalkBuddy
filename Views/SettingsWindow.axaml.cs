@@ -37,6 +37,8 @@ public partial class SettingsWindow : Window
         GpuLayersLabel.Text      = $"{_settings.GpuLayers} layers";
         ContextSlider.Value      = _settings.ContextSize;
         ContextLabel.Text        = $"{_settings.ContextSize}";
+        ContextAutoChk.IsChecked = _settings.ContextAuto;
+        ShowContextMode();
         RepeatSlider.Value       = Math.Round(_settings.RepeatPenalty / 0.05) * 0.05;
         RepeatLabel.Text         = $"{_settings.RepeatPenalty:F2}";
 
@@ -300,6 +302,17 @@ public partial class SettingsWindow : Window
         GpuLayersLabel.Text = $"{v} layer{(v == 1 ? "" : "s")}";
     }
 
+    private void ContextAutoChk_Changed(object? sender, RoutedEventArgs e) => ShowContextMode();
+
+    /// <summary>The slider only matters when the memory is set by hand; dim it otherwise.</summary>
+    private void ShowContextMode()
+    {
+        if (ContextManualPanel is null || ContextAutoChk is null) return;
+        bool auto = ContextAutoChk.IsChecked == true;
+        ContextManualPanel.IsEnabled = !auto;
+        ContextManualPanel.Opacity   = auto ? 0.4 : 1.0;
+    }
+
     private void ContextSlider_ValueChanged(object? sender, Avalonia.Controls.Primitives.RangeBaseValueChangedEventArgs e)
     {
         if (ContextLabel is null) return;
@@ -387,6 +400,7 @@ public partial class SettingsWindow : Window
                                 : "GPU";
         _settings.GpuLayers    = (int)GpuLayersSlider.Value;
         _settings.ContextSize  = (uint)ContextSlider.Value;
+        _settings.ContextAuto  = ContextAutoChk.IsChecked == true;
         _settings.RepeatPenalty = (float)RepeatSlider.Value;
 
         // External server (the shared URL box belongs to whichever backend is selected)
