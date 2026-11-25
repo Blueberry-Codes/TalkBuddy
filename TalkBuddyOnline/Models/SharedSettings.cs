@@ -13,6 +13,23 @@ public class SharedSettings
     // Read from TalkBuddy's settings — TalkBuddyOnline never writes these
     public string ImageModelsFolder  { get; set; } = "";
     public string TextEncodersFolder { get; set; } = "";
+    public string VaeModelsFolder    { get; set; } = "";
+    public string VideoModelsFolder  { get; set; } = "";
+
+    /// <summary>Where TalkBuddy's Lightbox looks for VAEs (its VAE folder, else the picture models folder).</summary>
+    public string VaeFolder => !string.IsNullOrWhiteSpace(VaeModelsFolder) ? VaeModelsFolder : ImageModelsFolder;
+
+    /// <summary>Where "Bring to life" looks for video models: its own folder, else "Video" next to the picture models.</summary>
+    public string VideoFolder
+    {
+        get
+        {
+            if (!string.IsNullOrWhiteSpace(VideoModelsFolder)) return VideoModelsFolder;
+            if (string.IsNullOrWhiteSpace(ImageModelsFolder)) return "";
+            try { return Path.Combine(Path.GetDirectoryName(Path.GetFullPath(ImageModelsFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)))!, "Video"); }
+            catch { return ""; }
+        }
+    }
 
     private static string FilePath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),

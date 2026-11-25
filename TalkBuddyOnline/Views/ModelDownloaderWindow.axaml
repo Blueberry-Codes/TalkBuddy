@@ -1,225 +1,177 @@
 <Window x:Class="TalkBuddyOnline.Views.ModelDownloaderWindow"
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Model Downloader" Height="600" Width="620"
-        MinHeight="460" MinWidth="500"
-        Background="{DynamicResource AppBg}"
-        WindowStartupLocation="CenterOwner">
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Download a model" Width="660" Height="700" MinWidth="520" MinHeight="520"
+        Classes="hearth"
+        WindowStartupLocation="CenterScreen">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="52"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="28"/>
-        </Grid.RowDefinitions>
+    <!-- The downloader: a link in, a checked file out, saved in the folder TalkBuddy reads for that kind
+         of model. Opened by the model browser's download buttons, the starter models, or Link in the hub. -->
 
-        <!-- ══ Header ══ -->
-        <Border Grid.Row="0" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,0,0,1">
-            <Grid Margin="20,0">
-                <Grid.ColumnDefinitions>
-                    <ColumnDefinition Width="Auto"/>
-                    <ColumnDefinition Width="*"/>
-                    <ColumnDefinition Width="Auto"/>
-                </Grid.ColumnDefinitions>
-                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="📦" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="20"
-                               VerticalAlignment="Center" Margin="0,0,8,0"/>
-                    <TextBlock Text="Model Downloader"
-                               Foreground="{DynamicResource TextAccent}" FontSize="18" FontWeight="Bold"
-                               FontFamily="Segoe UI" VerticalAlignment="Center"/>
-                </StackPanel>
-                <TextBlock Grid.Column="2" Text="paste a link · pick a type · download"
-                           Foreground="{DynamicResource TextFaint}" FontSize="11"
-                           FontFamily="Segoe UI" VerticalAlignment="Center" FontStyle="Italic"/>
-            </Grid>
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="20,16"/>
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.warn">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="RadioButton">
+            <Setter Property="Margin" Value="0,2"/>
+        </Style>
+        <Style Selector="RadioButton TextBlock.kind">
+            <Setter Property="FontSize" Value="14"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+        </Style>
+        <Style Selector="RadioButton TextBlock.what">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+    </Window.Styles>
+
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconDownload}" ShowTitle="False"/>
+
+        <!-- Progress and the one big button stay put at the bottom -->
+        <Border DockPanel.Dock="Bottom" Padding="28,10,28,18" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,1,0,0">
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel VerticalAlignment="Center" Spacing="5" Margin="0,0,16,0">
+                        <ProgressBar x:Name="DownloadProgress" Value="0" Maximum="100" Height="5" CornerRadius="3" IsVisible="False"/>
+                        <TextBlock x:Name="ProgressLabel" FontSize="12" Foreground="{DynamicResource TextSecondary}" IsVisible="False"/>
+                    </StackPanel>
+                    <Button x:Name="ActionBtn" Grid.Column="1" Content="Download" Theme="{StaticResource HearthAccent}"
+                            IsEnabled="False" MinWidth="130" Click="ActionBtn_Click"/>
+                </Grid>
+                <TextBlock x:Name="StatusLabel" Text="Paste a link and check the kind of file to get started."
+                           FontSize="12" Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
+            </StackPanel>
         </Border>
 
-        <!-- ══ Content ══ -->
-        <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="12" Margin="20,16,20,16">
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,0,28,16" Spacing="14">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Download a model" FontFamily="{DynamicResource SerifFont}" FontSize="24"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Classes="note" Text="Paste a link from Hugging Face or Civitai. The file is checked as it arrives and saved in the folder TalkBuddy reads for that kind of model."/>
+                </StackPanel>
 
-                <!-- ── Download URL ── -->
-                <TextBlock Text="DOWNLOAD URL"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2"/>
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
-                    <StackPanel Spacing="8">
-                        <TextBlock Text="Paste a direct download link from HuggingFace, Civitai, or any model host."
-                                   Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI"
-                                   FontSize="12" TextWrapping="Wrap"/>
+                <!-- Link -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="Link"/>
                         <Grid ColumnDefinitions="*,8,Auto">
-                            <TextBox x:Name="UrlBox" Grid.Column="0"
-                                     Watermark="https://huggingface.co/…/resolve/main/model.gguf"
-                                     Background="{DynamicResource InputBg}"
-                                     Foreground="{DynamicResource TextPrimary}"
-                                     BorderBrush="{DynamicResource ChromeBorder}"
-                                     FontFamily="Segoe UI" FontSize="13"
+                            <TextBox x:Name="UrlBox" FontSize="13"
+                                     PlaceholderText="https://huggingface.co/…/resolve/main/model.gguf"
                                      TextChanged="UrlBox_TextChanged"/>
-                            <Button x:Name="PasteBtn" Grid.Column="2"
-                                    Content="📋 Paste"
-                                    Theme="{StaticResource DarkBtn}"
-                                    Click="PasteBtn_Click"/>
+                            <Button x:Name="PasteBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" Click="PasteBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:HearthIcon Data="{StaticResource IconCopy}" Size="13"/>
+                                    <TextBlock Text="Paste" FontSize="13" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
-                        <!-- HTTPS warning -->
-                        <Border x:Name="HttpWarning" IsVisible="False"
-                                Background="#3A1A00" BorderBrush="#F44336" BorderThickness="1"
-                                CornerRadius="6" Padding="10,8">
+                        <Border x:Name="HttpWarning" Classes="warn" IsVisible="False" Background="#22E5735F" BorderBrush="#66E5735F">
                             <Grid ColumnDefinitions="Auto,*">
-                                <TextBlock Grid.Column="0" Text="🔒" FontSize="14"
-                                           FontFamily="Segoe UI Emoji,Segoe UI"
-                                           VerticalAlignment="Top" Margin="0,1,8,0"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="Only HTTPS links are allowed. HTTP links can be intercepted and the file swapped for malware. Please find an https:// version of this link."
-                                           Foreground="#FF6B6B" FontFamily="Segoe UI"
-                                           FontSize="12" TextWrapping="Wrap"/>
+                                <controls:HearthIcon Data="{StaticResource IconLockSmall}" Size="14" Margin="0,1,10,0" VerticalAlignment="Top"
+                                                     TextElement.Foreground="#E5735F"/>
+                                <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"
+                                           Text="Only https:// links are allowed. Plain http:// links can be intercepted and the file swapped for something harmful. Look for an https:// version of this link."/>
                             </Grid>
                         </Border>
 
-                        <!-- .ckpt pickle warning -->
-                        <Border x:Name="CkptWarning" IsVisible="False"
-                                Background="#3A2A00" BorderBrush="#FF9800" BorderThickness="1"
-                                CornerRadius="6" Padding="10,8">
+                        <Border x:Name="CkptWarning" Classes="warn" IsVisible="False" Background="#22E8B54A" BorderBrush="#66E8B54A">
                             <Grid ColumnDefinitions="Auto,*">
-                                <TextBlock Grid.Column="0" Text="⚠" FontSize="14"
-                                           FontFamily="Segoe UI Emoji,Segoe UI"
-                                           VerticalAlignment="Top" Margin="0,1,8,0"/>
-                                <TextBlock Grid.Column="1"
-                                           Text=".ckpt files can contain Python code that runs automatically when the model loads. Only download .ckpt files from sources you fully trust. Prefer .safetensors format — it is always safe to load."
-                                           Foreground="#FFB300" FontFamily="Segoe UI"
-                                           FontSize="12" TextWrapping="Wrap"/>
+                                <controls:HearthIcon Data="{StaticResource IconInfo}" Size="14" Margin="0,1,10,0" VerticalAlignment="Top"
+                                                     TextElement.Foreground="#E8B54A"/>
+                                <TextBlock Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" Foreground="{DynamicResource TextPrimary}"
+                                           Text=".ckpt files can contain code that runs when the model loads. Only download them from people you fully trust. The .safetensors version of a model is always safe to load."/>
                             </Grid>
                         </Border>
                     </StackPanel>
                 </Border>
 
-                <!-- ── Model type ── -->
-                <TextBlock Text="MODEL TYPE"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" Margin="0,4,0,2"/>
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
-                    <StackPanel Spacing="10">
-                        <RadioButton x:Name="RbChat"
-                                     GroupName="ModelType" IsChecked="True"
-                                     Foreground="{DynamicResource TextPrimary}"
-                                     FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                     Click="TypeChanged">
-                            <TextBlock Text="💬  Chat model  —  for talking to TalkBuddy (.gguf)"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                       TextWrapping="Wrap"/>
+                <!-- Kind of file -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="What kind of file is it?"/>
+                        <RadioButton x:Name="RbChat" GroupName="ModelType" IsChecked="True" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="Chat model"/>
+                                <TextBlock Classes="what" Text="For talking with TalkBuddy (.gguf)"/>
+                            </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="RbImage"
-                                     GroupName="ModelType"
-                                     Foreground="{DynamicResource TextPrimary}"
-                                     FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                     Click="TypeChanged">
-                            <TextBlock Text="🎨  Image model  —  for generating images (.safetensors / .ckpt)"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                       TextWrapping="Wrap"/>
+                        <RadioButton x:Name="RbImage" GroupName="ModelType" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="Picture model"/>
+                                <TextBlock Classes="what" Text="For the Lightbox and /picture: Z-Image, FLUX, SDXL... (.gguf, .safetensors)"/>
+                            </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="RbVae"
-                                     GroupName="ModelType"
-                                     Foreground="{DynamicResource TextPrimary}"
-                                     FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                     Click="TypeChanged">
-                            <TextBlock Text="🔧  VAE  —  image quality enhancer (.safetensors)"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                       TextWrapping="Wrap"/>
+                        <RadioButton x:Name="RbVideo" GroupName="ModelType" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="Video model"/>
+                                <TextBlock Classes="what" Text="For Bring to life: Wan models"/>
+                            </StackPanel>
                         </RadioButton>
-                        <RadioButton x:Name="RbEncoder"
-                                     GroupName="ModelType"
-                                     Foreground="{DynamicResource TextPrimary}"
-                                     FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                     Click="TypeChanged">
-                            <TextBlock Text="📝  Text encoder  —  for FLUX and advanced image models"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                       TextWrapping="Wrap"/>
+                        <RadioButton x:Name="RbVae" GroupName="ModelType" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="VAE"/>
+                                <TextBlock Classes="what" Text="A helper file picture and video models use to turn their work into pixels"/>
+                            </StackPanel>
+                        </RadioButton>
+                        <RadioButton x:Name="RbEncoder" GroupName="ModelType" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="Text encoder"/>
+                                <TextBlock Classes="what" Text="A helper file newer picture and video models use to read your description (Qwen3, UMT5, T5, CLIP)"/>
+                            </StackPanel>
                         </RadioButton>
                     </StackPanel>
                 </Border>
 
-                <!-- ── Destination ── -->
-                <TextBlock Text="DESTINATION"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" Margin="0,4,0,2"/>
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,12">
-                    <StackPanel Spacing="4">
-                        <TextBlock x:Name="DestLabel" Text="—"
-                                   Foreground="{DynamicResource TextPrimary}"
-                                   FontFamily="Segoe UI" FontSize="13"
-                                   TextTrimming="CharacterEllipsis"/>
-                        <TextBlock x:Name="DestWarning"
-                                   Foreground="#FF9800"
-                                   FontFamily="Segoe UI" FontSize="12"
-                                   IsVisible="False" TextWrapping="Wrap"/>
+                <!-- Destination -->
+                <Border Classes="card">
+                    <StackPanel>
+                        <TextBlock Classes="label" Text="Saves to"/>
+                        <Grid ColumnDefinitions="Auto,*">
+                            <controls:HearthIcon Data="{StaticResource IconFolder}" Size="15" Margin="0,0,10,0" VerticalAlignment="Center"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                            <TextBlock x:Name="DestLabel" Grid.Column="1" Text="..." FontSize="13" Foreground="{DynamicResource TextPrimary}"
+                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                        </Grid>
+                        <TextBlock x:Name="DestWarning" Classes="note" Foreground="#E8B54A" IsVisible="False" Margin="0,8,0,0"/>
                     </StackPanel>
                 </Border>
 
-                <!-- ── Status / log ── -->
-                <TextBlock x:Name="LogSectionLabel" Text="STATUS"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold"
-                           IsVisible="False" Margin="0,4,0,0"/>
-                <Border x:Name="LogBorder"
-                        Background="{DynamicResource InputBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="12,10" IsVisible="False">
-                    <ScrollViewer x:Name="LogScroll" MaxHeight="120"
-                                  VerticalScrollBarVisibility="Auto"
-                                  HorizontalScrollBarVisibility="Disabled">
-                        <SelectableTextBlock x:Name="LogText" Text=""
-                                             Foreground="{DynamicResource TextMuted}"
-                                             FontFamily="Consolas,Courier New,monospace"
-                                             FontSize="12" TextWrapping="Wrap"/>
+                <!-- What happened -->
+                <TextBlock x:Name="LogSectionLabel" Classes="label" Text="What happened" IsVisible="False" Margin="4,2,0,-6"/>
+                <Border x:Name="LogBorder" IsVisible="False" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassEdge}"
+                        BorderThickness="1" CornerRadius="14" Padding="14,10">
+                    <ScrollViewer x:Name="LogScroll" MaxHeight="130" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                        <SelectableTextBlock x:Name="LogText" Foreground="{DynamicResource TextSecondary}"
+                                             FontFamily="Cascadia Code,Consolas,monospace" FontSize="11.5" TextWrapping="Wrap"/>
                     </ScrollViewer>
                 </Border>
-
             </StackPanel>
         </ScrollViewer>
-
-        <!-- ══ Action bar (always visible — not inside ScrollViewer) ══ -->
-        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                Padding="20,10">
-            <Grid ColumnDefinitions="*,12,Auto">
-                <StackPanel Grid.Column="0" VerticalAlignment="Center" Spacing="4">
-                    <ProgressBar x:Name="DownloadProgress"
-                                 Value="0" Maximum="100"
-                                 Height="8" IsVisible="False"/>
-                    <TextBlock x:Name="ProgressLabel" Text=""
-                               Foreground="{DynamicResource TextFaint}"
-                               FontFamily="Segoe UI" FontSize="11"
-                               IsVisible="False"/>
-                </StackPanel>
-                <Button x:Name="ActionBtn" Grid.Column="2"
-                        Content="⬇ Download"
-                        Theme="{StaticResource AccentBtn}"
-                        IsEnabled="False"
-                        MinWidth="120"
-                        Click="ActionBtn_Click"/>
-            </Grid>
-        </Border>
-
-        <!-- ══ Status bar ══ -->
-        <Border Grid.Row="3" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                Padding="16,0">
-            <TextBlock x:Name="StatusLabel" Text="Paste a URL and pick a model type to get started."
-                       Foreground="{DynamicResource TextFaint}"
-                       FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
-        </Border>
-    </Grid>
+    </DockPanel>
 </Window>

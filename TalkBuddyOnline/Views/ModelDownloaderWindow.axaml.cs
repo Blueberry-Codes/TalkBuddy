@@ -79,25 +79,27 @@ public partial class ModelDownloaderWindow : Window
 
     private string GetDestFolder() =>
         RbChat.IsChecked    == true ? _settings.ModelsFolder       :
-        RbImage.IsChecked   == true ? _settings.ImageModelsFolder   :
-        RbVae.IsChecked     == true ? _settings.ImageModelsFolder   : // VAE lives with image models
-        RbEncoder.IsChecked == true ? _settings.TextEncodersFolder  :
+        RbImage.IsChecked   == true ? _settings.ImageModelsFolder  :
+        RbVideo.IsChecked   == true ? _settings.VideoFolder        :   // "Video" next to the picture models
+        RbVae.IsChecked     == true ? _settings.VaeFolder          :   // TalkBuddy's VAE folder (the Lightbox reads it)
+        RbEncoder.IsChecked == true ? _settings.TextEncodersFolder :
         _settings.ModelsFolder;
 
     private string GetFolderSettingName() =>
-        RbChat.IsChecked    == true ? "Models Folder"        :
-        RbImage.IsChecked   == true ? "Image Models Folder"  :
-        RbVae.IsChecked     == true ? "Image Models Folder"  :
-        RbEncoder.IsChecked == true ? "Text Encoders Folder" :
-        "Models Folder";
+        RbChat.IsChecked    == true ? "the chat models folder"     :
+        RbImage.IsChecked   == true ? "the picture models folder"  :
+        RbVideo.IsChecked   == true ? "the picture models folder (videos go next to it)" :
+        RbVae.IsChecked     == true ? "the VAE folder"             :
+        RbEncoder.IsChecked == true ? "the text encoders folder"   :
+        "the chat models folder";
 
     private void UpdateDestination()
     {
         var folder = GetDestFolder();
         if (string.IsNullOrWhiteSpace(folder))
         {
-            DestLabel.Text        = "—";
-            DestWarning.Text      = $"⚠  {GetFolderSettingName()} not set — open TalkBuddy → Settings to configure it first";
+            DestLabel.Text        = "Not set yet";
+            DestWarning.Text      = $"TalkBuddy doesn't have {GetFolderSettingName()} set yet. Choose one in TalkBuddy's Settings > Pictures first.";
             DestWarning.IsVisible = true;
         }
         else
@@ -122,12 +124,18 @@ public partial class ModelDownloaderWindow : Window
         try { ext = Path.GetExtension(new Uri(url).AbsolutePath).ToLowerInvariant(); }
         catch { return; }
 
-        switch (ext)
-        {
-            case ".gguf":         RbChat.IsChecked  = true; break;
-            case ".safetensors":
-            case ".ckpt":         RbImage.IsChecked = true; break;
-        }
+        // Picture, video and helper files are often .gguf too, so the file name decides first.
+        var name = Uri.UnescapeDataString(new Uri(url).Segments[^1]).ToLowerInvariant();
+        bool Has(params string[] parts) => parts.Any(name.Contains);
+        if (Has("vae"))                                                     RbVae.IsChecked = true;
+        else if (Has("umt5", "t5xxl", "t5-xxl", "clip_l", "clip_g", "clip-l", "clip-g", "text_encoder", "text-encoder", "qwen_2.5_vl", "qwen2.5-vl", "mmdit_te"))
+                                                                            RbEncoder.IsChecked = true;
+        else if (Has("wan2", "wan_2", "wan-2", "ltx", "hunyuanvideo", "hunyuan_video", "-i2v", "-t2v", "ti2v", "_i2v", "_t2v"))
+                                                                            RbVideo.IsChecked = true;
+        else if (Has("z_image", "z-image", "zimage", "flux", "sdxl", "sd_xl", "sd3", "qwen_image", "qwen-image", "chroma", "stable-diffusion", "stable_diffusion", "pony", "illustrious"))
+                                                                            RbImage.IsChecked = true;
+        else if (ext == ".gguf")                                            RbChat.IsChecked = true;
+        else if (ext is ".safetensors" or ".ckpt")                          RbImage.IsChecked = true;
     }
 
     // ── Validation ────────────────────────────────────────────────────────────
@@ -324,7 +332,7 @@ public partial class ModelDownloaderWindow : Window
         if (urlError != null) { SetStatus(urlError); return; }
 
         var folder = GetDestFolder();
-        if (string.IsNullOrWhiteSpace(folder)) { SetStatus("Set the destination folder in TalkBuddy → Settings first."); return; }
+        if (string.IsNullOrWhiteSpace(folder)) { SetStatus("Choose the destination folder in TalkBuddy's Settings first."); return; }
 
         await DownloadAsync(url, folder);
     }
@@ -363,7 +371,7 @@ public partial class ModelDownloaderWindow : Window
                     $"The server is sending a '{ext}' file, which is not a model format. Download cancelled for your safety.");
 
             if (!_modelExtensions.Contains(ext) && !string.IsNullOrEmpty(ext))
-                ShowLog($"⚠ Note: '{ext}' is an unusual extension for a model file. Continuing anyway.");
+                ShowLog($"Note: '{ext}' is an unusual extension for a model file. Continuing anyway.");
 
             var finalPath = Path.Combine(folder, filename);
 
@@ -403,7 +411,7 @@ public partial class ModelDownloaderWindow : Window
             }
 
             if (totalBytes > 25_000_000_000L)
-                ShowLog($"⚠ Large file: {FormatBytes(totalBytes)}. This will take a while.");
+                ShowLog($"Large file: {FormatBytes(totalBytes)}. This will take a while.");
 
             ShowLog($"Saving to: {finalPath}");
             SetStatus($"Downloading {filename}…");
@@ -464,7 +472,7 @@ public partial class ModelDownloaderWindow : Window
             File.Move(destPath, finalPath); // throws if something appeared at the target meanwhile
             destPath = null;                // nothing left to clean up
 
-            ShowLog($"✓ Done!  →  {finalPath}");
+            ShowLog($"Done. Saved as {finalPath}");
             SetStatus($"Downloaded to {folder}");
             DownloadProgress.Value = 100;
         }
@@ -478,13 +486,13 @@ public partial class ModelDownloaderWindow : Window
         catch (HttpRequestException ex)
         {
             ShowLog($"Network error: {ex.Message}");
-            SetStatus("Download failed — check the URL and your connection");
+            SetStatus("Download failed. Check the link and your connection.");
             TryDeletePartial(destPath);
         }
         catch (InvalidOperationException ex)
         {
             ShowLog($"🛑 Blocked: {ex.Message}");
-            SetStatus("Download blocked — see log for details");
+            SetStatus("Download blocked. See What happened for details.");
             TryDeletePartial(destPath);
         }
         catch (Exception ex)
@@ -506,12 +514,13 @@ public partial class ModelDownloaderWindow : Window
 
     private void SetDownloadingState(bool downloading)
     {
-        ActionBtn.Content   = downloading ? "⏹ Cancel" : "⬇ Download";
+        ActionBtn.Content   = downloading ? "Cancel" : "Download";
         ActionBtn.IsEnabled = true;
         UrlBox.IsEnabled    = !downloading;
         RbChat.IsEnabled    = !downloading;
         RbImage.IsEnabled   = !downloading;
         RbVae.IsEnabled     = !downloading;
+        RbVideo.IsEnabled   = !downloading;
         RbEncoder.IsEnabled = !downloading;
         PasteBtn.IsEnabled  = !downloading;
 
