@@ -20,6 +20,7 @@ public partial class MainWindow : Window
         var settingsPath = Path.Combine(appData, "TalkBuddy", "settings.json");
         SettingsPathLabel.Text = settingsPath;
         ModelsFolderLabel.Text = $"Saving to {_settings.ModelsFolder}";
+        RefreshPictureEngine();
 
         Activated += (_, _) =>
         {
@@ -57,6 +58,42 @@ public partial class MainWindow : Window
 
     private void OllamaSetupBtn_Click(object? sender, RoutedEventArgs e) =>
         ShowTool("ollama", () => new OllamaSetupWindow());
+
+    // ── Picture engine ──────────────────────────────────────────────────────
+
+    private void RefreshPictureEngine()
+    {
+        var exe = Services.EngineInstaller.InstalledPictureEngine();
+        PictureEngineStatus.Text = exe is not null
+            ? $"Installed ({Path.GetFileName(Path.GetDirectoryName(exe))}). TalkBuddy paints with it in its own program, so a model that's too big can't crash TalkBuddy. Check for a newer one any time."
+            : "Paints pictures (and later video) in its own program, so a model that's too big can't crash TalkBuddy. About 1 GB with an NVIDIA card, 30 MB otherwise.";
+        PictureEngineBtn.Content = exe is not null ? "Check for newer" : "Install";
+    }
+
+    private async void PictureEngineBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        PictureEngineBtn.IsEnabled = false;
+        PictureEngineProgress.IsVisible = true;
+        PictureEngineLog.IsVisible = true;
+        var installer = new Services.EngineInstaller();
+        installer.Log += s => Avalonia.Threading.Dispatcher.UIThread.Post(() => PictureEngineLog.Text = s);
+        installer.Progress += p => Avalonia.Threading.Dispatcher.UIThread.Post(() => PictureEngineProgress.Value = p);
+        try
+        {
+            await installer.InstallPictureEngineAsync(System.Threading.CancellationToken.None);
+            RefreshPictureEngine();
+            PictureEngineLog.Text = "The picture engine is ready. TalkBuddy's Lightbox uses it the next time it opens.";
+        }
+        catch (Exception ex)
+        {
+            PictureEngineLog.Text = "The install didn't finish: " + ex.Message;
+        }
+        finally
+        {
+            PictureEngineProgress.IsVisible = false;
+            PictureEngineBtn.IsEnabled = true;
+        }
+    }
 
     private void LlamaCppSetupBtn_Click(object? sender, RoutedEventArgs e) =>
         ShowTool("llamacpp", () => new LlamaCppSetupWindow());

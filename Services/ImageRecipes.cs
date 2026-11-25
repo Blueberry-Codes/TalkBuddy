@@ -39,6 +39,12 @@ public static class ImageRecipes
                 => new("FLUX Schnell", 1024, 4, 1.0, "Euler", false),
             ModelArch.Flux
                 => new("FLUX", 1024, 24, 1.0, "Euler", false),
+            ModelArch.Flux2 when Named("base")
+                => new("FLUX.2 klein base", 1024, 28, 4.0, "Euler", false),
+            ModelArch.Flux2 when Named("klein")
+                => new("FLUX.2 klein", 1024, 4, 1.0, "Euler", false),
+            ModelArch.Flux2
+                => new("FLUX.2", 1024, 28, 1.0, "Euler", false),
             ModelArch.Sd3
                 => new("SD3", 1024, 28, 4.5, "Euler", false),
             ModelArch.ZImage when fast

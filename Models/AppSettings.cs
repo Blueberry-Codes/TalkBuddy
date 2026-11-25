@@ -112,6 +112,8 @@ public class AppSettings
     public bool   ToolTieringEnabled           { get; set; } = true;
     public bool   ImageStudioSimpleMode { get; set; } = false;
     public bool   ImageGenLowVram       { get; set; } = false;
+    /// <summary>True = paint with the classic in-app engine even when the built-in picture engine is installed.</summary>
+    public bool   ClassicPictureEngine  { get; set; } = false;
     public double WindowWidth        { get; set; } = 1000;
     public double WindowHeight       { get; set; } = 720;
     // HasWindowPosition is the real "position was saved" flag — WindowX/Y can be
@@ -241,6 +243,7 @@ public class AppSettings
             ToolTieringEnabled           = f.ToolTieringEnabled;
             ImageStudioSimpleMode        = f.ImageStudioSimpleMode;
             ImageGenLowVram       = f.ImageGenLowVram;
+            ClassicPictureEngine  = f.ClassicPictureEngine;
             WindowWidth           = f.WindowWidth;
             WindowHeight          = f.WindowHeight;
             HasWindowPosition     = f.HasWindowPosition;

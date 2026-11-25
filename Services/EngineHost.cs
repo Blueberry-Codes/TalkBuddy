@@ -220,7 +220,7 @@ public sealed class EngineHost : IDisposable
         return null;
     }
 
-    private static int FreePort()
+    internal static int FreePort()
     {
         var l = new TcpListener(IPAddress.Loopback, 0);
         l.Start();
@@ -231,7 +231,7 @@ public sealed class EngineHost : IDisposable
 
     // ── Windows job object: the engine closes with TalkBuddy ───────────────
 
-    private static class JobObject
+    internal static class JobObject
     {
         private static IntPtr _job;
         private static readonly object Gate = new();

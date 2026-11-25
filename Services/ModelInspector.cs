@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
-public enum ModelArch { AllInOne, ZImage, CrossAttnDiT, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown }
+public enum ModelArch { AllInOne, ZImage, CrossAttnDiT, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2 }
 
 /// <summary>VAE family — for validating that a selected VAE file matches the model.</summary>
 public enum VaeKind { Unknown, FluxSd, Wan }
@@ -60,6 +60,7 @@ public static class ModelInspector
     private const string SigLlmAdapter   = "llm_adapter";              // LLM conditioning adapter (cross-attn DiT family)
     private const string SigCrossAttn    = "cross_attn";               // explicit cross-attention block (NOT in single-stream Z-Image)
     private const string SigDoubleBlocks = "double_blocks";            // Flux
+    private const string SigFlux2        = "double_stream_modulation"; // FLUX.2 (shared modulation, also has double/single blocks)
     private const string SigSingleBlocks = "single_blocks";            // Flux
     private const string SigJointBlocks  = "joint_blocks";             // SD3
     private const string SigQwenImage    = "transformer_blocks";       // Qwen-Image (DiT)
@@ -67,7 +68,7 @@ public static class ModelInspector
     private struct Signals
     {
         public bool FirstStage, Conditioner, TextEncoders, Sdxl;
-        public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage;
+        public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage, Flux2;
     }
 
     /// <summary>Classify a model file by reading its tensor names. Never throws.</summary>
@@ -106,6 +107,13 @@ public static class ModelInspector
         // structurally-specific block layouts (Flux, SD3) BEFORE the generic adaLN
         // signal, since several DiT families use adaLN modulation internally.
         var needVae = !hasVae;
+
+        // FLUX.2 (klein 4B/9B, dev) keeps FLUX's double/single blocks but conditions on an LLM
+        // (Qwen3 for klein, Mistral Small for dev) and uses its own VAE, so test it first.
+        if (s.Flux2)
+            return new ModelArchInfo(ModelArch.Flux2, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model",
+                "a FLUX.2 VAE + a Qwen3 text encoder (FLUX.2 dev needs Mistral Small)");
 
         if (s.DoubleBlocks && s.SingleBlocks)
             return new ModelArchInfo(ModelArch.Flux, true, needVae, false, NeedsClipL: true, false, NeedsT5: true,
@@ -249,6 +257,7 @@ public static class ModelInspector
         if (key.Contains(SigLlmAdapter,   ci)) s.LlmAdapter   = true;
         if (key.Contains(SigCrossAttn,    ci)) s.CrossAttn    = true;
         if (key.Contains(SigDoubleBlocks, ci)) s.DoubleBlocks = true;
+        if (key.Contains(SigFlux2,        ci)) s.Flux2        = true;
         if (key.Contains(SigSingleBlocks, ci)) s.SingleBlocks = true;
         if (key.Contains(SigJointBlocks,  ci)) s.JointBlocks  = true;
         if (key.Contains(SigQwenImage,    ci)) s.QwenImage    = true;

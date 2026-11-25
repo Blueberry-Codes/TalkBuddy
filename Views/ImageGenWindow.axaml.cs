@@ -98,6 +98,8 @@ public partial class ImageGenWindow : Window
         _ownsImgGen = imgGen == null;
         _imgGen     = imgGen ?? new ImageGenService();
         _imgGen.ProgressUpdated += OnProgressUpdated;
+        _imgGen.StageChanged    += OnEngineStage;
+        _imgGen.PreviewReady    += OnEnginePreview;
         InitEditPhoto();
         InferenceStateChanged += ApplyPendingBackend;
         Opened  += OnOpened;
@@ -114,6 +116,8 @@ public partial class ImageGenWindow : Window
         StopDotTimer();
         StopLoadAnim();
         _imgGen.ProgressUpdated -= OnProgressUpdated;
+        _imgGen.StageChanged    -= OnEngineStage;
+        _imgGen.PreviewReady    -= OnEnginePreview;
         // Edit Photo sliders/checkboxes only update settings in memory; persist them now, because
         // the next open reloads settings from disk.
         try { _saveSettings(); } catch { }
@@ -196,6 +200,7 @@ public partial class ImageGenWindow : Window
         SimpleModeSwitch.IsChecked = _simpleMode;
         LowVramSwitch.IsChecked    = _settings.ImageGenLowVram;
         _imgGen.LowVramMode        = _settings.ImageGenLowVram;
+        _imgGen.UseEngine          = PictureEngineHost.ShouldUse(_settings);
         _imgGen.LoraFolder         = _settings.LoraModelsFolder;
         _imgGen.ActiveLoras        = _settings.ActiveLoras;
 
@@ -986,6 +991,28 @@ public partial class ImageGenWindow : Window
     }
 
     // ── Progress + time remaining ─────────────────────────────────────────
+
+    /// <summary>The picture engine's plain-English stage ("Loading the model…", "Developing the picture…").</summary>
+    private void OnEngineStage(string line) => Dispatcher.UIThread.Post(() =>
+    {
+        if (_busy && !line.StartsWith("Painting", StringComparison.Ordinal)) ImgStatus.Text = line;
+    });
+
+    /// <summary>Live preview from the picture engine: the picture emerges while it paints (Create only).</summary>
+    private void OnEnginePreview(byte[] png) => Dispatcher.UIThread.Post(() =>
+    {
+        if (!_busy || _editMode) return;
+        try
+        {
+            var old = ResultImage.Source as Avalonia.Media.Imaging.Bitmap;
+            ResultImage.Source = new Avalonia.Media.Imaging.Bitmap(new MemoryStream(png));
+            ResultImage.IsVisible = true;
+            ImagePlaceholder.IsVisible = false;
+            if (old is not null && !ReferenceEquals(old, _createBitmap) && !ReferenceEquals(old, _editBitmap)
+                && !ReferenceEquals(old, _lastBitmap)) old.Dispose();
+        }
+        catch { }
+    });
 
     private void OnProgressUpdated(int step, int totalSteps)
     {

@@ -204,7 +204,102 @@ public sealed class EngineInstaller
         }
     }
 
-    private async Task DownloadAndExtractAsync(Asset asset, string dir, string what, CancellationToken ct)
+    // ── The picture engine (stable-diffusion.cpp's sd-server) ───────────────
+
+    public static string PictureEngineRoot => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "PictureEngine");
+
+    /// <summary>"master-1127-79dc7ca-cuda12" → 1127.</summary>
+    public static int PictureBuildNumber(string dir)
+    {
+        var m = Regex.Match(Path.GetFileName(dir), @"^master-(\d+)");
+        return m.Success ? int.Parse(m.Groups[1].Value) : 0;
+    }
+
+    /// <summary>The newest installed picture engine's sd-server.exe, or null.</summary>
+    public static string? InstalledPictureEngine()
+    {
+        try
+        {
+            if (!Directory.Exists(PictureEngineRoot)) return null;
+            return Directory.GetDirectories(PictureEngineRoot)
+                .Where(d => !d.EndsWith(".installing", StringComparison.OrdinalIgnoreCase))
+                .OrderByDescending(PictureBuildNumber).ThenBy(KindRank).ThenByDescending(Directory.GetLastWriteTimeUtc)
+                .Select(d => Path.Combine(d, "sd-server.exe"))
+                .FirstOrDefault(File.Exists);
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Installs the picture engine from stable-diffusion.cpp's official GitHub releases into
+    /// %AppData%\TalkBuddy\PictureEngine\{tag}-{kind}. NVIDIA cards get the CUDA 12 build (built with
+    /// kernels for every card from the GTX 10 series to the RTX 50 series) plus its runtime files;
+    /// other graphics get Vulkan; otherwise plain CPU. Returns the path of sd-server.exe.
+    /// </summary>
+    public async Task<string> InstallPictureEngineAsync(CancellationToken ct)
+    {
+        Log?.Invoke("Asking GitHub for the newest stable-diffusion.cpp release…");
+        var release = await GetReleaseAsync("https://api.github.com/repos/leejet/stable-diffusion.cpp/releases/latest", ct);
+        var cuda = NvidiaCudaVersion();
+        string arch = RuntimeInformation.OSArchitecture == Architecture.Arm64 ? "arm64" : "x64";
+        Asset? Pick(string kind) => release.Assets.FirstOrDefault(a =>
+            a.Name.StartsWith("sd-", StringComparison.OrdinalIgnoreCase)
+            && a.Name.EndsWith($"-bin-win-{kind}-{arch}.zip", StringComparison.OrdinalIgnoreCase));
+
+        // The CUDA 12.8 build runs on any driver that reports CUDA 12.8 or newer (13.x included).
+        Asset? binary = null; string label = "";
+        if (cuda is not null && cuda >= new Version(12, 8)) { binary = Pick("cuda12"); label = "cuda12"; }
+        Log?.Invoke(binary is not null ? "This computer: NVIDIA graphics card (CUDA)." : "This computer: graphics card (Vulkan) or processor.");
+        if (binary is null) { binary = Pick("vulkan"); label = "vulkan"; }
+        if (binary is null) { binary = Pick("cpu"); label = "cpu"; }
+        if (binary is null) throw new InvalidOperationException("This release has no Windows picture engine for this computer.");
+
+        Asset? runtime = label == "cuda12"
+            ? release.Assets.FirstOrDefault(a => a.Name.StartsWith("cudart-", StringComparison.OrdinalIgnoreCase)
+                && a.Name.Contains("win-cu12", StringComparison.OrdinalIgnoreCase) && a.Name.EndsWith($"-{arch}.zip", StringComparison.OrdinalIgnoreCase))
+            : null;
+
+        var finalDir = Path.Combine(PictureEngineRoot, $"{release.Tag}-{label}");
+        if (File.Exists(Path.Combine(finalDir, "sd-server.exe")))
+        {
+            Log?.Invoke($"The newest picture engine ({release.Tag}) is already installed.");
+            return Path.Combine(finalDir, "sd-server.exe");
+        }
+
+        var work = finalDir + ".installing";
+        if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+        Directory.CreateDirectory(work);
+        try
+        {
+            if (runtime is not null) await DownloadAndExtractAsync(runtime, work, "graphics card runtime", ct, flatten: true);
+            await DownloadAndExtractAsync(binary, work, "picture engine", ct, flatten: false);
+            var exe = Directory.GetFiles(work, "sd-server.exe", SearchOption.AllDirectories).FirstOrDefault()
+                      ?? throw new InvalidOperationException("The download didn't contain sd-server.exe.");
+            // Some archives wrap everything in one folder: lift its contents up.
+            var exeDir = Path.GetDirectoryName(exe)!;
+            if (!string.Equals(exeDir, work, StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var f in Directory.GetFiles(exeDir)) File.Move(f, Path.Combine(work, Path.GetFileName(f)), overwrite: true);
+                foreach (var d in Directory.GetDirectories(exeDir))
+                {
+                    var target = Path.Combine(work, Path.GetFileName(d));
+                    if (!Directory.Exists(target)) Directory.Move(d, target);
+                }
+            }
+            if (Directory.Exists(finalDir)) Directory.Delete(finalDir, recursive: true);
+            Directory.Move(work, finalDir);
+            Log?.Invoke($"Installed the picture engine {release.Tag} ({label}) in {finalDir}");
+            return Path.Combine(finalDir, "sd-server.exe");
+        }
+        catch
+        {
+            try { Directory.Delete(work, recursive: true); } catch { }
+            throw;
+        }
+    }
+
+    private async Task DownloadAndExtractAsync(Asset asset, string dir, string what, CancellationToken ct, bool flatten = true)
     {
         Log?.Invoke($"Downloading the {what} ({asset.Size / 1_000_000.0:F0} MB)…");
         var zip = Path.Combine(dir, asset.Name + ".part");
@@ -238,9 +333,11 @@ public sealed class EngineInstaller
             foreach (var entry in archive.Entries)
             {
                 if (string.IsNullOrEmpty(entry.Name)) continue;
-                // Flatten: every file goes straight into the engine folder (never outside it).
-                var target = Path.GetFullPath(Path.Combine(dir, entry.Name));
+                // Flatten (llama.cpp): every file goes straight into the engine folder. Otherwise keep the
+                // archive's folders. Either way, never write outside the engine folder.
+                var target = Path.GetFullPath(Path.Combine(dir, flatten ? entry.Name : entry.FullName));
                 if (!target.StartsWith(root, StringComparison.OrdinalIgnoreCase)) continue;
+                Directory.CreateDirectory(Path.GetDirectoryName(target)!);
                 entry.ExtractToFile(target, overwrite: true);
             }
         }, ct);

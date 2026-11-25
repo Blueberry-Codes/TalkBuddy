@@ -41,6 +41,9 @@ public partial class SettingsWindow : Window
         RepeatLabel.Text         = $"{_settings.RepeatPenalty:F2}";
 
         GentleAnimChk.IsChecked = _settings.GentleAnimations;
+        ClassicPictureChk.IsChecked = _settings.ClassicPictureEngine;
+        if (PictureEngineHost.FindServer() is null)
+            PictureEngineDesc.Text = "The built-in picture engine isn't installed, so pictures are painted inside TalkBuddy. The online helper can install it (Picture engine).";
         AutoGpuChk.IsChecked  = _settings.GpuModeAuto;
         AutoGpuStatus.Text    = BuildAutoGpuStatus();
         AutoGpuStatus.IsVisible = _settings.GpuModeAuto;
@@ -392,6 +395,7 @@ public partial class SettingsWindow : Window
         _settings.ThemeName           = SelectedTheme();
         _settings.ShowWelcomeOnLaunch = ShowWelcomeChk.IsChecked  == true;
         _settings.GentleAnimations    = GentleAnimChk.IsChecked   == true;
+        _settings.ClassicPictureEngine = ClassicPictureChk.IsChecked == true;
         _settings.OfflineMode         = OfflineModeChk.IsChecked  == true;
 
         // Agent tools

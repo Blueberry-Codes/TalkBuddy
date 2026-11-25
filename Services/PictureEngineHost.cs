@@ -1,0 +1,338 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Net.Http;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Threading;
+using System.Threading.Tasks;
+
+namespace TalkBuddy.Services;
+
+/// <summary>The files one picture model needs. Empty strings mean "not used".</summary>
+public sealed record PictureModelFiles(
+    string ModelPath,
+    bool   DiffusionOnly,
+    string Vae        = "",
+    string ClipL      = "",
+    string ClipG      = "",
+    string T5xxl      = "",
+    string Llm        = "",
+    string ControlNet = "",
+    string LoraFolder = "",
+    bool   Offload    = false,
+    bool   LowVram    = false);
+
+/// <summary>
+/// The built-in picture engine: stable-diffusion.cpp's <c>sd-server</c>, started and owned by TalkBuddy,
+/// the same way <see cref="EngineHost"/> runs llama.cpp for chat.
+/// <list type="bullet">
+/// <item>Listens on 127.0.0.1 only, on a free port. TalkBuddy still never talks to the internet.</item>
+/// <item>Lives in the same Windows job object as the chat engine, so it closes with TalkBuddy.</item>
+/// <item>A model too big for the card, a wrong encoder or a broken file ends only the engine, never
+/// TalkBuddy (the classic in-app engine could take the whole app down).</item>
+/// <item>One model per start: picking a different model (or encoder, VAE...) restarts the engine.
+/// The engine loads the files on the first picture, and reports that as a stage.</item>
+/// </list>
+/// The engine files come from a TalkBuddy package (a <c>picture-engine</c> folder next to TalkBuddy.exe)
+/// or from the online helper's install under <c>%AppData%\TalkBuddy\PictureEngine</c>.
+/// </summary>
+public sealed class PictureEngineHost : IDisposable
+{
+    private Process? _proc;
+    private readonly StringBuilder _log = new();
+    private readonly object _logLock = new();
+    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(60) };
+
+    public PictureModelFiles? Files { get; private set; }
+    public int Port { get; private set; }
+    public string BaseUrl => $"http://127.0.0.1:{Port}";
+    public bool IsRunning => _proc is { HasExited: false } && Files is not null;
+
+    public static string LogPath => Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "picture-engine.log");
+
+    // ── Finding the engine ──────────────────────────────────────────────────
+
+    private static string ExeName => OperatingSystem.IsWindows() ? "sd-server.exe" : "sd-server";
+
+    /// <summary>The sd-server to use, or null when the picture engine isn't installed.</summary>
+    public static string? FindServer()
+    {
+        var candidates = new List<string>();
+        var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
+        candidates.Add(Path.Combine(appDir, "picture-engine", ExeName));
+        var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "PictureEngine");
+        try
+        {
+            if (Directory.Exists(root))
+                candidates.AddRange(Directory.GetDirectories(root)
+                    .Where(d => !d.EndsWith(".installing", StringComparison.OrdinalIgnoreCase))
+                    .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(Directory.GetLastWriteTimeUtc)
+                    .Select(d => Path.Combine(d, ExeName)));
+        }
+        catch { }
+        return candidates.FirstOrDefault(File.Exists);
+    }
+
+    /// <summary>True when TalkBuddy should paint with the built-in engine.</summary>
+    public static bool ShouldUse(Models.AppSettings s) => !s.ClassicPictureEngine && FindServer() is not null;
+
+    private static int KindRank(string dir)
+    {
+        var n = Path.GetFileName(dir);
+        return n.Contains("cuda", StringComparison.OrdinalIgnoreCase) ? 0
+             : n.Contains("vulkan", StringComparison.OrdinalIgnoreCase) ? 1
+             : n.Contains("rocm", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
+    }
+
+    /// <summary>"master-1127-79dc7ca-cuda12" → 1127, so newer builds win.</summary>
+    private static int BuildNumber(string dir)
+    {
+        var parts = Path.GetFileName(dir).Split('-');
+        return parts.Length > 1 && int.TryParse(parts[1], out var n) ? n : 0;
+    }
+
+    // ── Start / stop ────────────────────────────────────────────────────────
+
+    /// <summary>True when the running engine already has exactly these files.</summary>
+    public bool Has(PictureModelFiles files) => IsRunning && Files == files;
+
+    /// <summary>Starts the engine for a model and waits until it answers (the model itself loads on the first picture).</summary>
+    public async Task StartAsync(PictureModelFiles files, CancellationToken ct)
+    {
+        if (Has(files)) return;
+        Stop();
+        var server = FindServer() ?? throw new InvalidOperationException(
+            "The picture engine isn't installed yet. The online helper can install it, or switch to the classic engine in Settings > Pictures.");
+
+        Port = EngineHost.FreePort();
+        var args = new List<string> { "--listen-ip", "127.0.0.1", "--listen-port", Port.ToString() };
+        args.AddRange(files.DiffusionOnly ? ["--diffusion-model", files.ModelPath] : ["-m", files.ModelPath]);
+        void Opt(string flag, string value) { if (!string.IsNullOrEmpty(value)) { args.Add(flag); args.Add(value); } }
+        Opt("--vae", files.Vae);
+        Opt("--clip_l", files.ClipL);
+        Opt("--clip_g", files.ClipG);
+        Opt("--t5xxl", files.T5xxl);
+        Opt("--llm", files.Llm);
+        Opt("--control-net", files.ControlNet);
+        if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
+        // Weights live in RAM and are copied onto the graphics card as needed; the engine keeps those copies
+        // while it runs, so a model that fits loses nothing. When the card is shared (a resident chat model,
+        // a game), this was 1.5 to 1.8x faster than letting --auto-fit stream from the model file
+        // (measured 2026-11-24, Z-Image Turbo on an RTX 5070 with 4 GB taken by another program).
+        args.Add("--offload-to-cpu");
+
+        // The engine scans a model folder for its own picker; point it at an empty one of ours so it
+        // doesn't wander through whatever folder it was started from.
+        var catalog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "PictureEngineCatalog");
+        try { Directory.CreateDirectory(catalog); Opt("--model-dir", catalog); } catch { }
+
+        var psi = new ProcessStartInfo(server)
+        {
+            UseShellExecute = false, CreateNoWindow = true,
+            RedirectStandardOutput = true, RedirectStandardError = true,
+            WorkingDirectory = Path.GetDirectoryName(server)!,
+        };
+        foreach (var a in args) psi.ArgumentList.Add(a);
+
+        lock (_logLock) { _log.Clear(); _log.AppendLine("> sd-server " + string.Join(' ', args)); }
+        var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
+        proc.OutputDataReceived += (_, e) => AppendLog(e.Data);
+        proc.ErrorDataReceived  += (_, e) => AppendLog(e.Data);
+        proc.Exited += (_, _) => WriteLogFile();
+        if (!proc.Start()) throw new InvalidOperationException("The picture engine couldn't start.");
+        _proc = proc;
+        EngineHost.JobObject.Adopt(proc);
+        proc.BeginOutputReadLine();
+        proc.BeginErrorReadLine();
+
+        var started = DateTime.UtcNow;
+        while (true)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (proc.HasExited)
+            {
+                _proc = null;
+                WriteLogFile();
+                throw new InvalidOperationException(ExplainFailure() ?? "The picture engine closed while starting.");
+            }
+            try
+            {
+                using var resp = await Http.GetAsync(BaseUrl + "/sdcpp/v1/capabilities", ct);
+                if (resp.StatusCode == HttpStatusCode.OK) break;
+            }
+            catch (HttpRequestException) { }
+            catch (TaskCanceledException) when (!ct.IsCancellationRequested) { }
+            if (DateTime.UtcNow - started > TimeSpan.FromSeconds(60))
+            {
+                Stop();
+                throw new InvalidOperationException("The picture engine didn't start within a minute.");
+            }
+            await Task.Delay(250, ct);
+        }
+        Files = files;
+        WriteLogFile();
+    }
+
+    public void Stop()
+    {
+        var p = _proc;
+        _proc = null;
+        Files = null;
+        if (p is null) return;
+        try { if (!p.HasExited) { p.Kill(entireProcessTree: true); p.WaitForExit(5000); } } catch { }
+        p.Dispose();
+    }
+
+    public void Dispose() => Stop();
+
+    // ── Generating ──────────────────────────────────────────────────────────
+
+    /// <summary>
+    /// Submits a picture job and waits for it. <paramref name="progress"/> gets (step, total) while sampling,
+    /// <paramref name="stage"/> a plain-English stage line, <paramref name="preview"/> each live preview PNG.
+    /// Returns the finished PNG. Cancelling asks the engine to stop at its next checkpoint.
+    /// </summary>
+    public async Task<byte[]> GenerateAsync(JsonObject request, CancellationToken ct,
+        Action<int, int>? progress = null, Action<string>? stage = null, Action<byte[]>? preview = null)
+    {
+        if (!IsRunning) throw new InvalidOperationException("The picture engine isn't running.");
+        if (preview is not null && request["preview"] is null) { request["preview"] = "proj"; request["preview_interval"] = 1; }
+
+        string jobId;
+        using (var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json"))
+        using (var resp = await Http.PostAsync(BaseUrl + "/sdcpp/v1/img_gen", content, ct))
+        {
+            var body = await resp.Content.ReadAsStringAsync(ct);
+            if (resp.StatusCode != HttpStatusCode.Accepted && !resp.IsSuccessStatusCode)
+                throw new InvalidOperationException(ExplainError(body) ?? $"The picture engine refused the request ({(int)resp.StatusCode}).");
+            jobId = JsonNode.Parse(body)?["id"]?.GetValue<string>()
+                ?? throw new InvalidOperationException("The picture engine didn't return a job.");
+        }
+
+        string lastStage = "";
+        int lastPreviewStep = -1;
+        bool cancelSent = false;
+        while (true)
+        {
+            if (ct.IsCancellationRequested && !cancelSent)
+            {
+                cancelSent = true;
+                try { using var _ = await Http.PostAsync($"{BaseUrl}/sdcpp/v1/jobs/{jobId}/cancel", null); } catch { }
+            }
+            if (_proc is null || _proc.HasExited)
+            {
+                Files = null;
+                WriteLogFile();
+                throw new InvalidOperationException(ExplainFailure() ?? "The picture engine stopped while painting.");
+            }
+
+            JsonNode? job;
+            try
+            {
+                using var resp = await Http.GetAsync($"{BaseUrl}/sdcpp/v1/jobs/{jobId}");
+                job = JsonNode.Parse(await resp.Content.ReadAsStringAsync());
+            }
+            catch (HttpRequestException) { await Task.Delay(300); continue; }
+
+            var status = job?["status"]?.GetValue<string>() ?? "";
+            var prog = job?["progress"];
+            if (prog is not null)
+            {
+                var st = prog["stage"]?.GetValue<string>() ?? "";
+                var line = StageText(st, prog["detail"]?.GetValue<string>() ?? "");
+                if (line != lastStage && line.Length > 0) { lastStage = line; stage?.Invoke(line); }
+                if (st == "sampling" && prog["completed"] is JsonValue c && prog["total"] is JsonValue t
+                    && c.TryGetValue<int>(out var done) && t.TryGetValue<int>(out var total) && total > 0)
+                    progress?.Invoke(done, total);
+            }
+            if (preview is not null && job?["preview"] is JsonObject pv && pv["step"]?.GetValue<int>() is int step
+                && step != lastPreviewStep && pv["b64_json"]?.GetValue<string>() is { Length: > 0 } b64)
+            {
+                lastPreviewStep = step;
+                try { preview(Convert.FromBase64String(b64)); } catch { }
+            }
+
+            switch (status)
+            {
+                case "completed":
+                    var img = job?["result"]?["images"]?[0]?["b64_json"]?.GetValue<string>()
+                        ?? throw new InvalidOperationException("The picture engine finished without a picture.");
+                    return Convert.FromBase64String(img);
+                case "cancelled":
+                    throw new OperationCanceledException(ct);
+                case "failed":
+                    var msg = job?["error"]?["message"]?.GetValue<string>() ?? "";
+                    await Task.Delay(200);   // let the last log lines arrive
+                    WriteLogFile();
+                    throw new InvalidOperationException(ExplainFailure() ?? ExplainError(msg) ?? $"The picture engine couldn't paint this: {msg}");
+            }
+            await Task.Delay(status == "queued" ? 300 : 200);
+        }
+    }
+
+    private static string StageText(string stage, string detail) => stage switch
+    {
+        "loading"      => "Loading the model (the first picture takes longest)…",
+        "preparing"    => "Getting ready…",
+        "waiting"      => "Waiting for the engine…",
+        "conditioning" => "Reading your description…",
+        "sampling"     => detail == "high_noise" ? "Painting (rough pass)…" : detail == "low_noise" ? "Painting (fine pass)…" : "Painting…",
+        "vae_encode"   => "Reading the photo…",
+        "vae_decode"   => "Developing the picture…",
+        "upscaling"    => "Adding detail…",
+        "encoding"     => "Finishing up…",
+        _              => "",
+    };
+
+    // ── Diagnostics ─────────────────────────────────────────────────────────
+
+    private void AppendLog(string? line)
+    {
+        if (line is null) return;
+        lock (_logLock)
+        {
+            _log.AppendLine(line);
+            if (_log.Length > 200_000) _log.Remove(0, _log.Length - 150_000);
+        }
+    }
+
+    public string LogTail(int chars = 4000)
+    {
+        lock (_logLock) return _log.Length <= chars ? _log.ToString() : _log.ToString(_log.Length - chars, chars);
+    }
+
+    private void WriteLogFile()
+    {
+        try { Directory.CreateDirectory(Path.GetDirectoryName(LogPath)!); File.WriteAllText(LogPath, LogTail(60_000)); }
+        catch { }
+    }
+
+    private static string? ExplainError(string body)
+    {
+        try { if (JsonNode.Parse(body)?["error"] is JsonNode e) body = e is JsonValue ? e.GetValue<string>() : e["message"]?.GetValue<string>() ?? body; }
+        catch { }
+        return string.IsNullOrWhiteSpace(body) ? null : $"The picture engine said: {body.Trim()}";
+    }
+
+    /// <summary>Turns the engine's last words into a sentence people can act on.</summary>
+    public string? ExplainFailure()
+    {
+        var log = LogTail(20_000);
+        bool Has(string s) => log.Contains(s, StringComparison.OrdinalIgnoreCase);
+        if (Has("out of memory") || Has("cudaMalloc failed") || Has("failed to allocate") || Has("ggml_gallocr"))
+            return "The picture didn't fit in your graphics card's memory. Try a smaller size, turn on Low VRAM in the Painting with menu, or use a smaller model.";
+        if (Has("not in model file") || Has("missing tensor") || Has("tensor") && Has("not found"))
+            return "This model needs different helper files (text encoder or VAE). Check the encoder and VAE in the Painting with menu.";
+        if (Has("unknown model") || Has("unsupported") && Has("version"))
+            return "The picture engine doesn't recognise this model. A newer engine (from the online helper) may support it.";
+        if (Has("failed to load") || Has("load model") && Has("failed"))
+            return "The picture engine couldn't load this model file. It may be damaged, or need different helper files.";
+        return null;
+    }
+}

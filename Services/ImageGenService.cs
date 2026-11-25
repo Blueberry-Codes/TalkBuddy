@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
+using System.Text.Json.Nodes;
 using System.Threading.Tasks;
 using Avalonia.Media.Imaging;
 using HPPH;
@@ -56,6 +57,34 @@ public class ImageGenService : IDisposable
     private EventHandler<StableDiffusionLogEventArgs>?      _logHandler;
 
     public event Action<int, int>? ProgressUpdated; // step, totalSteps
+
+    // ── Built-in picture engine (stable-diffusion.cpp's sd-server, run as its own program) ──
+    private PictureEngineHost? _engine;
+
+    /// <summary>
+    /// True = load and paint with the built-in picture engine instead of the in-app (classic) one.
+    /// Set it before loading; changing it forces the next load. A failure in the engine never takes
+    /// TalkBuddy down, so no crash flag is needed on this path.
+    /// </summary>
+    public bool UseEngine
+    {
+        get => _useEngine;
+        set
+        {
+            if (_useEngine == value) return;
+            _useEngine = value;
+            ForceReloadOnNext();
+            if (!value) { _engine?.Dispose(); _engine = null; }
+            else { _model?.Dispose(); _model = null; }
+        }
+    }
+    private bool _useEngine;
+
+    /// <summary>Plain-English stage while the engine works ("Loading the model…", "Painting…").</summary>
+    public event Action<string>? StageChanged;
+
+    /// <summary>Live preview PNGs while the engine paints (only requested when someone listens).</summary>
+    public event Action<byte[]>? PreviewReady;
 
     // ── Native log capture ────────────────────────────────────────────────
     // sd.cpp emits its real diagnostics (tensor mismatches, missing encoders,
@@ -270,6 +299,7 @@ public class ImageGenService : IDisposable
 
     public async Task LoadModelAsync(string fullPath, CancellationToken ct = default)
     {
+        if (UseEngine) { await LoadWithEngineAsync(fullPath, ct); return; }
         await Task.Run(EnsureNativeEvents, ct);
         WriteCrashFlag("loading", fullPath);
         try { await LoadModelCoreAsync(fullPath, ct); }
@@ -387,7 +417,7 @@ public class ImageGenService : IDisposable
         _loadedControlNetPath = ControlNetModelPath;
     }
 
-    public bool IsModelLoaded => _model != null;
+    public bool IsModelLoaded => UseEngine ? _engine?.IsRunning == true && _loadedModelPath != null : _model != null;
     public string? LoadedModelPath => _loadedModelPath;
 
     private static Sampler MapSampler(string name) => name.ToLowerInvariant() switch
@@ -407,6 +437,7 @@ public class ImageGenService : IDisposable
 
     public async Task<Bitmap> GenerateAsync(ImageGenParams p, CancellationToken ct)
     {
+        if (UseEngine) return await GenerateCoreAsync(p, ct);
         WriteCrashFlag("generating", _loadedModelPath);
         try { return await GenerateCoreAsync(p, ct); }
         finally { DeleteCrashFlag(); }
@@ -414,10 +445,10 @@ public class ImageGenService : IDisposable
 
     private async Task<Bitmap> GenerateCoreAsync(ImageGenParams p, CancellationToken ct)
     {
-        if (_model == null)
+        if (!IsModelLoaded)
             throw new InvalidOperationException("No model loaded.");
 
-        ImageGenerationParameter param;
+        Image<ColorRGB>? initImg = null, maskImg = null, refImg = null;
         SKBitmap? inpaintOriginal = null, inpaintMask = null;   // kept for the full-res composite
         SKRectI inpaintRegion = default;                         // part of the original that was edited
         int outW = p.Width, outH = p.Height;                     // generation size (inpainting picks its own)
@@ -456,30 +487,35 @@ public class ImageGenService : IDisposable
                 inpaintMask     = maskBmp;
                 inpaintRegion   = region;
                 outW = genW; outH = genH;
-                param = ImageGenerationParameter.ImageToImage(p.Prompt, init)
-                    .WithMaskImage(mask)
-                    .WithStrength(Math.Clamp(p.Strength, 0.05f, 1f));
+                initImg = init;
+                maskImg = mask;
             }
             else if (!string.IsNullOrEmpty(p.InitImagePath) && p.UseAsReference)
             {
                 var reference = await Task.Run(() => LoadHpphImage(p.InitImagePath, p.Width, p.Height), ct)
                     ?? throw new InvalidOperationException("Couldn't open the photo to edit. It may be damaged or in an unsupported format.");
-                param = ImageGenerationParameter.TextToImage(p.Prompt)
-                    .WithRefImages([reference])
-                    .WithRefImageAutoResize(false);   // already resized to the output size above
+                refImg = reference;   // already resized to the output size
             }
             else if (!string.IsNullOrEmpty(p.InitImagePath))
             {
                 // Decode + resize off the UI thread; large screenshots take a moment.
                 var init = await Task.Run(() => LoadHpphImage(p.InitImagePath, p.Width, p.Height), ct)
                     ?? throw new InvalidOperationException("Couldn't open the photo to edit. It may be damaged or in an unsupported format.");
-                param = ImageGenerationParameter.ImageToImage(p.Prompt, init)
-                    .WithStrength(Math.Clamp(p.Strength, 0.05f, 1f));
+                initImg = init;
+            }
+
+            byte[] pngBytes;
+            if (UseEngine)
+            {
+                pngBytes = await GenerateWithEngineAsync(p, outW, outH, initImg, maskImg, refImg, ct);
             }
             else
             {
-                param = ImageGenerationParameter.TextToImage(p.Prompt);
-            }
+            var param = initImg is not null
+                ? ImageGenerationParameter.ImageToImage(p.Prompt, initImg).WithStrength(Math.Clamp(p.Strength, 0.05f, 1f))
+                : ImageGenerationParameter.TextToImage(p.Prompt);
+            if (maskImg is not null) param = param.WithMaskImage(maskImg);
+            if (refImg is not null)  param = param.WithRefImages([refImg]).WithRefImageAutoResize(false);
 
             param = param
                 .WithNegativePrompt(p.NegativePrompt)
@@ -520,12 +556,14 @@ public class ImageGenService : IDisposable
                     param = param.WithControlNet(cnImage);
             }
 
-            var image = await Task.Run(() => _model.GenerateImage(param), ct);
+            var model = _model!;
+            var image = await Task.Run(() => model.GenerateImage(param), ct);
 
             if (image == null)
                 throw new InvalidOperationException("Generation returned null.");
 
-            var pngBytes = ToPng(image);
+            pngBytes = ToPng(image);
+            }
             LastImageLooksBlank = LooksBlank(pngBytes);
 
             if (inpaintOriginal is { } orig && inpaintMask is { } maskSmall && !LastImageLooksBlank)
@@ -727,12 +765,123 @@ public class ImageGenService : IDisposable
         return (Round16(srcW * scale), Round16(srcH * scale));
     }
 
+    // ── Built-in picture engine ─────────────────────────────────────────────
+
+    private async Task LoadWithEngineAsync(string fullPath, CancellationToken ct)
+    {
+        var arch = InspectModel(fullPath);
+        var offload = LowVramMode || await Task.Run(() => ExceedsVram(fullPath), ct);
+        var files = new PictureModelFiles(fullPath, arch.IsDiffusionOnly, VaePath, ClipLPath, ClipGPath, T5xxlPath,
+            LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode);
+        _engine ??= new PictureEngineHost();
+        await _engine.StartAsync(files, ct);
+        WeightsOffloaded      = offload;
+        _loadedModelPath      = fullPath;
+        _loadedVaePath        = VaePath;
+        _loadedClipLPath      = ClipLPath;
+        _loadedClipGPath      = ClipGPath;
+        _loadedT5xxlPath      = T5xxlPath;
+        _loadedLlmPath        = LlmPath;
+        _loadedControlNetPath = ControlNetModelPath;
+    }
+
+    /// <summary>The engine's last log lines, for the "what went wrong" details.</summary>
+    public string EngineLog => _engine?.LogTail(6000) ?? "";
+
+    /// <summary>TalkBuddy's sampler names → the engine's.</summary>
+    private static string EngineSampler(string name) => name switch
+    {
+        "Euler"       => "euler",
+        "Heun"        => "heun",
+        "DPM2"        => "dpm2",
+        "DPM++ 2S a"  => "dpm++2s_a",
+        "DPM++ 2M"    => "dpm++2m",
+        "DPM++ 2M v2" => "dpm++2mv2",
+        "LCM"         => "lcm",
+        "TCD"         => "tcd",
+        "DDIM"        => "ddim_trailing",
+        "ER SDE"      => "er_sde",
+        _             => "euler_a",
+    };
+
+    /// <summary>A mask as a one-channel (grey) PNG, which is what the engine expects.</summary>
+    private static byte[] ToGrayPng(Image<ColorRGB> mask)
+    {
+        int w = mask.Width, h = mask.Height;
+        using var bmp = new SKBitmap(new SKImageInfo(w, h, SKColorType.Gray8, SKAlphaType.Opaque));
+        var buf = new byte[w * h];
+        int i = 0;
+        for (int y = 0; y < h; y++)
+            for (int x = 0; x < w; x++)
+                buf[i++] = mask[x, y].R;
+        System.Runtime.InteropServices.Marshal.Copy(buf, 0, bmp.GetPixels(), buf.Length);
+        using var data = bmp.Encode(SKEncodedImageFormat.Png, 100);
+        return data.ToArray();
+    }
+
+    private async Task<byte[]> GenerateWithEngineAsync(ImageGenParams p, int w, int h,
+        Image<ColorRGB>? init, Image<ColorRGB>? mask, Image<ColorRGB>? reference, CancellationToken ct)
+    {
+        var sample = new JsonObject
+        {
+            ["sample_method"] = EngineSampler(p.SamplerName),
+            ["sample_steps"]  = p.Steps,
+            ["guidance"]      = new JsonObject { ["txt_cfg"] = p.CfgScale },
+        };
+        if (p.UseKarras) sample["scheduler"] = "karras";
+
+        var req = new JsonObject
+        {
+            ["prompt"]          = p.Prompt,
+            ["negative_prompt"] = p.NegativePrompt,
+            ["width"]           = w,
+            ["height"]          = h,
+            ["seed"]            = p.Seed,
+            ["batch_count"]     = 1,
+            ["output_format"]   = "png",
+            ["sample_params"]   = sample,
+        };
+        var (initB64, maskB64, refB64) = await Task.Run(() => (
+            init is null ? null : Convert.ToBase64String(ToPng(init)),
+            mask is null ? null : Convert.ToBase64String(ToGrayPng(mask)),
+            reference is null ? null : Convert.ToBase64String(ToPng(reference))), ct);
+        if (initB64 is not null) { req["init_image"] = initB64; req["strength"] = Math.Clamp(p.Strength, 0.05f, 1f); }
+        if (maskB64 is not null) req["mask_image"] = maskB64;
+        if (refB64 is not null)  req["ref_images"] = new JsonArray(refB64);
+
+        if (LowVramMode)
+            req["vae_tiling_params"] = new JsonObject { ["enabled"] = true };
+        if (p.HiresFix)
+            req["hires"] = new JsonObject
+            {
+                ["enabled"] = true, ["upscaler"] = "Latent",
+                ["scale"] = p.HiresScale, ["denoising_strength"] = p.HiresDenoising,
+            };
+
+        var loras = new JsonArray();
+        foreach (var ls in ActiveLoras)
+            if (!string.IsNullOrEmpty(ls.FileName) && !string.IsNullOrEmpty(LoraFolder) && File.Exists(Path.Combine(LoraFolder, ls.FileName)))
+                loras.Add(new JsonObject { ["path"] = ls.FileName.Replace('\\', '/'), ["multiplier"] = ls.Multiplier });
+        if (loras.Count > 0) req["lora"] = loras;
+
+        if (!string.IsNullOrEmpty(ControlNetModelPath) && !string.IsNullOrEmpty(ControlNetImagePath) && File.Exists(ControlNetImagePath))
+        {
+            var cn = await Task.Run(() => LoadHpphImage(ControlNetImagePath), ct);
+            if (cn is not null) req["control_image"] = Convert.ToBase64String(ToPng(cn));
+        }
+
+        return await _engine!.GenerateAsync(req, ct,
+            progress: (step, total) => ProgressUpdated?.Invoke(step, total),
+            stage:    line => StageChanged?.Invoke(line),
+            preview:  PreviewReady is null ? null : png => PreviewReady?.Invoke(png));
+    }
+
     /// <summary>Bytes of GPU memory already used by something else (the resident chat model), for the fit test.</summary>
     public long OtherGpuUsageBytes { get; set; }
 
     /// <summary>True if <see cref="LoadModelAsync"/> would actually (re)load: model, VAE, any encoder or ControlNet changed.</summary>
     public bool NeedsLoad(string fullPath) =>
-        _model == null || _loadedModelPath != fullPath || _loadedVaePath != VaePath
+        !IsModelLoaded || _loadedModelPath != fullPath || _loadedVaePath != VaePath
         || _loadedClipLPath != ClipLPath || _loadedClipGPath != ClipGPath
         || _loadedT5xxlPath != T5xxlPath || _loadedLlmPath != LlmPath
         || _loadedControlNetPath != ControlNetModelPath;
@@ -754,6 +903,8 @@ public class ImageGenService : IDisposable
         }
         _model?.Dispose();
         _model = null;
+        _engine?.Dispose();
+        _engine = null;
         GC.SuppressFinalize(this);
     }
 }

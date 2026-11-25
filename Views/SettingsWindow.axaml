@@ -282,6 +282,19 @@
 
                     <Border Classes="card">
                         <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Use the classic picture engine" Classes="title"/>
+                                    <TextBlock x:Name="PictureEngineDesc" Classes="desc"
+                                               Text="Normally TalkBuddy paints with its built-in picture engine, in its own program. Turn this on to paint inside TalkBuddy the old way."/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ClassicPictureChk" Grid.Column="1"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
                             <TextBlock Text="Picture models" Classes="title"/>
                             <TextBlock Text="Your .safetensors, .ckpt or .gguf picture models." Classes="desc"/>
                             <Grid ColumnDefinitions="*,Auto" Margin="0,10,0,0">
