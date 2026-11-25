@@ -9,7 +9,8 @@ using TalkBuddy.Models;
 
 namespace TalkBuddy.Views;
 
-// Per-item ViewModel for the LoRA list — POCO, no INPC needed (we read values on Apply)
+// Per-item ViewModel for the styles (LoRA) list: a POCO, no INPC needed (values are read on Apply,
+// and the list is rebuilt when a star changes)
 public class LoraPickerItemVM
 {
     public string FileName    { get; set; } = "";
@@ -18,7 +19,6 @@ public class LoraPickerItemVM
     public string WeightText  { get; set; } = "1.0";
 
     public string DisplayName => Path.GetFileNameWithoutExtension(FileName);
-    public string FavStar     => IsFavorite ? "⭐" : "☆";
 
     public float Multiplier
     {
@@ -51,8 +51,8 @@ public partial class LoraPickerWindow : Window
         var folder = _settings.LoraModelsFolder;
 
         FolderLabel.Text = string.IsNullOrEmpty(folder)
-            ? "No LoRA folder set — go to Settings → Image Generation → LoRA Models Folder"
-            : $"Folder: {folder}";
+            ? "No styles folder yet. Choose one in Settings, Pictures, Extras (optional)."
+            : $"From {folder}";
 
         var files = new List<string>();
         if (!string.IsNullOrEmpty(folder) && Directory.Exists(folder))
@@ -136,8 +136,8 @@ public partial class LoraPickerWindow : Window
     {
         var count           = LoraList.Items.Cast<LoraPickerItemVM>().Count(i => i.IsSelected);
         var favCount        = LoraList.Items.Cast<LoraPickerItemVM>().Count(i => i.IsFavorite);
-        SelectionInfo.Text  = count == 0 ? "No LoRAs selected" : $"{count} LoRA{(count == 1 ? "" : "s")} selected";
-        CountLabel.Text     = count > 0 ? $"({count} active)" : favCount > 0 ? $"({favCount} ⭐)" : "";
+        SelectionInfo.Text  = count == 0 ? "No styles chosen" : $"{count} style{(count == 1 ? "" : "s")} chosen";
+        CountLabel.Text     = count > 0 ? $"{count} in use" : favCount > 0 ? $"{favCount} favorite{(favCount == 1 ? "" : "s")}" : "";
     }
 
     // ── Browse to add ─────────────────────────────────────────────────────
@@ -147,17 +147,17 @@ public partial class LoraPickerWindow : Window
         var folder = _settings.LoraModelsFolder;
         if (string.IsNullOrEmpty(folder))
         {
-            FolderLabel.Text = "Set a LoRA folder in Settings first (Settings → LoRA Models Folder)";
+            FolderLabel.Text = "Choose a styles folder first: Settings, Pictures, Extras (optional).";
             return;
         }
 
         var files = await StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
         {
-            Title         = "Select a LoRA file",
+            Title         = "Choose a style (LoRA) file",
             AllowMultiple = false,
             FileTypeFilter =
             [
-                new FilePickerFileType("LoRA files") { Patterns = ["*.safetensors", "*.ckpt"] },
+                new FilePickerFileType("Style files (LoRA)") { Patterns = ["*.safetensors", "*.ckpt"] },
                 new FilePickerFileType("All files")   { Patterns = ["*.*"] }
             ]
         });
@@ -175,7 +175,7 @@ public partial class LoraPickerWindow : Window
         {
             if (File.Exists(destPath))
             {
-                FolderLabel.Text = $"✓ {fileName} already exists in LoRA folder — added to list.";
+                FolderLabel.Text = $"{fileName} is already in your styles folder, and now chosen.";
             }
             else
             {
@@ -184,11 +184,11 @@ public partial class LoraPickerWindow : Window
                     Directory.CreateDirectory(folder);
                     FolderLabel.Text = $"Copying {fileName}…";
                     await System.Threading.Tasks.Task.Run(() => File.Copy(sourcePath, destPath));
-                    FolderLabel.Text = $"✓ Copied {fileName} to LoRA folder.";
+                    FolderLabel.Text = $"Copied {fileName} into your styles folder, and chose it.";
                 }
                 catch (Exception ex)
                 {
-                    FolderLabel.Text = $"Copy failed: {ex.Message}";
+                    FolderLabel.Text = $"Couldn't copy it: {ex.Message}";
                     return;
                 }
             }

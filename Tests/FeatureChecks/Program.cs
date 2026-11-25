@@ -465,6 +465,64 @@ Check("Every Help topic in the list opens its own text, and no text has an em da
     }
     help.Close();
 });
+Check("Prompt history, library and styles: Hearth lists, and clearing or deleting asks first", () =>
+{
+    // These windows save to the real settings file, so only buttons that don't save are pressed here.
+    var settings = new AppSettings
+    {
+        PromptHistory =
+        [
+            new PromptHistoryEntry { Prompt = "a cozy log cabin in the snow, warm light in the windows, pine trees", NegativePrompt = "blurry, text" },
+            new PromptHistoryEntry { Prompt = "a red fox reading a book by a campfire" },
+        ],
+        PromptLibrary =
+        [
+            new PromptLibraryEntry { Name = "Snowy cabin", Prompt = "a cozy log cabin in the snow", IsFavorite = true },
+            new PromptLibraryEntry { Name = "Fox", Prompt = "a red fox reading by a campfire", NegativePrompt = "text" },
+        ],
+    };
+    Require(!System.Text.Json.JsonSerializer.Serialize(settings.PromptHistory[0]).Contains("NegStr"), "Display-only text is not saved.");
+    Require(settings.PromptHistory[0].NegStr == "Avoid: blurry, text", settings.PromptHistory[0].NegStr);
+
+    var history = new PromptHistoryWindow(settings);
+    history.Show(); Drain();
+    Require(Find<TextBlock>(history, "CountLabel").Text!.StartsWith("2 recent prompts"), Find<TextBlock>(history, "CountLabel").Text!);
+    Click(Find<AButton>(history, "ClearAllBtn"));
+    Require(Find<Avalonia.Controls.Border>(history, "ClearConfirmPanel").IsVisible && settings.PromptHistory.Count == 2, "Clear history asks before clearing.");
+    if (args.Contains("--previews")) SavePreview(history, "prompt-history.png");
+    history.Close();
+
+    var library = new PromptLibraryWindow(settings);
+    library.Show(); Drain();
+    var list = Find<ListBox>(library, "LibraryList");
+    Require(((PromptLibraryEntry)list.Items[0]!).Name == "Snowy cabin", "Favorites come first.");
+    list.SelectedIndex = 0; Drain();
+    Require(Find<TextBlock>(library, "FavText").Text == "Unfavorite", "The favorite button says what it will do.");
+    Click(Find<AButton>(library, "DeleteBtn"));
+    Require(Find<Avalonia.Controls.Border>(library, "DeleteConfirmPanel").IsVisible && settings.PromptLibrary.Count == 2, "Delete asks before deleting.");
+    if (args.Contains("--previews")) SavePreview(library, "prompt-library.png");
+    library.Close();
+
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-styles-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        foreach (var n in new[] { "watercolor_sdxl.safetensors", "pixel-art.safetensors", "better_hands_v2.safetensors" })
+            File.WriteAllBytes(System.IO.Path.Combine(dir, n), [0]);
+        settings.LoraModelsFolder = dir;
+        settings.FavoriteLoraFiles = ["pixel-art.safetensors"];
+        settings.ActiveLoras = [new LoraSelection { FileName = "watercolor_sdxl.safetensors", Multiplier = 0.6f }];
+        var styles = new LoraPickerWindow(settings);
+        styles.Show(); Drain();
+        var items = Find<ListBox>(styles, "LoraList").Items.Cast<LoraPickerItemVM>().ToList();
+        Require(items.Count == 3 && items[0].FileName == "pixel-art.safetensors", "Favorite styles come first.");
+        Require(Find<TextBlock>(styles, "SelectionInfo").Text == "1 style chosen", Find<TextBlock>(styles, "SelectionInfo").Text!);
+        if (args.Contains("--previews")) SavePreview(styles, "styles-picker.png");
+        styles.Close();
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
 Check("Model picker displays the selected model's memory advice", () =>
 {
     var model = new ModelInfo("small", "Small local model", "4 GB", BackendType.LLamaSharp, 4L << 30);

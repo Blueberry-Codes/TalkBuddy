@@ -3,150 +3,132 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
-        Title="LoRA Picker" Height="520" Width="560"
-        MinHeight="360" MinWidth="440"
+        Title="Styles" Height="580" Width="580"
+        MinHeight="400" MinWidth="460"
         CanResize="True"
         WindowStartupLocation="CenterOwner"
         Classes="hearth dialog">
 
-    <DockPanel>
-        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconSparkle}"/>
-    <Grid RowDefinitions="Auto,Auto,Auto,*,Auto,Auto">
+    <!-- Hearth: styles (LoRAs) to blend into the next picture. Tick to use, strength beside each, star to keep
+         a style at the top. Nothing changes until Use these styles. -->
 
-        <!-- Title row -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="16,16,16,0">
-            <TextBlock Grid.Column="0"
-                       Text="🎭 LoRA Picker"
-                       Foreground="{DynamicResource TextAccent}" FontSize="16" FontWeight="Bold"
-                       FontFamily="Segoe UI Emoji,Segoe UI" VerticalAlignment="Center"/>
-            <TextBlock Grid.Column="1" x:Name="CountLabel"
-                       Text="" Foreground="{DynamicResource TextMuted}"
-                       FontFamily="Segoe UI" FontSize="12"
-                       VerticalAlignment="Center"/>
+    <Window.Styles>
+        <Style Selector="ListBox.glass ListBoxItem">
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Margin" Value="4,1"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox.glass ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="ListBox.glass ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+        </Style>
+        <Style Selector="Button.star">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="Width" Value="28"/>
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="CornerRadius" Value="14"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+        <Style Selector="Button.star controls|HearthIcon">
+            <Setter Property="Opacity" Value="0.45"/>
+        </Style>
+        <Style Selector="Button.star.fav">
+            <Setter Property="TextElement.Foreground" Value="{DynamicResource TextAccent}"/>
+        </Style>
+        <Style Selector="Button.star.fav controls|HearthIcon">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="TextBox.strength">
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="Padding" Value="8,3"/>
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="TextAlignment" Value="Center"/>
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+    <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="24,44,24,18">
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,6">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Blend in styles" FontFamily="{StaticResource DisplayFont}" FontSize="24"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock Text="Styles teach your picture model a look or a subject. Tick the ones to use: 1.0 is full strength, 0.5 is subtle."
+                           TextWrapping="Wrap" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="14"
+                           Foreground="{DynamicResource TextSecondary}"/>
+            </StackPanel>
+            <TextBlock x:Name="CountLabel" Grid.Column="1" Text="" Margin="12,6,0,0" VerticalAlignment="Top"
+                       FontSize="12" Foreground="{DynamicResource TextAccent}"/>
         </Grid>
 
-        <!-- Info text -->
-        <TextBlock Grid.Row="1"
-                   Text="Check LoRAs to apply during generation. Strength 1.0 = full weight; 0.5 = subtle. Place .safetensors files in your LoRA folder (Settings) or browse below to add one.&#10;⚠ LoRAs must match your base model's architecture — an SDXL LoRA won't work on an SD 1.5 model, and vice versa."
-                   Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI Emoji,Segoe UI" FontSize="11"
-                   TextWrapping="Wrap" Margin="16,8,16,0"/>
-
-        <!-- Folder path label -->
-        <Border Grid.Row="2" Margin="16,8,16,0"
-                Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="4" Padding="10,6">
-            <TextBlock x:Name="FolderLabel"
-                       Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"
+        <StackPanel Grid.Row="1" Spacing="2" Margin="0,4,0,12">
+            <TextBlock Text="A style must match the model's family: an SDXL style won't work on an SD 1.5 model."
+                       TextWrapping="Wrap" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+            <TextBlock x:Name="FolderLabel" FontSize="11.5" Foreground="{DynamicResource TextMuted}"
                        TextTrimming="CharacterEllipsis"/>
-        </Border>
+        </StackPanel>
 
-        <!-- LoRA list -->
-        <Border Grid.Row="3" Margin="16,8,16,0"
-                Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="6">
+        <Border Grid.Row="2" CornerRadius="12" Background="{DynamicResource GlassBg}"
+                BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
             <Panel>
-                <ListBox x:Name="LoraList"
-                         Background="Transparent"
+                <ListBox x:Name="LoraList" Classes="glass"
+                         Background="Transparent" Padding="0,4"
                          ScrollViewer.VerticalScrollBarVisibility="Auto"
                          ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                    <ListBox.Styles>
-                        <Style Selector="ListBoxItem">
-                            <Setter Property="Padding" Value="4,2"/>
-                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
-                        </Style>
-                        <Style Selector="ListBoxItem:selected /template/ ContentPresenter">
-                            <Setter Property="Background" Value="Transparent"/>
-                        </Style>
-                        <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter">
-                            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
-                        </Style>
-                    </ListBox.Styles>
                     <ListBox.ItemTemplate>
                         <DataTemplate>
-                            <Grid ColumnDefinitions="Auto,*,8,68,8,24,4,26" Margin="4,4">
-                                <CheckBox Grid.Column="0"
-                                          IsChecked="{Binding IsSelected, Mode=TwoWay}"
-                                          VerticalAlignment="Center" Margin="0,0,6,0"
-                                          IsCheckedChanged="LoraCheck_IsCheckedChanged"/>
-                                <TextBlock Grid.Column="1"
-                                           Text="{Binding DisplayName}"
-                                           Foreground="{DynamicResource TextPrimary}"
-                                           FontFamily="Segoe UI" FontSize="12"
-                                           VerticalAlignment="Center"
-                                           TextTrimming="CharacterEllipsis"/>
-                                <TextBox Grid.Column="3"
-                                         Text="{Binding WeightText}"
-                                         Tag="{Binding}"
-                                         TextChanged="WeightBox_TextChanged"
-                                         Background="{DynamicResource InputBg}"
-                                         Foreground="{DynamicResource TextPrimary}"
-                                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                                         Padding="4,2" FontFamily="Segoe UI" FontSize="11"
-                                         VerticalAlignment="Center"
-                                         ToolTip.Tip="LoRA strength (0.0 – 2.0). Typical: 0.5–1.0"/>
-                                <TextBlock Grid.Column="5"
-                                           Text="str"
-                                           Foreground="{DynamicResource TextMuted}"
-                                           FontFamily="Segoe UI" FontSize="10"
-                                           VerticalAlignment="Center"/>
-                                <Button Grid.Column="7"
-                                        Content="{Binding FavStar}"
-                                        Tag="{Binding}"
-                                        Click="FavBtn_Click"
-                                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="13"
-                                        Padding="0" Width="26" Height="26"
-                                        Background="Transparent" BorderThickness="0"
-                                        VerticalAlignment="Center"
-                                        ToolTip.Tip="Pin to Favorites (shown at top of list)"/>
+                            <Grid ColumnDefinitions="Auto,*,10,64,6,Auto">
+                                <CheckBox IsChecked="{Binding IsSelected, Mode=TwoWay}" VerticalAlignment="Center"
+                                          Margin="0,0,4,0" IsCheckedChanged="LoraCheck_IsCheckedChanged"/>
+                                <TextBlock Grid.Column="1" Text="{Binding DisplayName}" FontSize="13"
+                                           Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding FileName}"/>
+                                <TextBox Grid.Column="3" Classes="strength" Text="{Binding WeightText}" Tag="{Binding}"
+                                         TextChanged="WeightBox_TextChanged" VerticalAlignment="Center"
+                                         ToolTip.Tip="Strength, from 0 to 2. Most styles look best between 0.5 and 1.0."/>
+                                <Button Grid.Column="5" Classes="star" Classes.fav="{Binding IsFavorite}" Tag="{Binding}"
+                                        Click="FavBtn_Click" VerticalAlignment="Center"
+                                        ToolTip.Tip="Favorite: keep this style at the top of the list">
+                                    <controls:HearthIcon Data="{StaticResource IconStar}" Size="15" StrokeWidth="1.8"/>
+                                </Button>
                             </Grid>
                         </DataTemplate>
                     </ListBox.ItemTemplate>
                 </ListBox>
 
-                <!-- Empty state -->
-                <TextBlock x:Name="EmptyLabel"
-                           IsVisible="False"
-                           Text="No LoRA files found in folder.&#10;Set a LoRA folder in Settings → Image Generation, or browse below to add a file."
-                           Foreground="{DynamicResource TextFaint}" FontFamily="Segoe UI" FontSize="12"
-                           TextWrapping="Wrap" TextAlignment="Center"
-                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                           Margin="24"/>
+                <TextBlock x:Name="EmptyLabel" IsVisible="False" Margin="28" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                           Text="No style files here yet. Add one below, or choose your styles folder in Settings, Pictures, Extras (optional)."
+                           FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="15"
+                           Foreground="{DynamicResource TextMuted}"/>
             </Panel>
         </Border>
 
-        <!-- Action bar -->
-        <Border Grid.Row="4" Margin="16,8,16,0"
-                Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="6" Padding="12,8">
-            <Grid ColumnDefinitions="*,8,Auto,8,Auto">
-                <TextBlock Grid.Column="0" x:Name="SelectionInfo"
-                           Text="No LoRAs selected"
-                           Foreground="{DynamicResource TextMuted}"
-                           FontFamily="Segoe UI" FontSize="12"
-                           VerticalAlignment="Center"/>
-                <Button Grid.Column="2" Content="📁 Browse to Add LoRA"
-                        Theme="{StaticResource DarkBtn}" Padding="10,5"
-                        Click="BrowseLoraBtn_Click"
-                        FontFamily="Segoe UI Emoji,Segoe UI" FontSize="12"/>
-                <Button Grid.Column="4" Content="Deselect All"
-                        Theme="{StaticResource DarkBtn}" Padding="10,5"
-                        Click="DeselectAllBtn_Click"
-                        FontFamily="Segoe UI" FontSize="12"/>
-            </Grid>
-        </Border>
+        <Grid Grid.Row="3" ColumnDefinitions="*,Auto,8,Auto" Margin="0,12,0,0">
+            <TextBlock x:Name="SelectionInfo" Text="No styles chosen" VerticalAlignment="Center"
+                       FontSize="12.5" Foreground="{DynamicResource TextSecondary}"/>
+            <Button Grid.Column="1" Theme="{StaticResource HearthPill}" Click="BrowseLoraBtn_Click"
+                    ToolTip.Tip="Copy a style file (.safetensors) into your styles folder">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <controls:HearthIcon Data="{StaticResource IconPlus}" Size="14" StrokeWidth="1.9" VerticalAlignment="Center"/>
+                    <TextBlock Text="Add a style file" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button Grid.Column="3" Theme="{StaticResource HearthPill}" Content="Clear choices" Click="DeselectAllBtn_Click"/>
+        </Grid>
 
-        <!-- OK / Cancel -->
-        <StackPanel Grid.Row="5" Orientation="Horizontal" HorizontalAlignment="Right"
-                    Margin="16,10,16,16" Spacing="8">
-            <Button Content="Cancel" Click="CancelBtn_Click"
-                    Theme="{StaticResource DarkBtn}" Padding="18,7"/>
-            <Button Content="Apply" Click="ApplyBtn_Click"
-                    Theme="{StaticResource AccentBtn}" Padding="18,7"/>
+        <StackPanel Grid.Row="4" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0" Spacing="8">
+            <Button Theme="{StaticResource HearthPill}" Padding="22,0" Content="Cancel" Click="CancelBtn_Click"/>
+            <Button Theme="{StaticResource HearthAccent}" Content="Use these styles" Click="ApplyBtn_Click"/>
         </StackPanel>
-
     </Grid>
-    </DockPanel>
+    </Panel>
 </Window>

@@ -32,12 +32,15 @@ public partial class PromptHistoryWindow : Window
 
         var count       = _settings.PromptHistory.Count;
         CountLabel.Text = count == 0
-            ? "No history yet"
-            : $"{count} recent prompt{(count == 1 ? "" : "s")}";
+            ? "Nothing yet."
+            : $"{count} recent prompt{(count == 1 ? "" : "s")}. Double-click one to use it again.";
+        EmptyLabel.IsVisible  = count == 0;
+        ClearAllBtn.IsEnabled = count > 0;
 
         UsePromptBtn.IsEnabled = false;
         SaveToLibBtn.IsEnabled = false;
         SaveLibPanel.IsVisible = false;
+        ClearConfirmPanel.IsVisible = false;
     }
 
     private void HistoryList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
@@ -59,7 +62,19 @@ public partial class PromptHistoryWindow : Window
             Close(entry);
     }
 
+    // Clearing can't be undone, so it asks first, inline.
     private void ClearAllBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var count = _settings.PromptHistory.Count;
+        if (count == 0) return;
+        SaveLibPanel.IsVisible = false;
+        ClearConfirmText.Text = $"Clear {(count == 1 ? "this prompt" : $"all {count} prompts")} from your history? Your library keeps its own.";
+        ClearConfirmPanel.IsVisible = true;
+    }
+
+    private void CancelClearBtn_Click(object? sender, RoutedEventArgs e) => ClearConfirmPanel.IsVisible = false;
+
+    private void ConfirmClearBtn_Click(object? sender, RoutedEventArgs e)
     {
         _settings.PromptHistory.Clear();
         _settings.Save();
@@ -70,6 +85,7 @@ public partial class PromptHistoryWindow : Window
     {
         if (HistoryList.SelectedItem is not PromptHistoryEntry entry) return;
         LibNameBox.Text        = entry.Prompt.Length > 50 ? entry.Prompt[..50] : entry.Prompt;
+        ClearConfirmPanel.IsVisible = false;
         SaveLibPanel.IsVisible = true;
         LibNameBox.Focus();
         LibNameBox.SelectAll();

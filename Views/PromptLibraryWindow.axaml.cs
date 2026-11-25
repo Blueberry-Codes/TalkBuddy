@@ -35,9 +35,10 @@ public partial class PromptLibraryWindow : Window
 
         var count       = _settings.PromptLibrary.Count;
         CountLabel.Text = count == 0
-            ? "No saved prompts"
-            : $"{count} saved prompt{(count == 1 ? "" : "s")}";
+            ? "Nothing saved yet."
+            : $"{count} saved prompt{(count == 1 ? "" : "s")}, favorites first. Double-click one to use it.";
         EmptyLabel.IsVisible = count == 0;
+        DeleteConfirmPanel.IsVisible = false;
 
         UseBtn.IsEnabled    = false;
         DeleteBtn.IsEnabled = false;
@@ -54,7 +55,7 @@ public partial class PromptLibraryWindow : Window
 
     private void UpdatePreview(PromptLibraryEntry? entry)
     {
-        PreviewPrompt.Text         = entry?.Prompt ?? "Select a prompt from the list above.";
+        PreviewPrompt.Text         = entry?.Prompt ?? "Choose a prompt above to see it in full.";
         PreviewNegPrompt.Text      = entry?.NegativePrompt ?? "";
         var hasNeg                 = !string.IsNullOrEmpty(entry?.NegativePrompt);
         NegLabel.IsVisible         = hasNeg;
@@ -68,7 +69,8 @@ public partial class PromptLibraryWindow : Window
         UseBtn.IsEnabled    = has;
         DeleteBtn.IsEnabled = has;
         FavBtn.IsEnabled    = has;
-        FavBtn.Content      = has && entry!.IsFavorite ? "⭐ Unfavorite" : "☆ Favorite";
+        FavText.Text        = has && entry!.IsFavorite ? "Unfavorite" : "Favorite";
+        DeleteConfirmPanel.IsVisible = false;
         UpdatePreview(entry);
     }
 
@@ -84,7 +86,17 @@ public partial class PromptLibraryWindow : Window
             Close(entry);
     }
 
+    // Deleting can't be undone, so it asks first, inline.
     private void DeleteBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (LibraryList.SelectedItem is not PromptLibraryEntry entry) return;
+        DeleteConfirmText.Text = $"Delete “{entry.Name}” from your library?";
+        DeleteConfirmPanel.IsVisible = true;
+    }
+
+    private void CancelDeleteBtn_Click(object? sender, RoutedEventArgs e) => DeleteConfirmPanel.IsVisible = false;
+
+    private void ConfirmDeleteBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (LibraryList.SelectedItem is not PromptLibraryEntry entry) return;
         _settings.PromptLibrary.Remove(entry);

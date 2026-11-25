@@ -3,105 +3,134 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
-        Title="Prompt History" Height="520" Width="580"
-        CanResize="True" MinHeight="300" MinWidth="400"
+        Title="Prompt history" Height="580" Width="600"
+        CanResize="True" MinHeight="360" MinWidth="440"
         WindowStartupLocation="CenterOwner"
         ShowInTaskbar="False"
         Classes="hearth dialog">
 
-    <DockPanel>
-        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconJournal}"/>
-    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="16">
+    <!-- Hearth: the Lightbox's recent prompts as a glass list. Double-click (or Use this prompt) brings one back;
+         Keep in library names it for later. Clearing asks first, inline. -->
 
-        <!-- Header -->
-        <Grid Grid.Row="0" ColumnDefinitions="*,Auto" Margin="0,0,0,10">
-            <StackPanel Grid.Column="0">
-                <TextBlock Text="📋 Prompt History"
-                           Foreground="{DynamicResource TextAccent}" FontSize="16" FontWeight="Bold"
-                           FontFamily="Segoe UI Emoji,Segoe UI"/>
-                <TextBlock x:Name="CountLabel" Text=""
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="11"/>
+    <Window.Resources>
+        <StreamGeometry x:Key="IconTrash">M4.5 7h15 M9.5 7v-2.5h5v2.5 M6.5 7l1 12.5h9l1 -12.5 M10.5 10.5v6 M13.5 10.5v6</StreamGeometry>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="ListBox.glass ListBoxItem">
+            <Setter Property="Padding" Value="12,9"/>
+            <Setter Property="Margin" Value="4,2"/>
+            <Setter Property="CornerRadius" Value="9"/>
+            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+        </Style>
+        <Style Selector="ListBox.glass ListBoxItem:pointerover /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+        </Style>
+        <Style Selector="ListBox.glass ListBoxItem:selected /template/ ContentPresenter">
+            <Setter Property="Background" Value="{DynamicResource AccentSoftBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource TextAccent}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+        <Style Selector="Border.sheet">
+            <Setter Property="CornerRadius" Value="12"/>
+            <Setter Property="Padding" Value="14,10"/>
+            <Setter Property="Margin" Value="0,10,0,0"/>
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+    <Grid RowDefinitions="Auto,*,Auto,Auto" Margin="24,44,24,18">
+
+        <Grid ColumnDefinitions="*,Auto" Margin="0,0,0,14">
+            <StackPanel Spacing="2">
+                <TextBlock Text="Prompts you've used" FontFamily="{StaticResource DisplayFont}" FontSize="24"
+                           Foreground="{DynamicResource TextPrimary}"/>
+                <TextBlock x:Name="CountLabel" Text="" TextWrapping="Wrap"
+                           FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="14"
+                           Foreground="{DynamicResource TextSecondary}"/>
             </StackPanel>
-            <Button Grid.Column="1" Content="🗑 Clear All"
-                    Theme="{StaticResource DarkBtn}" Padding="10,5" FontSize="12"
-                    FontFamily="Segoe UI Emoji,Segoe UI"
-                    VerticalAlignment="Top"
-                    Click="ClearAllBtn_Click"
-                    ToolTip.Tip="Remove all prompt history"/>
+            <Button x:Name="ClearAllBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" VerticalAlignment="Top"
+                    Click="ClearAllBtn_Click" ToolTip.Tip="Remove every prompt from this history (your library keeps its own)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <controls:HearthIcon Data="{StaticResource IconTrash}" Size="14" StrokeWidth="1.8" VerticalAlignment="Center"/>
+                    <TextBlock Text="Clear history" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
         </Grid>
 
-        <!-- History list -->
-        <Border Grid.Row="1"
-                Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="6">
-            <ListBox x:Name="HistoryList"
-                     Background="Transparent"
-                     SelectionMode="Single"
-                     SelectionChanged="HistoryList_SelectionChanged"
-                     DoubleTapped="HistoryList_DoubleTapped"
-                     ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <StackPanel Margin="2,3">
-                            <TextBlock Text="{Binding Prompt}"
-                                       TextWrapping="Wrap"
-                                       Foreground="{DynamicResource TextPrimary}"
-                                       FontFamily="Segoe UI" FontSize="12"/>
-                            <TextBlock Text="{Binding NegStr}"
-                                       TextWrapping="Wrap"
-                                       IsVisible="{Binding HasNeg}"
-                                       Foreground="{DynamicResource TextMuted}"
-                                       FontFamily="Segoe UI" FontSize="10"
-                                       Margin="0,2,0,0"/>
-                        </StackPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+        <Border Grid.Row="1" CornerRadius="12" Background="{DynamicResource GlassBg}"
+                BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+            <Panel>
+                <ListBox x:Name="HistoryList" Classes="glass"
+                         Background="Transparent" Padding="0,4"
+                         SelectionMode="Single"
+                         SelectionChanged="HistoryList_SelectionChanged"
+                         DoubleTapped="HistoryList_DoubleTapped"
+                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                    <ListBox.ItemTemplate>
+                        <DataTemplate>
+                            <StackPanel Spacing="3">
+                                <TextBlock Text="{Binding Prompt}" TextWrapping="Wrap" MaxLines="4" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextPrimary}" FontSize="13" LineHeight="19"/>
+                                <TextBlock Text="{Binding NegStr}" IsVisible="{Binding HasNeg}"
+                                           TextWrapping="Wrap" MaxLines="2" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextMuted}" FontSize="11.5"/>
+                            </StackPanel>
+                        </DataTemplate>
+                    </ListBox.ItemTemplate>
+                </ListBox>
+                <TextBlock x:Name="EmptyLabel" IsVisible="False" Margin="28" TextWrapping="Wrap"
+                           HorizontalAlignment="Center" VerticalAlignment="Center" TextAlignment="Center"
+                           Text="Prompts you develop in the Lightbox gather here, so you can come back to them."
+                           FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="15"
+                           Foreground="{DynamicResource TextMuted}"/>
+            </Panel>
         </Border>
 
-        <!-- Inline "Save to Library" panel -->
-        <Border Grid.Row="2" x:Name="SaveLibPanel" IsVisible="False"
-                Background="{DynamicResource PanelBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                CornerRadius="6" Padding="12,10" Margin="0,8,0,0">
-            <Grid ColumnDefinitions="Auto,*,8,Auto,8,Auto">
-                <TextBlock Grid.Column="0" Text="Name:"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI" FontSize="12"
-                           VerticalAlignment="Center" Margin="0,0,8,0"/>
-                <TextBox x:Name="LibNameBox" Grid.Column="1"
-                         Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
-                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                         Padding="6,4" FontFamily="Segoe UI" FontSize="12"
-                         CaretBrush="{DynamicResource TextAccent}"
-                         PlaceholderText="Name for this prompt…"/>
-                <Button Grid.Column="3" Content="Save"
-                        Theme="{StaticResource AccentBtn}" Padding="14,5"
-                        Click="ConfirmSaveLibBtn_Click"/>
-                <Button Grid.Column="5" Content="Cancel"
-                        Theme="{StaticResource DarkBtn}" Padding="10,5"
-                        Click="CancelSaveLibBtn_Click"/>
-            </Grid>
-        </Border>
+        <StackPanel Grid.Row="2">
+            <!-- Clearing asks first -->
+            <Border x:Name="ClearConfirmPanel" Classes="sheet" IsVisible="False">
+                <Grid ColumnDefinitions="*,Auto,8,Auto">
+                    <TextBlock x:Name="ClearConfirmText" Text="Clear every prompt from your history?" TextWrapping="Wrap"
+                               VerticalAlignment="Center" FontSize="13" Foreground="{DynamicResource TextPrimary}"/>
+                    <Button Grid.Column="1" Theme="{StaticResource HearthPill}" Content="Keep them" Click="CancelClearBtn_Click"/>
+                    <Button Grid.Column="3" Theme="{StaticResource HearthAccent}" Content="Clear history" Click="ConfirmClearBtn_Click"/>
+                </Grid>
+            </Border>
 
-        <!-- Bottom bar -->
-        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,8,Auto" Margin="0,10,0,0">
-            <Button Grid.Column="0" Content="📁 Open Generations Folder"
-                    Theme="{StaticResource DarkBtn}" Padding="10,6" FontSize="12"
-                    FontFamily="Segoe UI Emoji,Segoe UI"
-                    Click="OpenGensFolderBtn_Click"/>
-            <Button x:Name="SaveToLibBtn" Grid.Column="2"
-                    Content="📌 Save to Library" IsEnabled="False"
-                    Theme="{StaticResource DarkBtn}" Padding="10,6" FontSize="12"
-                    FontFamily="Segoe UI Emoji,Segoe UI"
-                    Click="SaveToLibBtn_Click"/>
-            <Button x:Name="UsePromptBtn" Grid.Column="4"
-                    Content="✨ Use Prompt" IsEnabled="False"
-                    Theme="{StaticResource AccentBtn}" Padding="16,6" FontSize="12"
-                    FontFamily="Segoe UI Emoji,Segoe UI"
-                    Click="UsePromptBtn_Click"/>
+            <!-- Naming a prompt for the library -->
+            <Border x:Name="SaveLibPanel" Classes="sheet" IsVisible="False">
+                <Grid ColumnDefinitions="*,8,Auto,8,Auto">
+                    <TextBox x:Name="LibNameBox" PlaceholderText="A name for this prompt" FontSize="13"
+                             VerticalAlignment="Center"/>
+                    <Button Grid.Column="2" Theme="{StaticResource HearthPill}" Content="Cancel" Click="CancelSaveLibBtn_Click"/>
+                    <Button Grid.Column="4" Theme="{StaticResource HearthAccent}" Content="Keep" Click="ConfirmSaveLibBtn_Click"/>
+                </Grid>
+            </Border>
+        </StackPanel>
+
+        <Grid Grid.Row="3" ColumnDefinitions="Auto,*,Auto,8,Auto" Margin="0,14,0,0">
+            <Button Theme="{StaticResource HearthPill}" Click="OpenGensFolderBtn_Click"
+                    ToolTip.Tip="Open your album folder (every picture is saved there)">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <controls:HearthIcon Data="{StaticResource IconFolder}" Size="14" StrokeWidth="1.8" VerticalAlignment="Center"/>
+                    <TextBlock Text="Album folder" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="SaveToLibBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" IsEnabled="False"
+                    Click="SaveToLibBtn_Click" ToolTip.Tip="Name this prompt and keep it in your library">
+                <StackPanel Orientation="Horizontal" Spacing="7">
+                    <controls:HearthIcon Data="{StaticResource IconBookOpen}" Size="14" StrokeWidth="1.8" VerticalAlignment="Center"/>
+                    <TextBlock Text="Keep in library" VerticalAlignment="Center"/>
+                </StackPanel>
+            </Button>
+            <Button x:Name="UsePromptBtn" Grid.Column="4" Theme="{StaticResource HearthAccent}" IsEnabled="False"
+                    Content="Use this prompt" Click="UsePromptBtn_Click"/>
         </Grid>
-
     </Grid>
-    </DockPanel>
+    </Panel>
 </Window>
