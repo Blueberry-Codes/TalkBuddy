@@ -21,7 +21,7 @@ public partial class StarterWindow : Window
 {
     /// <summary>
     /// The starter models. Each one is MIT or Apache-2.0 licensed, not gated, and checked to exist on
-    /// Hugging Face (2026-11-24). PROVISIONAL: TalkBuddy's owner approves the final list.
+    /// Hugging Face (2026-11-24). Approved by TalkBuddy's owner on 2026-11-25.
     /// </summary>
     public sealed record StarterModel(string Name, string Blurb, string Repo, string File, double SizeGb, string License, string Params);
 
