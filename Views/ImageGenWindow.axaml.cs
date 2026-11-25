@@ -45,7 +45,7 @@ public partial class ImageGenWindow : Window
             var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
             Directory.CreateDirectory(dir);
             source = Path.Combine(dir, "bring-to-life-source.png");
-            _lastBitmap.Save(source);
+            _lastBitmap.Save(source, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
         }
         catch (Exception ex) { ImgStatus.Text = "Couldn't prepare the picture: " + ex.Message; return; }
 
@@ -1450,7 +1450,7 @@ public partial class ImageGenWindow : Window
                                    .Trim().Replace(' ', '_');
                 var prefix   = editing ? "talkbuddy_edit" : "talkbuddy";
                 var autoPath = Path.Combine(genFolder, $"{prefix}_{stamp}_{safe}.png");
-                await Task.Run(() => { using var fs = File.Create(autoPath); bmp.Save(fs); });
+                await Task.Run(() => { using var fs = File.Create(autoPath); bmp.Save(fs, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default); });
                 autoSaved = true;
                 if (editing) _editSavedPath = autoPath; else _createSavedPath = autoPath;
                 WriteRecipe(autoPath, new PictureRecipe(prompt, p.NegativePrompt, selectedFile ?? "", seed, width, height,
@@ -1545,7 +1545,7 @@ public partial class ImageGenWindow : Window
         try
         {
             await using var stream = await file.OpenWriteAsync();
-            _lastBitmap.Save(stream);
+            _lastBitmap.Save(stream, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             ImgStatus.Text = "Image saved!";
         }
         catch (Exception ex)

@@ -175,7 +175,7 @@
                             <controls:HearthIcon Data="{StaticResource IconSearch}" Size="14" StrokeWidth="2"
                                                  TextElement.Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                             <TextBox x:Name="ListSearch" Grid.Column="1" Classes="bare" Margin="6,0,0,0" FontSize="13"
-                                     VerticalAlignment="Center" Watermark="Search souls"
+                                     VerticalAlignment="Center" PlaceholderText="Search souls"
                                      TextChanged="ListSearch_TextChanged"/>
                         </Grid>
                     </Border>
@@ -260,7 +260,7 @@
                             <StackPanel Grid.Column="1" Spacing="6">
                                 <Grid ColumnDefinitions="*,Auto,Auto">
                                     <TextBox x:Name="NameBox" Classes="bare underline" FontFamily="{StaticResource DisplayFont}"
-                                             FontSize="32" MinHeight="52" Watermark="Name this soul" MaxLength="60"
+                                             FontSize="32" MinHeight="52" PlaceholderText="Name this soul" MaxLength="60"
                                              TextChanging="NameBox_TextChanging"/>
                                     <Button x:Name="RollNameBtn" Grid.Column="1" Theme="{StaticResource HearthGhost}"
                                             Width="40" Height="40" CornerRadius="12" Margin="8,0,0,0"
@@ -287,13 +287,13 @@
                                 </Grid>
                                 <TextBox x:Name="DescBox" Classes="bare" FontFamily="{StaticResource SerifFont}" FontStyle="Italic"
                                          FontSize="16" Foreground="{DynamicResource TextSecondary}" MaxLength="160"
-                                         Watermark="One line about this soul" TextChanging="DescBox_TextChanging"/>
+                                         PlaceholderText="One line about this soul" TextChanging="DescBox_TextChanging"/>
                                 <Grid ColumnDefinitions="Auto,*,Auto,Auto" Margin="0,2,0,0">
                                     <StackPanel x:Name="GlowPanel" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center"/>
                                     <TextBlock Grid.Column="2" Text="made by" FontSize="12" Margin="12,0,6,0"
                                                Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                                     <TextBox x:Name="AuthorBox" Grid.Column="3" Classes="bare underline" FontSize="12" Width="130"
-                                             MaxLength="40" Watermark="you" VerticalAlignment="Center"
+                                             MaxLength="40" PlaceholderText="you" VerticalAlignment="Center"
                                              TextChanging="AnyField_TextChanging"/>
                                 </Grid>
                             </StackPanel>

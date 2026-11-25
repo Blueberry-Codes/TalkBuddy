@@ -18,7 +18,7 @@ public static class PhotoMask
         using var decoded = SKBitmap.Decode(png) ?? throw new InvalidOperationException("The painted area couldn't be read.");
         using var sized = (decoded.Width == width && decoded.Height == height
             ? decoded.Copy()
-            : decoded.Resize(new SKImageInfo(width, height), SKFilterQuality.Medium))
+            : decoded.Resize(new SKImageInfo(width, height), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear)))
             ?? throw new InvalidOperationException("The painted area couldn't be resized for this edit size.");
         var src = sized.Pixels;
         var bytes = new byte[width * height];
@@ -93,9 +93,9 @@ public static class PhotoMask
             c.Clear(SKColors.Transparent);
             // Grow the painted area by about one feather width first, so the soft edge falls
             // outside what was painted and the painted region itself is fully replaced.
-            using var grow = new SKPaint { FilterQuality = SKFilterQuality.High, ImageFilter = SKImageFilter.CreateDilate((int)Math.Ceiling(feather), (int)Math.Ceiling(feather)) };
+            using var grow = new SKPaint { ImageFilter = SKImageFilter.CreateDilate((int)Math.Ceiling(feather), (int)Math.Ceiling(feather)) };
             using var grown = new SKBitmap(new SKImageInfo(W, H, SKColorType.Alpha8, SKAlphaType.Premul));
-            using (var gc = new SKCanvas(grown)) { gc.Clear(SKColors.Transparent); gc.DrawBitmap(smallAlpha, new SKRect(0, 0, W, H), grow); }
+            using (var gc = new SKCanvas(grown)) { gc.Clear(SKColors.Transparent); using var smallImage = SKImage.FromBitmap(smallAlpha); gc.DrawImage(smallImage, new SKRect(0, 0, W, H), new SKSamplingOptions(SKCubicResampler.Mitchell), grow); }
             using var soften = new SKPaint { ImageFilter = SKImageFilter.CreateBlur(feather, feather) };
             c.DrawBitmap(grown, 0, 0, soften);
         }
@@ -104,8 +104,8 @@ public static class PhotoMask
         using var genFull = new SKBitmap(new SKImageInfo(W, H, SKColorType.Rgba8888, SKAlphaType.Premul));
         using (var c = new SKCanvas(genFull))
         {
-            using var scale = new SKPaint { FilterQuality = SKFilterQuality.High };
-            c.DrawBitmap(generated, new SKRect(0, 0, W, H), scale);
+            using var generatedImage = SKImage.FromBitmap(generated);
+            c.DrawImage(generatedImage, new SKRect(0, 0, W, H), new SKSamplingOptions(SKCubicResampler.Mitchell));
         }
 
         var output = new SKBitmap(new SKImageInfo(original.Width, original.Height, SKColorType.Rgba8888, SKAlphaType.Premul));
@@ -180,7 +180,7 @@ public static class PhotoMask
         using var sub = new SKBitmap();
         if (!fullMask.ExtractSubset(sub, region)) throw new InvalidOperationException("Couldn't crop the painted area.");
         using var copy = sub.Copy() ?? throw new InvalidOperationException("Couldn't crop the painted area.");
-        using var sized = copy.Resize(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque), SKFilterQuality.Medium)
+        using var sized = copy.Resize(new SKImageInfo(width, height, SKColorType.Gray8, SKAlphaType.Opaque), new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
             ?? throw new InvalidOperationException("Couldn't resize the painted area.");
         var src = sized.GetPixelSpan();
         int row = sized.RowBytes;

@@ -93,7 +93,7 @@
                     <TextBlock x:Name="EditorHeading" Text="New note" FontFamily="{StaticResource SerifFont}" FontSize="18"
                                Foreground="{DynamicResource TextPrimary}" Margin="0,0,0,10"/>
                     <TextBox x:Name="NoteText" Grid.Row="1" AcceptsReturn="True" TextWrapping="Wrap"
-                             Watermark="For example: I prefer short, plain-English answers."
+                             PlaceholderText="For example: I prefer short, plain-English answers."
                              Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
                              BorderBrush="{DynamicResource GlassEdge}" CornerRadius="12" Padding="12"
                              CaretBrush="{DynamicResource TextAccent}"

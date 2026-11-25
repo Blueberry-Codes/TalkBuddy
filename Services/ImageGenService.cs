@@ -79,6 +79,7 @@ public class ImageGenService : IDisposable
         }
     }
     private bool _useEngine;
+    private static bool _classicWarm;   // the classic engine's first CUDA picture compiles kernels for the card
 
     /// <summary>Plain-English stage while the engine works ("Loading the model…", "Painting…").</summary>
     public event Action<string>? StageChanged;
@@ -227,6 +228,7 @@ public class ImageGenService : IDisposable
             if (_progressHandler is not null) return;
             if (!_eventsInitialized)
             {
+                ClassicGpu.ConfigurePictures();   // use the NVIDIA card without a CUDA toolkit installed
                 StableDiffusionCpp.InitializeEvents();
                 _eventsInitialized = true;
             }
@@ -475,7 +477,7 @@ public class ImageGenService : IDisposable
                         using var crop = new SKBitmap();
                         if (!original.ExtractSubset(crop, region))
                             throw new InvalidOperationException("Couldn't prepare the painted area for editing.");
-                        using var sized = crop.Resize(new SKImageInfo(genW, genH), SKFilterQuality.High)
+                        using var sized = crop.Resize(new SKImageInfo(genW, genH), new SKSamplingOptions(SKCubicResampler.Mitchell))
                             ?? throw new InvalidOperationException("Couldn't resize the photo for editing. Try a smaller edit size or a PNG/JPG copy of it.");
                         maskBmp = PhotoMask.CropMask(fullMask, region, genW, genH);
                         using var start = p.FillMasked ? PhotoMask.Prefill(sized, maskBmp) : sized.Copy();
@@ -557,7 +559,10 @@ public class ImageGenService : IDisposable
             }
 
             var model = _model!;
+            if (ClassicGpu.PicturesOnCuda && !_classicWarm)
+                StageChanged?.Invoke("The first picture on this graphics card can take a minute while the driver prepares it. After that it's quick.");
             var image = await Task.Run(() => model.GenerateImage(param), ct);
+            _classicWarm = true;
 
             if (image == null)
                 throw new InvalidOperationException("Generation returned null.");
@@ -663,7 +668,7 @@ public class ImageGenService : IDisposable
             if (decoded == null) return null;
             SKBitmap? resized = null;
             if (width is int w && height is int h && w > 0 && h > 0 && (w != decoded.Width || h != decoded.Height))
-                resized = decoded.Resize(new SKImageInfo(w, h), SKFilterQuality.High);
+                resized = decoded.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
             try { return FromSkia(resized ?? decoded); }
             finally { resized?.Dispose(); }
         }

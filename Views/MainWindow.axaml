@@ -543,7 +543,7 @@
                             <TextBox x:Name="InputBox" Grid.Column="1" Classes="bare"
                                      AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="160" MinHeight="40"
                                      FontSize="15" Padding="4,9" VerticalContentAlignment="Center"
-                                     Watermark="Say something, or type / for commands"
+                                     PlaceholderText="Say something, or type / for commands"
                                      TextChanged="InputBox_TextChanged"/>
                             <Button x:Name="CommandBtn" Grid.Column="2" Theme="{StaticResource HearthGhost}"
                                     Margin="6,0,0,0" VerticalAlignment="Bottom" Click="CommandBtn_Click" ToolTip.Tip="Commands">

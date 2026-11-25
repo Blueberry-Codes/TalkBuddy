@@ -34,6 +34,10 @@ public class LLamaSharpBackend : ILocalModelBackend
 
     public LLamaSharpBackend(AppSettings settings) => _settings = settings;
 
+    // Before any LLamaSharp native call: use the NVIDIA card when its CUDA runtime files are around
+    // (LLamaSharp on its own only does that when a CUDA toolkit is installed). See ClassicGpu.
+    static LLamaSharpBackend() => ClassicGpu.ConfigureChat();
+
     // ── Model loading ────────────────────────────────────────────────────────
 
     public async Task LoadModelAsync(string ggufPath, CancellationToken ct = default)

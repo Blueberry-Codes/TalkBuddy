@@ -28,7 +28,7 @@
                      FontSize="{DynamicResource ChatFontSize}" Padding="10" CornerRadius="6"
                      Background="{DynamicResource InputBg}" Foreground="{DynamicResource TextPrimary}"
                      BorderBrush="{DynamicResource ChromeBorder}"
-                     Watermark="Choose an idea above or write your own message."/>
+                     PlaceholderText="Choose an idea above or write your own message."/>
             <TextBlock Text="3. Choose Use in chat, then press Send when you're ready" TextWrapping="Wrap"
                        FontWeight="SemiBold" Foreground="{DynamicResource TextPrimary}"/>
             <TextBlock Text="Your message goes into the chat box so you can edit it again. If no model is loaded yet, click the name at the top of the window and choose one first. Nothing is sent by this guide."

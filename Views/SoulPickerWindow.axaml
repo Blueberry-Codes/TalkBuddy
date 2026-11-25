@@ -61,7 +61,7 @@
                 <controls:HearthIcon Data="{StaticResource IconSearch}" Size="14" StrokeWidth="2"
                                      TextElement.Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                 <TextBox x:Name="SearchBox" Grid.Column="1" Classes="bare" Margin="6,0,0,0" FontSize="13"
-                         VerticalAlignment="Center" Watermark="Search souls" TextChanged="SearchBox_TextChanged"/>
+                         VerticalAlignment="Center" PlaceholderText="Search souls" TextChanged="SearchBox_TextChanged"/>
             </Grid>
         </Border>
 

@@ -290,7 +290,7 @@ public partial class ImageGenWindow
                     using var upright = ImageGenService.DecodeOriented(path)
                         ?? throw new InvalidDataException("unreadable image");
                     using var small = upright.Width > 1600
-                        ? upright.Resize(new SkiaSharp.SKImageInfo(1600, Math.Max(1, (int)Math.Round(upright.Height * 1600.0 / upright.Width))), SkiaSharp.SKFilterQuality.Medium)
+                        ? upright.Resize(new SkiaSharp.SKImageInfo(1600, Math.Max(1, (int)Math.Round(upright.Height * 1600.0 / upright.Width))), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear, SkiaSharp.SKMipmapMode.Linear))
                         : null;
                     using var data = (small ?? upright).Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
                     return new Bitmap(new MemoryStream(data.ToArray()));
@@ -468,7 +468,7 @@ public partial class ImageGenWindow
             Directory.CreateDirectory(dir);
             var path = Path.Combine(dir, $"edit_{DateTime.Now:yyyyMMdd_HHmmss}_{Guid.NewGuid().ToString("N")[..8]}.png");
             using var fs = File.Create(path);
-            bmp.Save(fs);
+            bmp.Save(fs, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             return path;
         }
         catch { return null; }

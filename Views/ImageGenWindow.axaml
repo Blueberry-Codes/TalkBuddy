@@ -455,7 +455,7 @@
                 <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBox x:Name="PromptBox" Classes="bare" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="96" MinHeight="40"
                              FontFamily="{StaticResource SerifFont}" FontSize="17" Padding="2,8"
-                             Watermark="Describe the picture, or the change you want"/>
+                             PlaceholderText="Describe the picture, or the change you want"/>
                     <Button x:Name="AdvancedToggleBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Height="42" Margin="8,0,0,0"
                             VerticalAlignment="Bottom" Click="AdvancedToggleBtn_Click" ToolTip.Tip="Size, sampler, seed and more">
                         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -516,7 +516,7 @@
             <Border x:Name="SaveLibPanel" IsVisible="False" Classes="glass" CornerRadius="14" Padding="14,10">
                 <Grid ColumnDefinitions="Auto,*,Auto,Auto">
                     <TextBlock Text="Name" Classes="hint" VerticalAlignment="Center"/>
-                    <TextBox x:Name="LibNameBox" Grid.Column="1" Margin="8,0,0,0" Classes="field" Padding="8,4" Watermark="A name for this prompt"/>
+                    <TextBox x:Name="LibNameBox" Grid.Column="1" Margin="8,0,0,0" Classes="field" Padding="8,4" PlaceholderText="A name for this prompt"/>
                     <Button Grid.Column="2" Margin="8,0,0,0" Theme="{StaticResource HearthAccent}" Content="Keep" Click="ConfirmSaveLibBtn_Click"/>
                     <Button Grid.Column="3" Margin="8,0,0,0" Theme="{StaticResource HearthPill}" Content="Cancel" Click="CancelSaveLibBtn_Click"/>
                 </Grid>

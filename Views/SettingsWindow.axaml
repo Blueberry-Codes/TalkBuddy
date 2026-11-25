@@ -268,7 +268,7 @@
                                 <TextBox x:Name="ExtUrlBox" Classes="field"/>
                                 <StackPanel x:Name="ExtModelPanel" Margin="0,10,0,0">
                                     <TextBlock Text="Ollama model name" Classes="desc" Margin="0,0,0,4"/>
-                                    <TextBox x:Name="ExtModelBox" Classes="field" Watermark="for example mistral:latest"/>
+                                    <TextBox x:Name="ExtModelBox" Classes="field" PlaceholderText="for example mistral:latest"/>
                                 </StackPanel>
                             </StackPanel>
                         </StackPanel>

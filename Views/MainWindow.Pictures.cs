@@ -161,7 +161,7 @@ public partial class MainWindow
                 var slug = Regex.Replace(description.ToLowerInvariant(), @"[^a-z0-9]+", "_").Trim('_');
                 if (slug.Length > 40) slug = slug[..40].TrimEnd('_');
                 var path = Path.Combine(ChatPicturesFolder, $"talkbuddy_{DateTime.Now:yyyyMMdd_HHmmss}_{slug}.png");
-                finished.Save(path);
+                finished.Save(path, PngBitmapEncoderOptions.Default);
                 return path;
             });
         }

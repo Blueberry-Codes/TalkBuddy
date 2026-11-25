@@ -74,7 +74,7 @@
                          BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
                          Padding="6,4" FontFamily="Segoe UI" FontSize="12"
                          CaretBrush="{DynamicResource TextAccent}"
-                         Watermark="Name for this prompt…"/>
+                         PlaceholderText="Name for this prompt…"/>
                 <Button Grid.Column="3" Content="Save"
                         Theme="{StaticResource AccentBtn}" Padding="14,5"
                         Click="ConfirmSaveLibBtn_Click"/>
