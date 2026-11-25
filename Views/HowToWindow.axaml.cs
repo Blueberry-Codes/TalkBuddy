@@ -565,7 +565,9 @@ public partial class HowToWindow : Window
             • Find and download models: browse Hugging Face and Civitai, or paste a download link.
             • Engine and llama.cpp server: install or update the built-in chat engine.
             • Picture engine: install or update the built-in picture engine.
+            • Graphics card for the classic engines: NVIDIA's runtime files, so the classic engines can use your card.
             • Ollama: install it and pull a model, if you prefer Ollama.
+            • Updates: tells you when a newer TalkBuddy is out and opens its download page. It never installs anything by itself.
 
             Downloads land in your TalkBuddy folders, and TalkBuddy picks them up by itself.
             """),

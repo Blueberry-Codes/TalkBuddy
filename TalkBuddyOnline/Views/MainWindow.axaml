@@ -177,17 +177,19 @@
                     </Grid>
                 </Border>
 
-                <!-- Updates (not built yet) -->
-                <Border Classes="card" Opacity="0.6">
-                    <Grid ColumnDefinitions="Auto,*">
+                <!-- Updates: tells about a newer TalkBuddy; never downloads or installs by itself -->
+                <Border Classes="card">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
                         <Border Classes="mark">
                             <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                 TextElement.Foreground="{DynamicResource TextMuted}"/>
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
                         </Border>
                         <StackPanel Grid.Column="1">
                             <TextBlock Classes="cardTitle" Text="Updates"/>
-                            <TextBlock Classes="cardText" Text="Checking for new TalkBuddy versions is coming later."/>
+                            <TextBlock x:Name="UpdateStatus" Classes="cardText" Text="Checking for a newer TalkBuddy…"/>
                         </StackPanel>
+                        <Button x:Name="UpdateBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center"
+                                Margin="12,0,0,0" Click="UpdateBtn_Click" Content="Check now" IsEnabled="False"/>
                     </Grid>
                 </Border>
             </StackPanel>

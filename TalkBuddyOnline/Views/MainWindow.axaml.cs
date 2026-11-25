@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         ModelsFolderLabel.Text = $"Saving to {_settings.ModelsFolder}";
         RefreshPictureEngine();
         RefreshClassicRuntime();
+        _ = CheckForUpdateAsync();
 
         Activated += (_, _) =>
         {
@@ -135,6 +136,51 @@ public partial class MainWindow : Window
         {
             ClassicRuntimeProgress.IsVisible = false;
         }
+    }
+
+    // ── Updates ─────────────────────────────────────────────────────────────
+
+    private string? _updatePage;   // set when a newer TalkBuddy is out; the button then opens its page
+
+    private async Task CheckForUpdateAsync()
+    {
+        _updatePage = null;
+        UpdateBtn.IsEnabled = false;
+        UpdateBtn.Content = "Check now";
+        UpdateStatus.Text = "Checking for a newer TalkBuddy…";
+        var current = Services.UpdateChecker.CurrentVersion();
+        try
+        {
+            var latest = await Services.UpdateChecker.LatestAsync(System.Threading.CancellationToken.None);
+            if (latest is null)
+                UpdateStatus.Text = $"You have TalkBuddy {current.ToString(3)}. No releases are published yet.";
+            else if (latest.Version > current)
+            {
+                var size = latest.DownloadBytes > 0 ? $", a {latest.DownloadBytes / 1_000_000:N0} MB download" : "";
+                var when = latest.Published > DateTime.MinValue ? $" ({latest.Published.ToLocalTime():d MMM yyyy})" : "";
+                UpdateStatus.Text = $"TalkBuddy {latest.Version.ToString(3)} is out{when}{size}. You have {current.ToString(3)}. " +
+                                    "The download page says what's new; unzip it over your TalkBuddy folder or next to it.";
+                _updatePage = latest.PageUrl;
+                UpdateBtn.Content = "Open the download page";
+            }
+            else UpdateStatus.Text = $"You have the newest TalkBuddy ({current.ToString(3)}).";
+        }
+        catch (Exception)
+        {
+            UpdateStatus.Text = $"You have TalkBuddy {current.ToString(3)}. Couldn't reach GitHub to check for a newer one; try again later.";
+        }
+        finally { UpdateBtn.IsEnabled = true; }
+    }
+
+    private async void UpdateBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_updatePage is { } page && Services.UpdateChecker.IsOurPage(page))
+        {
+            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); }
+            catch { UpdateStatus.Text = "Couldn't open the browser. The page is " + page; }
+            return;
+        }
+        await CheckForUpdateAsync();
     }
 
     private void LlamaCppSetupBtn_Click(object? sender, RoutedEventArgs e) =>
