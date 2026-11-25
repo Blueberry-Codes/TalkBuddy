@@ -407,6 +407,7 @@ public class LLamaSharpBackend : ILocalModelBackend
         int loopTokenCount   = 0;
         bool inThink         = false;
         bool responseStarted = false;
+        var thinkClock       = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             await foreach (var token in executor.InferAsync(prompt, inferParams, ct))
@@ -442,6 +443,15 @@ public class LLamaSharpBackend : ILocalModelBackend
                     else
                     {
                         thinking.Append(token);
+                        // Show the thinking as it grows (like the built-in engine), not only once it ends,
+                        // so a long think doesn't look like nothing is happening.
+                        if (thinkClock.ElapsedMilliseconds > 400)
+                        {
+                            thinkClock.Restart();
+                            var sofar = thinking.ToString().TrimStart();
+                            if (sofar.StartsWith("thought", StringComparison.OrdinalIgnoreCase)) sofar = sofar[7..].TrimStart('\n', '\r');
+                            if (sofar.Trim().Length > 0) OnThinkingComplete?.Invoke(sofar.Trim());
+                        }
                     }
                     continue;
                 }
