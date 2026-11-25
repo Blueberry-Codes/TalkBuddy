@@ -48,7 +48,7 @@ public partial class ModelPickerWindow : Window
         private static readonly Regex QuantRx = new(@"(?<![A-Za-z0-9])((?:UD-)?I?Q\d(?:_[A-Z0-9]+)*|P?Q\d_\d|BF16|F16|F32|FP16|FP8)(?![A-Za-z0-9])",
             RegexOptions.Compiled | RegexOptions.IgnoreCase);
 
-        public PickerItem(ModelInfo info, bool isCurrent, bool fitHints, bool toolsActive = false)
+        public PickerItem(ModelInfo info, bool isCurrent, bool fitHints, bool toolsActive = false, long chatSystemRam = -1)
         {
             Info           = info;
             IsCurrent      = isCurrent;
@@ -58,7 +58,36 @@ public partial class ModelPickerWindow : Window
             Params = ParamsRx.Match(name) is { Success: true } p ? p.Groups[1].Value + "B" : "";
             Quant  = QuantRx.Match(name) is { Success: true } q ? q.Groups[1].Value.ToUpperInvariant() : "";
             FitBadge = ""; FitTip = ""; FitDot = Brushes.Transparent; FitBack = Brushes.Transparent;
-            if (fitHints)
+            if (chatSystemRam >= 0 && info.SizeBytes > 0)
+            {
+                // Chat models: anything that fits in graphics memory plus most of system memory runs;
+                // the part that doesn't fit on the card runs on the processor (slower, but it works).
+                long vram = GpuInfo.CudaGpus.Sum(g => g.VramBytes);
+                double need = info.SizeBytes * 1.1 + (512L << 20);
+                double gb(double b) => b / (1L << 30);
+                string dot;
+                if (vram > 0 && need <= vram)
+                {
+                    FitBadge = "Fits"; dot = "#7FC88C";
+                    FitTip = $"Fits on your graphics card: needs about {gb(need):F1} GB of its {gb(vram):F1} GB. Fastest.";
+                }
+                else if (need <= vram + chatSystemRam * 0.75)
+                {
+                    FitBadge = vram > 0 ? "Shared" : "Processor"; dot = "#E8B54A";
+                    FitTip = vram > 0
+                        ? $"Bigger than your graphics card's {gb(vram):F1} GB, so part runs on the processor. It works, but replies are slower."
+                        : "Runs on the processor (no supported graphics card found). It works, but replies are slower.";
+                }
+                else
+                {
+                    FitBadge = "Too big"; dot = "#E5735F";
+                    FitTip = $"Needs about {gb(need):F1} GB, more than your graphics card and system memory together. It probably won't load.";
+                }
+                var cc = Color.Parse(dot);
+                FitDot = new SolidColorBrush(cc);
+                FitBack = new SolidColorBrush(Color.FromArgb(0x24, cc.R, cc.G, cc.B));
+            }
+            else if (fitHints)
             {
                 var (badge, tip) = GpuInfo.FitHint(info.SizeBytes);
                 FitTip = tip;
@@ -141,19 +170,20 @@ public partial class ModelPickerWindow : Window
                         m.DisplayName.Contains(search, StringComparison.OrdinalIgnoreCase))
             .ToList();
 
-        // Fit chips: always for picture models; for chat models that run on this computer.
-        bool FitFor(ModelInfo m) => _showVramHints
-            || (_hardware is not null && m.Backend is BackendType.LLamaSharp or BackendType.BuiltIn && !_cpuOnly);
+        // Fit chips: picture models use the graphics card only; chat models that run on this computer
+        // can share the work with the processor (see PickerItem).
+        long ChatRam(ModelInfo m) => !_showVramHints && _hardware is not null
+            && m.Backend is BackendType.LLamaSharp or BackendType.BuiltIn ? Math.Max(0, _hardware.SystemMemoryBytes) : -1;
 
         var favItems = visible
             .Where(m => favSet.Contains(m.Id))
             .OrderBy(m => _favorites.IndexOf(m.Id))
-            .Select(m => new PickerItem(m, m.Id == _currentId, FitFor(m), _toolsActive))
+            .Select(m => new PickerItem(m, m.Id == _currentId, _showVramHints, _toolsActive, ChatRam(m)))
             .ToList();
 
         var allItems = visible
             .Where(m => !favSet.Contains(m.Id))
-            .Select(m => new PickerItem(m, m.Id == _currentId, FitFor(m), _toolsActive))
+            .Select(m => new PickerItem(m, m.Id == _currentId, _showVramHints, _toolsActive, ChatRam(m)))
             .ToList();
 
         FavsList.Items.Clear();

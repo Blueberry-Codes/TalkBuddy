@@ -92,7 +92,8 @@ public sealed class EngineHost : IDisposable
     // ── Start / stop ────────────────────────────────────────────────────────
 
     /// <summary>Starts the engine with a model and waits until it answers. Throws with a plain message on failure.</summary>
-    public async Task StartAsync(string modelPath, int contextSize, CancellationToken ct, Action<string>? status = null)
+    public async Task StartAsync(string modelPath, int contextSize, CancellationToken ct, Action<string>? status = null,
+        Action<double>? progress = null)
     {
         Stop();
         var server = FindServer() ?? throw new InvalidOperationException(
@@ -131,8 +132,18 @@ public sealed class EngineHost : IDisposable
         proc.BeginErrorReadLine();
 
         var started = DateTime.UtcNow;
+        long fileSize = 1;
+        try { fileSize = Math.Max(1, new FileInfo(modelPath).Length); } catch { }
         while (true)
         {
+            // The engine maps the model file and reads it once; its working set climbs to about the
+            // file's size, so working set / file size is an honest "how much is read" measure.
+            try
+            {
+                proc.Refresh();
+                progress?.Invoke(Math.Clamp(proc.WorkingSet64 / (double)fileSize, 0, 0.97));
+            }
+            catch { }
             ct.ThrowIfCancellationRequested();
             if (proc.HasExited)
             {
@@ -154,6 +165,7 @@ public sealed class EngineHost : IDisposable
             await Task.Delay(300, ct);
         }
         ModelPath = modelPath;
+        progress?.Invoke(1);
         WriteLogFile();
     }
 

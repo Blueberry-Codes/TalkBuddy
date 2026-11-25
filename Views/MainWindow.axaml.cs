@@ -420,6 +420,8 @@ public partial class MainWindow : Window
             _saveSettings();
             _modelLoaded = true;
             UpdateChatAvailability();
+            if (llm is EngineBackend && IsBiggerThanGraphicsMemory(model.Id))
+                ShowToast("Part of this model runs on the processor because it's bigger than your graphics card's memory, so replies are slower.", "IconInfo");
             if (llm.CpuFallbackActive)
                 SetStatus("⚠ GPU unavailable — model loaded on CPU (slower, but working)");
         }
@@ -431,10 +433,32 @@ public partial class MainWindow : Window
         }
         else if (llm.LastLoadException is { } loadEx)
         {
+            var arch = Services.GgufReader.Read(model.Id)?.Architecture;
             var dlg = new ModelLoadErrorDialog(loadEx, Path.GetFileName(model.Id),
-                _settings.GpuModeAuto ? "Auto" : _settings.GpuMode);
-            var switchToCpu = await dlg.ShowDialog<bool?>(this);
-            if (switchToCpu == true)
+                _settings.GpuModeAuto ? "Auto" : _settings.GpuMode,
+                classicEngine: llm is LLamaSharpBackend, architecture: arch,
+                engineAvailable: Services.EngineHost.FindServer() is not null);
+            var choice = await dlg.ShowDialog<ModelLoadChoice?>(this);
+            if (choice == ModelLoadChoice.UseEngine)
+            {
+                // The model is fine; the classic engine is just too old for it. Switch and load it there.
+                _settings.BackendType = BackendType.BuiltIn;
+                _settings.EngineChoiceMade = true;
+                _saveSettings();
+                ReplaceBackend();
+                await RefreshModelsAsync();
+                var again = _models.Models.FirstOrDefault(m => string.Equals(m.Id, model.Id, StringComparison.OrdinalIgnoreCase));
+                if (again is not null)
+                {
+                    _models.SetActive(again);
+                    SetModelDisplay(again);
+                    _loadingChatModel = false;
+                    await LoadModelAsync(again, preserveConversation: true);
+                }
+                ShowToast("Now using the built-in engine. You can switch back in Settings, under Chat.", "IconEngine");
+                return;
+            }
+            if (choice == ModelLoadChoice.SwitchToCpu)
             {
                 // Auto mode ignores GpuMode entirely — it must be turned off too,
                 // or the retry repeats the exact same strategy that just failed.

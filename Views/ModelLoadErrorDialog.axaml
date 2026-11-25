@@ -41,6 +41,12 @@
             </Expander>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8">
+                <Button x:Name="UseEngineBtn" IsVisible="False" Theme="{StaticResource HearthAccent}" Click="UseEngineBtn_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconEngine}" Size="14" StrokeWidth="2"/>
+                        <TextBlock Text="Use the built-in engine" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="SwitchCpuBtn" IsVisible="False" Theme="{StaticResource HearthAccent}" Click="SwitchCpuBtn_Click">
                     <StackPanel Orientation="Horizontal" Spacing="7">
                         <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="14" StrokeWidth="2"/>

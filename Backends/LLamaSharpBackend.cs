@@ -22,6 +22,9 @@ public class LLamaSharpBackend : ILocalModelBackend
     public event Action<string>? OnComplete;
     public event Action<string>? OnThinkingComplete;
     public event Action<string>? OnLoadStatus;
+#pragma warning disable CS0067 // the native loader gives no progress; the interface needs the event
+    public event Action<double>? OnLoadProgress;
+#pragma warning restore CS0067
 
     public bool SupportsModelListing => true;
     public bool SupportsToolCalling  => false;
@@ -526,11 +529,12 @@ public class LLamaSharpBackend : ILocalModelBackend
         return sb.ToString();
     }
 
+    // Same units as Windows Explorer and the built-in engine's list (1 GB = 1024 MB).
     private static string FormatFileSize(long bytes) => bytes switch
     {
-        >= 1_000_000_000 => $"{bytes / 1_000_000_000.0:F1} GB",
-        >= 1_000_000     => $"{bytes / 1_000_000.0:F0} MB",
-        _                => $"{bytes / 1_000.0:F0} KB"
+        >= 1L << 30 => $"{bytes / (double)(1L << 30):F1} GB",
+        >= 1L << 20 => $"{bytes / (double)(1L << 20):F0} MB",
+        _           => $"{bytes / 1024.0:F0} KB"
     };
 
     public void Dispose() => UnloadModel();

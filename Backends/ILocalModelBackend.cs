@@ -13,6 +13,8 @@ public interface ILocalModelBackend : ILLMBackend, IDisposable
     /// <summary>True when the model fell back to the processor because the graphics card couldn't take it.</summary>
     bool CpuFallbackActive { get; }
     event Action<string>? OnLoadStatus;
+    /// <summary>0..1 while a model loads, when the backend can tell (the built-in engine can; LLamaSharp can't).</summary>
+    event Action<double>? OnLoadProgress;
     Task LoadModelAsync(string ggufPath, CancellationToken ct = default);
     void UnloadModel();
 }

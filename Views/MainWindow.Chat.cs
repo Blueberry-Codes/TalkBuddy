@@ -30,7 +30,8 @@ public partial class MainWindow
             bool reloadStopped;
             try
             {
-                await llmReload.LoadModelAsync(_settings.LastModelPath, reloadCts.Token);
+                using (BeginLoadingCard(_settings.LastModelPath))
+                    await llmReload.LoadModelAsync(_settings.LastModelPath, reloadCts.Token);
                 if (!llmReload.IsModelLoaded) loadError = llmReload.LastLoadException?.Message ?? "The model did not load.";
             }
             catch (OperationCanceledException) { }

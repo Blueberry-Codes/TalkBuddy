@@ -72,6 +72,7 @@ public partial class MainWindow
         if (!ModelIsFree) { SetStatus("Wait for the current model operation to finish before loading another model."); return; }
         _loadingChatModel = true;
         UpdateChatAvailability();
+        using var card = BeginLoadingCard(model.Id);
         try { await LoadModelCoreAsync(model, preserveConversation); }
         catch (Exception ex)
         {

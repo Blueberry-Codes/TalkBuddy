@@ -31,6 +31,7 @@ public sealed class EngineBackend : ILocalModelBackend
     public event Action<string>? OnComplete;
     public event Action<string>? OnThinkingComplete;
     public event Action<string>? OnLoadStatus;
+    public event Action<double>? OnLoadProgress;
 
     public bool SupportsModelListing => true;
     public bool SupportsToolCalling => true;
@@ -65,7 +66,8 @@ public sealed class EngineBackend : ILocalModelBackend
         LastLoadException = null;
         try
         {
-            await _host.StartAsync(ggufPath, (int)Math.Max(_settings.ContextSize, 8192), ct, s => OnLoadStatus?.Invoke(s));
+            await _host.StartAsync(ggufPath, (int)Math.Max(_settings.ContextSize, 8192), ct, s => OnLoadStatus?.Invoke(s),
+                p => OnLoadProgress?.Invoke(p));
             Active = this;
             OnLoadStatus?.Invoke($"Ready: {Path.GetFileNameWithoutExtension(ggufPath)} (built-in engine)");
         }

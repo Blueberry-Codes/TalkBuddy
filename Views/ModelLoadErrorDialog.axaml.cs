@@ -1,22 +1,49 @@
 using System;
+using TalkBuddy.Helpers;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 
 namespace TalkBuddy.Views;
 
+/// <summary>What the person chose in the "model didn't load" dialog.</summary>
+public enum ModelLoadChoice { Ok, SwitchToCpu, UseEngine }
+
 public partial class ModelLoadErrorDialog : Window
 {
-    public ModelLoadErrorDialog(Exception ex, string filename, string currentGpuMode)
+    public ModelLoadErrorDialog() : this(new Exception(""), "", "Auto") { }
+
+    public ModelLoadErrorDialog(Exception ex, string filename, string currentGpuMode,
+        bool classicEngine = false, string? architecture = null, bool engineAvailable = false)
     {
         InitializeComponent();
 
         var (heading, cause, suggestion, offerCpu) = Classify(ex, filename, currentGpuMode);
+        bool newerKind = false;
+        // A file whose header reads fine is a real GGUF: when the classic engine still can't load it,
+        // it's a model family that engine doesn't know yet, not a broken file.
+        if (classicEngine && !string.IsNullOrWhiteSpace(architecture) && LooksLikeLoadFailure(ex))
+        {
+            newerKind = true;
+            heading = "The classic engine can't run this model";
+            cause = $"\"{filename}\" is a valid {architecture} model file, but it uses features newer than the classic engine supports.";
+            suggestion = engineAvailable
+                ? "The built-in engine runs it. Choose Use the built-in engine below to switch and load it now."
+                : "The built-in engine runs newer models like this one. The online helper can install it (Get started).";
+            offerCpu = false;
+        }
         HeadingLabel.Text    = heading;
         CauseLabel.Text      = cause;
         SuggestionLabel.Text = suggestion;
         TechnicalLabel.Text  = ex.Message
             + (ex.InnerException != null ? $"\n\n{ex.InnerException.Message}" : "");
         SwitchCpuBtn.IsVisible = offerCpu;
+        UseEngineBtn.IsVisible = newerKind && engineAvailable;
+    }
+
+    private static bool LooksLikeLoadFailure(Exception ex)
+    {
+        var msg = (ex.Message + " " + ex.InnerException?.Message).ToLowerInvariant();
+        return ex.GetType().Name.Contains("LoadWeights") || msg.Contains("failed to load model") || msg.Contains("unknown model architecture");
     }
 
     private static (string heading, string cause, string suggestion, bool offerCpu)
@@ -75,6 +102,7 @@ public partial class ModelLoadErrorDialog : Window
             onGpu);
     }
 
-    private void SwitchCpuBtn_Click(object? sender, RoutedEventArgs e) => Close(true);
-    private void OkBtn_Click(object? sender, RoutedEventArgs e) => Close(false);
+    private void SwitchCpuBtn_Click(object? sender, RoutedEventArgs e) => Close(ModelLoadChoice.SwitchToCpu);
+    private void UseEngineBtn_Click(object? sender, RoutedEventArgs e) => Close(ModelLoadChoice.UseEngine);
+    private void OkBtn_Click(object? sender, RoutedEventArgs e) => Close(ModelLoadChoice.Ok);
 }

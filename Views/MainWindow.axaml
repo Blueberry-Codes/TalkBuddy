@@ -218,9 +218,9 @@
         <Grid x:Name="ChatArea" Grid.Column="2" DragDrop.AllowDrop="True" RowDefinitions="Auto,*,Auto,Auto">
 
             <!-- Header -->
-            <Grid x:Name="TitleBarArea" Grid.Row="0" Height="76" ColumnDefinitions="*,Auto,*" Margin="20,0,158,0" Background="Transparent"
+            <Grid x:Name="TitleBarArea" Grid.Row="0" Height="76" ColumnDefinitions="*,Auto" Margin="20,0,158,0" Background="Transparent"
                   chrome:WindowDecorationProperties.ElementRole="TitleBar">
-                <Button x:Name="PresenceBtn" Grid.Column="1" Theme="{StaticResource HearthRow}" CornerRadius="999"
+                <Button x:Name="PresenceBtn" Grid.Column="0" HorizontalAlignment="Center" Theme="{StaticResource HearthRow}" CornerRadius="999"
                         Padding="8,6,18,6" Click="PresenceBtn_Click"
                         ToolTip.Tip="Who you're talking with, and which model">
                     <StackPanel Orientation="Horizontal" Spacing="12">
@@ -245,14 +245,14 @@
                                     <controls:HearthIcon Data="{StaticResource IconLockSmall}" Size="12" StrokeWidth="2"
                                                          TextElement.Foreground="{DynamicResource TextAccent}"/>
                                 </Border>
-                                <TextBlock x:Name="ChatContextLabel" Text="" FontSize="12" MaxWidth="420"
+                                <TextBlock x:Name="ChatContextLabel" Text="" FontSize="12" MaxWidth="340"
                                            TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextMuted}"/>
                             </StackPanel>
                         </StackPanel>
                     </StackPanel>
                 </Button>
 
-                <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="12,0,0,0">
                     <Button x:Name="ToolsToggleBtn" Theme="{StaticResource HearthPill}" Click="ToolsToggleBtn_Click"
                             ToolTip.Tip="Let TalkBuddy read, write and organize files in your workspace folder. Asks before changing anything.">
                         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -493,6 +493,30 @@
                     </StackPanel>
                 </StackPanel>
             </Panel>
+
+            <!-- Loading a model: what's happening, how far along, and why a big one is slower -->
+            <Border x:Name="LoadingCard" Grid.Row="1" Classes="glass" IsVisible="False" ZIndex="5"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Width="470" Padding="24,20" Margin="24,0,24,40">
+                <StackPanel Spacing="14">
+                    <Grid ColumnDefinitions="Auto,*">
+                        <controls:PresenceOrb x:Name="LoadingOrb" Width="38" Height="38" GlowReach="1.5" Mood="Thinking"
+                                              VerticalAlignment="Center" Margin="0,0,16,0"/>
+                        <StackPanel Grid.Column="1" Spacing="2" VerticalAlignment="Center">
+                            <TextBlock x:Name="LoadingTitle" FontFamily="{StaticResource SerifFont}" FontSize="18"
+                                       Foreground="{DynamicResource TextPrimary}" TextTrimming="CharacterEllipsis"/>
+                            <TextBlock x:Name="LoadingDetail" FontSize="12.5" Foreground="{DynamicResource TextMuted}"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </StackPanel>
+                    </Grid>
+                    <ProgressBar x:Name="LoadingBar" Height="6" Minimum="0" Maximum="1" CornerRadius="3" IsIndeterminate="True"/>
+                    <Grid x:Name="LoadingNotePanel" ColumnDefinitions="Auto,*" IsVisible="False">
+                        <controls:HearthIcon Data="{StaticResource IconInfo}" Size="14" Margin="0,1,10,0" VerticalAlignment="Top"
+                                             TextElement.Foreground="{DynamicResource TextAccent}"/>
+                        <TextBlock x:Name="LoadingNote" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap"
+                                   Foreground="{DynamicResource TextSecondary}"/>
+                    </Grid>
+                </StackPanel>
+            </Border>
 
             <!-- Toast: a small glass note that confirms something and fades away -->
             <Border x:Name="Toast" Grid.Row="1" Classes="glass" IsVisible="False" IsHitTestVisible="False"
