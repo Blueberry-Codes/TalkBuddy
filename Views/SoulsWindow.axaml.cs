@@ -153,9 +153,13 @@ public partial class SoulsWindow : Window
     /// <param name="animate">The Gentle animations setting: breathing orb and rolling dice.</param>
     public SoulsWindow(string soulsDir, List<string> favorites, List<string> lockedSouls, Action onSave,
                        Action<string, string?>? onRenamed = null, string? activeName = null, bool startNew = false,
-                       bool animate = true, SayHelloHandler? sayHello = null)
+                       bool animate = true, SayHelloHandler? sayHello = null, string? defaultVoice = null)
     {
         InitializeComponent();
+        _defaultVoice = string.IsNullOrEmpty(defaultVoice) ? VoiceFiles.DefaultVoice : defaultVoice;
+        SoulVoiceCombo.ItemsSource = new[] { $"Settings' voice ({VoiceFiles.FindVoice(_defaultVoice).Name})" }
+            .Concat(VoiceFiles.EnglishVoices.Select(v => $"{v.Name}, {v.Description}")).ToList();
+        SoulVoiceListenBtn.IsEnabled = VoiceOut.Available;
         _soulsDir    = soulsDir;
         _favorites   = favorites;
         _lockedSouls = lockedSouls;
@@ -680,6 +684,44 @@ public partial class SoulsWindow : Window
         Regenerate();
     }
 
+    // ── Voice ────────────────────────────────────────────────────────────────
+
+    private readonly string _defaultVoice = VoiceFiles.DefaultVoice;
+    private bool _showingVoice;
+    private VoiceOut? _hello;
+
+    /// <summary>Points the voice list at this soul's voice (0 = Settings' voice).</summary>
+    private void ShowVoice()
+    {
+        int index = _voice.Length == 0 ? 0 : VoiceFiles.EnglishVoices.ToList().FindIndex(v => v.Id == _voice) + 1;
+        if (SoulVoiceCombo.SelectedIndex == index) return;
+        _showingVoice = true;
+        SoulVoiceCombo.SelectedIndex = Math.Max(0, index);
+        _showingVoice = false;
+    }
+
+    private void SoulVoiceCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
+    {
+        if (_showingVoice || SoulVoiceCombo.SelectedIndex < 0) return;
+        _voice = SoulVoiceCombo.SelectedIndex == 0 ? "" : VoiceFiles.EnglishVoices[SoulVoiceCombo.SelectedIndex - 1].Id;
+        RefreshState();
+    }
+
+    private void SoulVoiceListenBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_hello?.IsSpeaking == true) { _hello.Stop(); return; }
+        if (_hello is null)
+        {
+            _hello = new VoiceOut();
+            _hello.SpeakingChanged += speaking => Avalonia.Threading.Dispatcher.UIThread.Post(() => SoulVoiceListenText.Text = speaking ? "Stop" : "Listen");
+            _hello.Problem += message => Avalonia.Threading.Dispatcher.UIThread.Post(() => SetStatus(message));
+            Closed += (_, _) => _hello?.Dispose();
+        }
+        var name = string.IsNullOrWhiteSpace(NameBox.Text) ? "a new soul" : DisplayName(NameBox.Text.Trim());
+        var line = string.IsNullOrWhiteSpace(DescBox.Text) ? "" : " " + DescBox.Text.Trim().TrimEnd('.') + ".";
+        _hello.Say($"Hi, I'm {name}.{line}", _voice.Length > 0 ? _voice : _defaultVoice);
+    }
+
     private void GlowBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is not Button { Tag: string name }) return;
@@ -721,7 +763,7 @@ public partial class SoulsWindow : Window
 
     private string FormKey()
     {
-        var parts = new List<string> { NameBox.Text ?? "", DescBox.Text ?? "", AuthorBox.Text ?? "", PromptBox.Text ?? "", _glow };
+        var parts = new List<string> { NameBox.Text ?? "", DescBox.Text ?? "", AuthorBox.Text ?? "", PromptBox.Text ?? "", _glow, _voice };
         if (_forged) parts.AddRange(ReadRecipe().ToFields().OrderBy(kv => kv.Key, StringComparer.Ordinal).Select(kv => kv.Key + "=" + kv.Value));
         return string.Join("\u001f", parts);
     }
@@ -733,6 +775,7 @@ public partial class SoulsWindow : Window
 
     private void RefreshState()
     {
+        ShowVoice();
         var dirty = IsDirty();
         var name  = NameBox.Text?.Trim() ?? "";
         var shown = name.Length == 0 ? "them" : DisplayName(name);

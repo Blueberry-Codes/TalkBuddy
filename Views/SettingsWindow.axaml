@@ -119,6 +119,12 @@
                         <TextBlock Text="Pictures" FontSize="14" VerticalAlignment="Center"/>
                     </StackPanel>
                 </Button>
+                <Button x:Name="NavVoice" Classes="nav" Theme="{StaticResource HearthRow}" Tag="VoiceSection" Click="Nav_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconMic}" Size="18"/>
+                        <TextBlock Text="Voice" FontSize="14" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="NavLook" Classes="nav" Theme="{StaticResource HearthRow}" Tag="LookSection" Click="Nav_Click">
                     <StackPanel Orientation="Horizontal" Spacing="12">
                         <controls:HearthIcon Data="{StaticResource IconLook}" Size="18"/>
@@ -386,6 +392,66 @@
                 </StackPanel>
 
                 <!-- ══ Look and feel ══ -->
+                <StackPanel x:Name="VoiceSection" IsVisible="False">
+                    <TextBlock Text="Voice" Classes="h"/>
+                    <TextBlock Text="Talk with TalkBuddy and hear it answer. Both happen on this computer; nothing is sent anywhere." Classes="sub"/>
+
+                    <Border x:Name="VoiceFilesCard" Classes="card">
+                        <TextBlock x:Name="VoiceFilesStatus" Classes="desc" TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="Read replies aloud" Classes="title"/>
+                                    <TextBlock Text="Every reply is spoken as it arrives. Any reply can also be heard with &quot;listen&quot; underneath it." Classes="desc"/>
+                                </StackPanel>
+                                <ToggleSwitch x:Name="ReadAloudChk" Grid.Column="1"/>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Voice" Classes="title"/>
+                            <TextBlock Text="Used when the soul you're talking with doesn't have a voice of its own (souls choose theirs in the Souls window)." Classes="desc"/>
+                            <Grid ColumnDefinitions="*,8,Auto" Margin="0,8,0,0">
+                                <ComboBox x:Name="VoiceCombo" HorizontalAlignment="Stretch"/>
+                                <Button x:Name="VoiceSampleBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" Click="VoiceSampleBtn_Click"
+                                        ToolTip.Tip="Hear this voice at this speed">
+                                    <StackPanel Orientation="Horizontal" Spacing="7">
+                                        <controls:HearthIcon Data="{StaticResource IconSpeaker}" Size="14" StrokeWidth="1.9" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="VoiceSampleText" Text="Listen" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Speaking speed" Classes="title"/>
+                            <Grid ColumnDefinitions="*,60" Margin="0,6,0,0">
+                                <Slider x:Name="VoiceSpeedSlider" Minimum="0.7" Maximum="1.4" TickFrequency="0.05" IsSnapToTickEnabled="True"
+                                        ValueChanged="VoiceSpeedSlider_ValueChanged"/>
+                                <TextBlock x:Name="VoiceSpeedLabel" Grid.Column="1" Classes="value" TextAlignment="Right"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <Border Classes="card">
+                        <StackPanel>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel>
+                                    <TextBlock Text="After I speak" Classes="title"/>
+                                    <TextBlock Text="What happens to your words when you click the microphone again." Classes="desc"/>
+                                </StackPanel>
+                                <ComboBox x:Name="AfterSpeakingCombo" Grid.Column="1" Width="230" VerticalAlignment="Center" Margin="16,0,0,0">
+                                    <ComboBoxItem Content="Put them in the message box"/>
+                                    <ComboBoxItem Content="Send them"/>
+                                </ComboBox>
+                            </Grid>
+                            <Rectangle Classes="rule"/>
+                            <TextBlock Text="Listening model" Classes="title"/>
+                            <TextBlock Text="Quick writes down what you said in a second or two. Accurate copes better with accents and noisy rooms, and takes a few seconds." Classes="desc"/>
+                            <ComboBox x:Name="ListeningCombo" HorizontalAlignment="Stretch" Margin="0,8,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
                 <StackPanel x:Name="LookSection" IsVisible="False">
                     <TextBlock Text="Look and feel" Classes="h"/>
                     <TextBlock Text="Changes show straight away, so you can try them." Classes="sub"/>

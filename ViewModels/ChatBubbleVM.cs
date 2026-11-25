@@ -97,6 +97,14 @@ public class ChatBubbleVM : INotifyPropertyChanged
 
     /// <summary>Raised when the user clicks the inline ↺ Regenerate icon on this bubble.</summary>
     public event Action? RegenerateRequested;
+
+    private bool _isSpeakingAloud;
+    /// <summary>TalkBuddy is reading this reply aloud right now (its "listen" becomes "stop").</summary>
+    public bool IsSpeakingAloud
+    {
+        get => _isSpeakingAloud;
+        set { if (_isSpeakingAloud == value) return; _isSpeakingAloud = value; OnPropertyChanged(nameof(IsSpeakingAloud)); }
+    }
     public void RequestRegenerate() => RegenerateRequested?.Invoke();
 
     private Avalonia.Media.Imaging.Bitmap? _picture;

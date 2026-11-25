@@ -123,6 +123,7 @@ public partial class MainWindow : Window
         };
         Closed += (_, _) =>
         {
+            DisposeVoice();   // NAudio plays and records on threads of its own; don't leave them running
             // Let go of the chat model, the engine and chat's picture helper. Only when nothing is
             // mid-reply or mid-picture: a native call cut off halfway can crash on the way out, and
             // the process ending cleans that case up anyway.
@@ -519,6 +520,8 @@ public partial class MainWindow : Window
                     break;
             }
         }
+        else if (e.Key == Key.Escape && CancelListening()) e.Handled = true;
+        else if (e.Key == Key.Escape && _isIdle && _voiceOut?.IsSpeaking == true) { e.Handled = true; StopSpeaking(); }
         else if (e.Key == Key.Escape && !_isIdle)
         {
             e.Handled = true;
@@ -594,6 +597,7 @@ public partial class MainWindow : Window
     private void NewChatBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (!_isIdle) return;
+        StopSpeaking();
         SaveChatTurn();
         _currentConvo = null;
         _chat.ClearHistory();

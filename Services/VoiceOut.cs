@@ -180,7 +180,8 @@ public sealed class VoiceOut : IDisposable
             _output?.Dispose();
             _output = null;
         }
-        _synth?.Dispose();
+        // The synthesizer isn't disposed: a piece may still be in the middle of being made, and freeing it
+        // under the worker could crash on the way out. The process ending frees it.
     }
 }
 

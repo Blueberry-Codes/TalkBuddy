@@ -104,6 +104,7 @@ public partial class MainWindow
 
     private void LoadConversation(ConversationItemVM vm)
     {
+        StopSpeaking();
         _loadingConversation = true;
         try
         {

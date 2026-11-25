@@ -39,7 +39,8 @@ public partial class MainWindow
         {
             var dlg = new SoulsWindow(SoulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings, OnSoulRenamed,
                                       activeName: _souls.Active?.Name, startNew: startNew,
-                                      animate: _settings.GentleAnimations, sayHello: SoulSayHelloAsync);
+                                      animate: _settings.GentleAnimations, sayHello: SoulSayHelloAsync,
+                                      defaultVoice: _settings.VoiceName);
             var selected = await dlg.ShowDialog<SoulPreset?>(this);
             LoadSouls();   // re-resolves the active soul via LastSoulName, which OnSoulRenamed keeps current
             RefreshRail(); // a soul may have a new glow

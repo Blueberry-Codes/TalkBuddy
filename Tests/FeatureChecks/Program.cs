@@ -596,6 +596,44 @@ Check("Voice: Kokoro speaks and Whisper writes it down (when the voice files are
     Require(!voice.IsSpeaking && sw.Elapsed < TimeSpan.FromSeconds(12), $"Stop silenced it ({sw.Elapsed.TotalSeconds:F1}s).");
 });
 
+Check("Voice screens: Settings > Voice loads and keeps its choices, and souls pick their own voice", () =>
+{
+    // Nothing here records or speaks: the microphone and Listen buttons are never pressed.
+    var settings = new AppSettings { VoiceName = "bm_george", VoiceSpeed = 1.2f, SendAfterSpeaking = true, ReadRepliesAloud = true };
+    var win = new SettingsWindow(settings);
+    win.Show(); Drain();
+    Click(Find<AButton>(win, "NavVoice"));
+    Require(Find<StackPanel>(win, "VoiceSection").IsVisible, "The Voice section opens.");
+    Require(Find<ComboBox>(win, "VoiceCombo").SelectedItem?.ToString()!.StartsWith("George") == true
+            && Find<ComboBox>(win, "AfterSpeakingCombo").SelectedIndex == 1 && Find<ToggleSwitch>(win, "ReadAloudChk").IsChecked == true,
+            "Voice settings load.");
+    Require(Find<TextBlock>(win, "VoiceSpeedLabel").Text == "1.20x", Find<TextBlock>(win, "VoiceSpeedLabel").Text!);
+    if (args.Contains("--previews")) SavePreview(win, "settings-voice.png");
+    Find<ComboBox>(win, "VoiceCombo").SelectedIndex = 0;
+    Find<ComboBox>(win, "AfterSpeakingCombo").SelectedIndex = 0;
+    Invoke(win, "SaveVoiceValues");
+    Require(settings.VoiceName == "af_heart" && !settings.SendAfterSpeaking && Math.Abs(settings.VoiceSpeed - 1.2f) < 0.01, "Voice settings are kept.");
+    win.Close();
+
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-soulvoice-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        foreach (var src in Directory.GetFiles(System.IO.Path.Combine(AppContext.BaseDirectory, "Souls"), "*.md"))
+            File.Copy(src, System.IO.Path.Combine(dir, System.IO.Path.GetFileName(src)));
+        var souls = new SoulsWindow(dir, [], [], () => { }, activeName: "Dungeon GM", animate: false, defaultVoice: "af_bella");
+        souls.Show(); Drain();
+        var combo = Find<ComboBox>(souls, "SoulVoiceCombo");
+        Require(combo.SelectedItem?.ToString()!.StartsWith("George") == true, $"Dungeon GM speaks as George ({combo.SelectedItem}).");
+        Require(combo.Items[0]?.ToString() == "Settings' voice (Bella)", combo.Items[0]?.ToString() ?? "");
+        combo.SelectedIndex = 0; Drain();
+        Require((bool)Invoke(souls, "IsDirty")!, "Changing the voice is an unsaved change.");
+        if (args.Contains("--previews")) SavePreview(souls, "souls-voice.png");
+        souls.Close();
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
 Check("Model picker: 'Quick on processor' only for Q4_0 and IQ4_NL, and only without a supported graphics card", () =>
 {
     var itemType = typeof(ModelPickerWindow).GetNestedType("PickerItem", BindingFlags.NonPublic)!;

@@ -128,7 +128,7 @@ public partial class ChatBubble : UserControl
                 UpdatePicture();
             else if (e.PropertyName is nameof(ChatBubbleVM.IsStreaming) or nameof(ChatBubbleVM.IsStopped)
                                         or nameof(ChatBubbleVM.CanRegenerate) or nameof(ChatBubbleVM.CanRetry)
-                                        or nameof(ChatBubbleVM.IsLatestUser)
+                                        or nameof(ChatBubbleVM.IsLatestUser) or nameof(ChatBubbleVM.IsSpeakingAloud)
                                         or nameof(ChatBubbleVM.FailureMessage) or nameof(ChatBubbleVM.ProgressText))
                 UpdateBubbleState();
         }
@@ -229,6 +229,13 @@ public partial class ChatBubble : UserControl
         await new NotesWindow(store, draft).ShowDialog(owner);
     }
 
+    // Reading aloud lives in the main window (one voice for the whole chat).
+    private void ListenBubble_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_vm is null || _vm.IsStreaming || string.IsNullOrWhiteSpace(_vm.Content)) return;
+        if (TopLevel.GetTopLevel(this) is MainWindow main) main.ListenTo(_vm);
+    }
+
     private void ThinkToggle_Click(object? sender, RoutedEventArgs e)
     {
         var expanded = ThinkContent.IsVisible;
@@ -292,6 +299,9 @@ public partial class ChatBubble : UserControl
         ActionRow.IsVisible           = showActions;
         CopyActionBtn.IsVisible       = hasText;
         RememberActionBtn.IsVisible   = hasText;
+        ListenActionBtn.IsVisible     = hasText && _vm.Picture is null;
+        ListenActionBtn.Content       = _vm.IsSpeakingAloud ? "stop" : "listen";
+        ToolTip.SetTip(ListenActionBtn, _vm.IsSpeakingAloud ? "Stop reading aloud" : "Read this reply aloud");
         RegenerateActionBtn.IsVisible = showActions && _vm.CanRegenerate;
         RegenerateActionBtn.Content = "try again";
         RememberAssistantMenu.IsEnabled = showActions && hasText;

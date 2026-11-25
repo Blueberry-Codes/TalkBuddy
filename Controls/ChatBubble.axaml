@@ -181,6 +181,8 @@
                         Margin="4,3,0,0" IsVisible="False">
                 <Button x:Name="CopyActionBtn" Classes="iconBtn" Content="copy"
                         Click="CopyBubble_Click" ToolTip.Tip="Copy message"/>
+                <Button x:Name="ListenActionBtn" Classes="iconBtn" Content="listen" Margin="6,0,0,0"
+                        Click="ListenBubble_Click" ToolTip.Tip="Read this reply aloud"/>
                 <Button x:Name="RememberActionBtn" Classes="iconBtn" Content="remember this" Margin="6,0,0,0"
                         Click="RememberBubble_Click" ToolTip.Tip="Edit and save this message or selected text as a note"/>
                 <Button x:Name="RegenerateActionBtn" Classes="iconBtn" Content="try again"

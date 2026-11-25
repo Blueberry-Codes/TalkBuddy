@@ -537,7 +537,7 @@
                         BoxShadow="0 18 50 0 #80000000">
                     <StackPanel Spacing="6">
                         <controls:AttachmentPanel x:Name="AttachmentArea"/>
-                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto">
                             <Ellipse x:Name="ComposerDot" Width="10" Height="10" Fill="{DynamicResource AccentBg}"
                                      VerticalAlignment="Center" Margin="0,0,10,0"/>
                             <TextBox x:Name="InputBox" Grid.Column="1" Classes="bare"
@@ -550,7 +550,21 @@
                                 <TextBlock Text="/" FontFamily="{StaticResource SerifFont}" FontSize="18"
                                            Foreground="{DynamicResource TextAccent}"/>
                             </Button>
-                            <Button x:Name="StopBtn" Grid.Column="3" Theme="{StaticResource HearthPill}" Classes="on"
+                            <!-- Talk instead of typing: click, speak, click again. The ring swells with your voice. -->
+                            <Button x:Name="MicBtn" Grid.Column="3" Theme="{StaticResource HearthGhost}"
+                                    Width="42" Height="42" Padding="0" CornerRadius="21" Margin="4,0,0,0"
+                                    HorizontalContentAlignment="Center" VerticalContentAlignment="Center" VerticalAlignment="Bottom"
+                                    Click="MicBtn_Click" ToolTip.Tip="Talk instead of typing: click, speak, then click again">
+                                <Panel>
+                                    <Ellipse x:Name="MicRing" Width="34" Height="34" IsVisible="False"
+                                             Fill="{DynamicResource AccentSoftBg}" Stroke="{DynamicResource TextAccent}" StrokeThickness="1.5"
+                                             RenderTransformOrigin="50%,50%"/>
+                                    <controls:HearthIcon x:Name="MicIcon" Data="{StaticResource IconMic}" Size="18" StrokeWidth="1.9"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         TextElement.Foreground="{DynamicResource TextSecondary}"/>
+                                </Panel>
+                            </Button>
+                            <Button x:Name="StopBtn" Grid.Column="4" Theme="{StaticResource HearthPill}" Classes="on"
                                     Height="42" Margin="8,0,0,0" IsVisible="False" VerticalAlignment="Bottom"
                                     Click="StopBtn_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="8">
@@ -558,7 +572,7 @@
                                     <TextBlock Text="Stop" FontSize="13" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
-                            <Button x:Name="SendBtn" Grid.Column="4" Theme="{StaticResource HearthAccent}"
+                            <Button x:Name="SendBtn" Grid.Column="5" Theme="{StaticResource HearthAccent}"
                                     Width="42" Height="42" Padding="0" CornerRadius="21" Margin="8,0,0,0"
                                     HorizontalContentAlignment="Center" VerticalAlignment="Bottom"
                                     Click="SendBtn_Click" ToolTip.Tip="Send">

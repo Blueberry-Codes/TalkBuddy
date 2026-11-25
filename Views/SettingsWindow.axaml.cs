@@ -43,6 +43,7 @@ public partial class SettingsWindow : Window
         RepeatLabel.Text         = $"{_settings.RepeatPenalty:F2}";
 
         GentleAnimChk.IsChecked = _settings.GentleAnimations;
+        LoadVoiceValues();
         ClassicPictureChk.IsChecked = _settings.ClassicPictureEngine;
         PictureEnhanceCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_enhanceModes, _settings.PictureEnhancement));
         PauseChatCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_pauseModes, _settings.PauseChatWhilePainting));
@@ -122,7 +123,7 @@ public partial class SettingsWindow : Window
     public void ShowSection(string section)
     {
         foreach (var (panel, nav) in new (Control Panel, Button Nav)[]
-                 { (ChatSection, NavChat), (PicturesSection, NavPictures), (LookSection, NavLook),
+                 { (ChatSection, NavChat), (PicturesSection, NavPictures), (VoiceSection, NavVoice), (LookSection, NavLook),
                    (ToolsSection, NavTools), (PrivacySection, NavPrivacy) })
         {
             bool on = panel.Name == section;
@@ -441,6 +442,7 @@ public partial class SettingsWindow : Window
         _settings.ClassicPictureEngine = ClassicPictureChk.IsChecked == true;
         _settings.PictureEnhancement   = _enhanceModes[Math.Max(0, PictureEnhanceCombo.SelectedIndex)];
         _settings.PauseChatWhilePainting = _pauseModes[Math.Max(0, PauseChatCombo.SelectedIndex)];
+        SaveVoiceValues();
         _settings.OfflineMode         = OfflineModeChk.IsChecked  == true;
 
         // Agent tools

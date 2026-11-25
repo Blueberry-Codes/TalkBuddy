@@ -296,6 +296,17 @@
                                              MaxLength="40" PlaceholderText="you" VerticalAlignment="Center"
                                              TextChanging="AnyField_TextChanging"/>
                                 </Grid>
+                                <!-- The voice this soul speaks with (Settings > Voice reads replies aloud) -->
+                                <Grid ColumnDefinitions="Auto,*,Auto" Margin="0,8,0,0">
+                                    <controls:HearthIcon Data="{StaticResource IconSpeaker}" Size="15" StrokeWidth="1.8" VerticalAlignment="Center"
+                                                         TextElement.Foreground="{DynamicResource TextMuted}" ToolTip.Tip="Voice"/>
+                                    <ComboBox x:Name="SoulVoiceCombo" Grid.Column="1" Margin="10,0,8,0" HorizontalAlignment="Stretch"
+                                              SelectionChanged="SoulVoiceCombo_SelectionChanged" ToolTip.Tip="The voice this soul speaks with"/>
+                                    <Button x:Name="SoulVoiceListenBtn" Grid.Column="2" Theme="{StaticResource HearthPill}"
+                                            Click="SoulVoiceListenBtn_Click" ToolTip.Tip="Hear this soul say hello in this voice">
+                                        <TextBlock x:Name="SoulVoiceListenText" Text="Listen"/>
+                                    </Button>
+                                </Grid>
                             </StackPanel>
                         </Grid>
 

@@ -95,6 +95,7 @@ public partial class MainWindow
         _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text, Arrives = true });
         var bubble = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true, Arrives = true };
         _bobbles.Add(bubble); // Always show a waiting state, including prompt-based tool turns.
+        var speech = BeginReplySpeech(bubble);   // reads the reply aloud as it arrives, when Settings says so
         SetSendingState(true);
         SaveChatTurn(); // A crash or restart must not lose the unanswered question.
         ScrollToBottom();
@@ -117,6 +118,7 @@ public partial class MainWindow
             if (tokens.TryFlush(out var content, out var count))
             {
                 bubble.Content = content;
+                speech?.Update(content);
                 if (!string.IsNullOrEmpty(content) && HeaderOrb.Mood == Controls.OrbMood.Thinking) SetPresenceMood(Controls.OrbMood.Speaking);
                 if (clock.Elapsed.TotalSeconds > 0.5 && count > 3 && !_wasStopped)
                     SetStatus($"Generating… {count / clock.Elapsed.TotalSeconds:F1} tok/s");
@@ -224,6 +226,11 @@ public partial class MainWindow
                 bubble.FailureMessage = failure ?? "";
                 bubble.IsStopped = stopped;
                 bubble.IsStreaming = false;
+                if (speech is not null)
+                {
+                    if (stopped || failure is not null) StopSpeaking();
+                    else speech.Finish(bubble.Content);
+                }
                 _chat.AddAssistantMessage(bubble.Content, stopped, failure);
                 _isIdle = true;
                 SetSendingState(false);
@@ -242,6 +249,7 @@ public partial class MainWindow
 
     private void StopBtn_Click(object? sender, RoutedEventArgs e)
     {
+        StopSpeaking();
         if (_cts is null) return;
         _wasStopped = true;
         _cts.Cancel();
