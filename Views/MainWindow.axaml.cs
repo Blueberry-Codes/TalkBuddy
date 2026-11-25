@@ -421,7 +421,9 @@ public partial class MainWindow : Window
             _modelLoaded = true;
             UpdateChatAvailability();
             if (llm is EngineBackend && IsBiggerThanGraphicsMemory(model.Id))
-                ShowToast("Part of this model runs on the processor because it's bigger than your graphics card's memory, so replies are slower.", "IconInfo");
+                ShowToast(GgufReader.Read(model.Id) is { IsMixtureOfExperts: true }
+                    ? "Part of this model runs on the processor because it's bigger than your graphics card's memory. As a mixture-of-experts model it should still be quick."
+                    : "Part of this model runs on the processor because it's bigger than your graphics card's memory, so replies are slower.", "IconInfo");
             if (llm.CpuFallbackActive)
                 SetStatus("⚠ GPU unavailable — model loaded on CPU (slower, but working)");
         }
@@ -1047,6 +1049,9 @@ public partial class MainWindow : Window
 
     // ── Agent runner wiring ────────────────────────────────────────────────
 
+    /// <summary>The tool confirmation on screen, if any, so Stop can answer it ("Don't allow").</summary>
+    private ToolConfirmDialog? _openToolConfirm;
+
     private void WireAgentRunner()
     {
         _agentRunner.ConfirmWrite = (toolName, path, contentPreview) =>
@@ -1057,7 +1062,9 @@ public partial class MainWindow : Window
                 try
                 {
                     var dlg    = new ToolConfirmDialog(toolName, path, contentPreview);
+                    _openToolConfirm = dlg;
                     var result = await dlg.ShowDialog<bool?>(this) == true;
+                    if (ReferenceEquals(_openToolConfirm, dlg)) _openToolConfirm = null;
                     tcs.SetResult(result);
                 }
                 catch (Exception ex) { tcs.SetException(ex); }
@@ -1076,7 +1083,9 @@ public partial class MainWindow : Window
                 try
                 {
                     var dlg    = new ToolConfirmDialog(toolName, path, contentPreview);
+                    _openToolConfirm = dlg;
                     var result = await dlg.ShowDialog<bool?>(this) == true;
+                    if (ReferenceEquals(_openToolConfirm, dlg)) _openToolConfirm = null;
                     tcs.SetResult(result);
                 }
                 catch (Exception ex) { tcs.SetException(ex); }

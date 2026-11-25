@@ -801,6 +801,44 @@ Check("Picking a picture model matches its VAE and text encoder and clears encod
     Require(Find<ComboBox>(studio, "LlmCombo").SelectedItem as string == "Qwen3-4B-Q4_K_M.gguf", "Z-Image keeps Qwen3 4B.");
     studio.Close();
 });
+Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
+{
+    var tb = new SelectableTextBlock { FontSize = 14 };
+    TalkBuddy.Helpers.MarkdownLite.Render(tb, "Here it is:\n---\nOnce upon a time.\n---\nThe end.");
+    var text = string.Concat(tb.Inlines?.OfType<Avalonia.Controls.Documents.Run>().Select(r => r.Text) ?? []);
+    Require(tb.Inlines is { Count: > 0 } && text.Contains("·   ·   ·") && !text.Contains("---"), "Divider lines should become the soft dotted divider.");
+    TalkBuddy.Helpers.MarkdownLite.Render(tb, "Just a plain reply - with a dash.");
+    Require(tb.Inlines is null && tb.Text == "Just a plain reply - with a dash.", "Plain replies keep the fast path.");
+});
+
+Check("GGUF headers reveal mixture-of-experts models", () =>
+{
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-moe-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        string Write(string name, params (string Key, object Value)[] kvs)
+        {
+            var path = System.IO.Path.Combine(dir, name);
+            using var bw = new BinaryWriter(File.Create(path));
+            bw.Write(0x46554747u); bw.Write(3u); bw.Write(0ul); bw.Write((ulong)kvs.Length);
+            foreach (var (key, value) in kvs)
+            {
+                var k = Encoding.UTF8.GetBytes(key); bw.Write((ulong)k.Length); bw.Write(k);
+                if (value is string sv) { bw.Write(8u); var v = Encoding.UTF8.GetBytes(sv); bw.Write((ulong)v.Length); bw.Write(v); }
+                else { bw.Write(4u); bw.Write(Convert.ToUInt32(value)); }
+            }
+            return path;
+        }
+        var moe = GgufReader.Read(Write("moe.gguf", ("general.architecture", "qwen3moe"), ("qwen3moe.block_count", 48),
+            ("qwen3moe.expert_count", 128), ("qwen3moe.expert_used_count", 8)));
+        var dense = GgufReader.Read(Write("dense.gguf", ("general.architecture", "qwen3"), ("qwen3.block_count", 36)));
+        Require(moe is { IsMixtureOfExperts: true, ExpertCount: 128, ExpertsUsed: 8, BlockCount: 48 }, "MoE header not read.");
+        Require(dense is { IsMixtureOfExperts: false, BlockCount: 36 }, "Dense model misread as MoE.");
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();

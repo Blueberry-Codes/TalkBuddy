@@ -53,7 +53,10 @@ public partial class MainWindow
             bool shared = IsBiggerThanGraphicsMemory(modelPath);
             long vram = GpuInfo.CudaGpus.Sum(g => g.VramBytes);
             LoadingNote.Text = shared
-                ? $"This model is bigger than your graphics card's memory ({SizeText(vram)}), so part of it runs on the processor. It works, but replies will be slower."
+                ? $"This model is bigger than your graphics card's memory ({SizeText(vram)}), so part of it runs on the processor. "
+                  + (GgufReader.Read(modelPath) is { IsMixtureOfExperts: true }
+                      ? "As a mixture-of-experts model it should still reply quickly."
+                      : "It works, but replies will be slower.")
                 : size > 8L << 30 ? "Big models can take a minute or two the first time; after that Windows keeps them ready." : "";
             LoadingNotePanel.IsVisible = LoadingNote.Text.Length > 0;
 

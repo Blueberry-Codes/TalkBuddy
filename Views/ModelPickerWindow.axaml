@@ -70,6 +70,7 @@
                     <StackPanel Orientation="Horizontal" Spacing="6">
                         <Border Classes="chip" IsVisible="{Binding HasParams}"><TextBlock Text="{Binding Params}"/></Border>
                         <Border Classes="chip" IsVisible="{Binding HasQuant}"><TextBlock Text="{Binding Quant}"/></Border>
+                        <Border Classes="chip" IsVisible="{Binding IsExperts}" ToolTip.Tip="{Binding ExpertsTip}"><TextBlock Text="Experts"/></Border>
                         <TextBlock Text="{Binding SizeLabel}" IsVisible="{Binding HasSize}" FontSize="11.5"
                                    Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
                     </StackPanel>

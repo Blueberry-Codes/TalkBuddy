@@ -128,7 +128,7 @@ public class GbnfAgentRunner
                 {
                     OnToolActivity?.Invoke("⚪ Cancelled");
                     history.Add(new ConversationMessage(MessageRole.User,
-                        "[Tool result]\nUser cancelled this operation."));
+                        "[Tool result]\n" + ToolTiering.DeclinedResult));
                     continue;
                 }
             }
@@ -226,7 +226,9 @@ public class GbnfAgentRunner
             All paths are relative to the workspace root.
             After a tool runs you will receive its result, then decide your next step.
             When the task is complete, respond with a "message".
+
             """);
+        sb.Append(ToolTiering.Etiquette);
         return sb.ToString();
     }
 

@@ -13,7 +13,7 @@ namespace TalkBuddy.Helpers;
 /// Replies without any Markdown keep the plain fast path. The raw text is untouched, so Copy
 /// and "Remember this" still get exactly what the model wrote.
 /// </summary>
-internal static class MarkdownLite
+public static class MarkdownLite
 {
     private static readonly FontFamily Mono = new("Cascadia Code, Consolas, Courier New, monospace");
 
@@ -29,6 +29,7 @@ internal static class MarkdownLite
     private static bool LooksLikeMarkdown(string text) =>
         text.Contains("**") || text.Contains('`') || text.Contains("__")
         || Regex.IsMatch(text, @"(^|\n)\s*([-*+]\s|#{1,6}\s|>\s|\d+[.)]\s)")
+        || Regex.IsMatch(text, @"(^|\n)\s*([-*_])(\s*\2){2,}\s*(\n|$)")   // a divider line on its own
         || Regex.IsMatch(text, @"(?<![\w*])\*[^*\s][^*\n]*\*(?![\w*])");
 
     public static void Render(SelectableTextBlock tb, string? text)

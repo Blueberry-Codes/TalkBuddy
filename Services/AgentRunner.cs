@@ -170,7 +170,7 @@ public class AgentRunner
                     if (!allowed)
                     {
                         OnToolActivity?.Invoke($"🚫 {call.Name}: cancelled by user");
-                        messages.Add(new ToolChatMessage(call.Id, "User cancelled this operation."));
+                        messages.Add(new ToolChatMessage(call.Id, ToolTiering.DeclinedResult));
                         continue;
                     }
                 }
@@ -233,13 +233,17 @@ public class AgentRunner
 
     private static List<ChatMessage> BuildMessages(IReadOnlyList<ConversationMessage> history)
     {
-        return history.Select<ConversationMessage, ChatMessage>(m => m.Role switch
+        // Tool etiquette rides on the soul's system prompt (one system message keeps every chat template happy).
+        var list = history.Select<ConversationMessage, ChatMessage>(m => m.Role switch
         {
-            MessageRole.System    => new SystemChatMessage(m.Content),
+            MessageRole.System    => new SystemChatMessage(m.Content + "\n\n" + ToolTiering.Etiquette),
             MessageRole.User      => new UserChatMessage(m.Content),
             MessageRole.Assistant => new AssistantChatMessage(m.Content),
             _                     => new UserChatMessage(m.Content)
         }).ToList();
+        if (!history.Any(m => m.Role == MessageRole.System))
+            list.Insert(0, new SystemChatMessage(ToolTiering.Etiquette));
+        return list;
     }
 
     private static ChatCompletionOptions BuildOptions(int maxTier)

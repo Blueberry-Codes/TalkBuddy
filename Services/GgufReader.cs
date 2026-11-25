@@ -5,7 +5,11 @@ using System.Text;
 
 namespace TalkBuddy.Services;
 
-public sealed record GgufMetadata(string Architecture, int BlockCount, int ContextLength);
+public sealed record GgufMetadata(string Architecture, int BlockCount, int ContextLength, int ExpertCount = 0, int ExpertsUsed = 0)
+{
+    /// <summary>A mixture-of-experts model: only a few experts work on each word, so it stays quick in RAM.</summary>
+    public bool IsMixtureOfExperts => ExpertCount > 1;
+}
 
 /// <summary>
 /// Reads GGUF file header metadata without loading model weights.
@@ -45,6 +49,8 @@ public static class GgufReader
             string arch          = "";
             int    blockCount    = 0;
             int    contextLength = 0;
+            int    expertCount   = 0;
+            int    expertsUsed   = 0;
 
             // KV metadata comes before tensor data — only reads the header section
             ulong limit = Math.Min(nKv, 4096); // safety cap; real models have < 200 KV pairs
@@ -65,6 +71,14 @@ public static class GgufReader
                 {
                     contextLength = ClampToInt(ReadAsUint(br, valueType));
                 }
+                else if (key.EndsWith(".expert_count") && IsIntLike(valueType))
+                {
+                    expertCount = ClampToInt(ReadAsUint(br, valueType));
+                }
+                else if (key.EndsWith(".expert_used_count") && IsIntLike(valueType))
+                {
+                    expertsUsed = ClampToInt(ReadAsUint(br, valueType));
+                }
                 else
                 {
                     SkipValue(br, valueType);
@@ -72,7 +86,7 @@ public static class GgufReader
             }
 
             if (blockCount == 0) return null;
-            return new GgufMetadata(arch, blockCount, contextLength);
+            return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed);
         }
         catch { return null; }
     }

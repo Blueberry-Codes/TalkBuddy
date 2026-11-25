@@ -239,6 +239,7 @@ public partial class MainWindow
         if (_cts is null) return;
         _wasStopped = true;
         _cts.Cancel();
+        _openToolConfirm?.Close(false);   // Stop also answers a waiting tool question with "Don't allow"
         StopBtn.IsEnabled = false;
         SetStatus("Stopping the reply… retry will be available when the model stops.");
     }

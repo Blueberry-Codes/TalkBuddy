@@ -107,6 +107,8 @@ public sealed class EngineHost : IDisposable
             "-c", Math.Max(contextSize, 2048).ToString(), "--fit", "on", "-fa", "auto", "--jinja",
             "-np", "1", "--no-webui", "--no-mmproj",
         };
+        var tuning = SpeedTuning(modelPath);
+        args.AddRange(tuning.Args);
         var psi = new ProcessStartInfo(server)
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -115,7 +117,7 @@ public sealed class EngineHost : IDisposable
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
 
-        lock (_logLock) _log.Clear();
+        lock (_logLock) { _log.Clear(); _log.AppendLine("TalkBuddy tuning: " + tuning.Why); }
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         proc.OutputDataReceived += (_, e) => AppendLog(e.Data);
         proc.ErrorDataReceived += (_, e) => AppendLog(e.Data);
@@ -169,6 +171,59 @@ public sealed class EngineHost : IDisposable
         progress?.Invoke(1);
         WriteLogFile();
     }
+
+    // ── Speed tuning (measured on an RTX 5070 12 GB + 62 GB RAM, 2026-11-25) ──
+
+    /// <summary>
+    /// Extra engine options for this model on this PC. Only models bigger than the graphics card get any:
+    /// <list type="bullet">
+    /// <item>A compressed memory notebook (q8_0 KV cache) frees card memory for more of the model:
+    /// gpt-oss-120b 14.8 → 18.6 words/s, Qwen3.8 27B IQ3_S 11.8 → 13.3.</item>
+    /// <item>Reading the model into RAM instead of mapping the file lets the card borrow the RAM part
+    /// quickly while reading prompts: Qwen3-30B-A3B 910 → 2,300 prompt tokens/s, 27B IQ3_S 346 → 448.
+    /// Only when that RAM part fits comfortably: gpt-oss-120b (53 GB in RAM of 62) made the driver fail.</item>
+    /// </list>
+    /// A model that fits the card gained nothing from either (Qwable 9B: 82 words/s both ways).
+    /// </summary>
+    public static (List<string> Args, string Why) SpeedTuning(string modelPath)
+    {
+        var args = new List<string>();
+        long size = ModelFolders.ModelSize(modelPath);
+        long vram = GpuInfo.CudaGpus.Sum(g => g.VramBytes);
+        if (vram <= 0 || size <= 0) return (args, "none (no NVIDIA card, or unknown size)");
+        if (size * 1.08 <= vram) return (args, $"none (fits the card: {size >> 20} MiB of {vram >> 20} MiB)");
+
+        args.AddRange(["-ctk", "q8_0", "-ctv", "q8_0"]);
+        var why = $"shared model ({size >> 20} MiB, card {vram >> 20} MiB): q8_0 KV cache";
+        long ramPart = size - Math.Max(0, vram - (2L << 30));
+        long freeRam = FreeRamBytes();
+        if (freeRam > 0 && ramPart < freeRam * 0.6)
+        {
+            args.AddRange(["--load-mode", "none"]);
+            why += $"; model read into RAM ({ramPart >> 20} MiB of {freeRam >> 20} MiB free)";
+        }
+        else
+            why += $"; file stays mapped ({ramPart >> 20} MiB in RAM is too much of {freeRam >> 20} MiB free)";
+        return (args, why);
+    }
+
+    /// <summary>Physical memory free right now (Windows), or 0 when unknown.</summary>
+    internal static long FreeRamBytes()
+    {
+        if (!OperatingSystem.IsWindows()) return 0;
+        var status = new MemoryStatusEx { Length = (uint)Marshal.SizeOf<MemoryStatusEx>() };
+        return GlobalMemoryStatusEx(ref status) ? (long)status.AvailPhys : 0;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MemoryStatusEx
+    {
+        public uint Length, MemoryLoad;
+        public ulong TotalPhys, AvailPhys, TotalPageFile, AvailPageFile, TotalVirtual, AvailVirtual, AvailExtendedVirtual;
+    }
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GlobalMemoryStatusEx(ref MemoryStatusEx buffer);
 
     public void Stop()
     {

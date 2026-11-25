@@ -43,6 +43,9 @@ public partial class ModelPickerWindow : Window
         /// <summary>How the weights are packed, e.g. "Q4_K_M" or "IQ3_XXS".</summary>
         public string    Quant        { get; }
         public bool      HasQuant     => Quant.Length > 0;
+        /// <summary>A mixture-of-experts chat model (read from the file): quick even when it spills into RAM.</summary>
+        public bool      IsExperts    { get; }
+        public string    ExpertsTip   { get; } = "";
 
         private static readonly Regex ParamsRx = new(@"(?<![A-Za-z0-9.])(\d+(?:\.\d+)?)[Bb](?![A-Za-z0-9])", RegexOptions.Compiled);
         private static readonly Regex QuantRx = new(@"(?<![A-Za-z0-9])((?:UD-)?I?Q\d(?:_[A-Z0-9]+)*|P?Q\d_\d|BF16|F16|F32|FP16|FP8)(?![A-Za-z0-9])",
@@ -58,6 +61,13 @@ public partial class ModelPickerWindow : Window
             Params = ParamsRx.Match(name) is { Success: true } p ? p.Groups[1].Value + "B" : "";
             Quant  = QuantRx.Match(name) is { Success: true } q ? q.Groups[1].Value.ToUpperInvariant() : "";
             FitBadge = ""; FitTip = ""; FitDot = Brushes.Transparent; FitBack = Brushes.Transparent;
+            if (chatSystemRam >= 0 && info.Id.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)
+                && GgufReader.Read(info.Id) is { IsMixtureOfExperts: true } meta)
+            {
+                IsExperts  = true;
+                ExpertsTip = $"A mixture-of-experts model: only {(meta.ExpertsUsed > 0 ? meta.ExpertsUsed.ToString() : "a few")} of its {meta.ExpertCount} experts work on each word, "
+                           + "so it stays quick even when it doesn't fit your graphics card, and even on the processor alone.";
+            }
             if (chatSystemRam >= 0 && info.SizeBytes > 0)
             {
                 // Chat models: anything that fits in graphics memory plus most of system memory runs;
@@ -71,12 +81,16 @@ public partial class ModelPickerWindow : Window
                     FitBadge = "Fits"; dot = "#7FC88C";
                     FitTip = $"Fits on your graphics card: needs about {gb(need):F1} GB of its {gb(vram):F1} GB. Fastest.";
                 }
-                else if (need <= vram + chatSystemRam * 0.75)
+                // Shared: the engine maps the file and keeps what doesn't fit the card in RAM, so the model
+                // only has to fit card + most of RAM (gpt-oss-120b, 63 GB, ran at 18 words/s on 12 GB + 62 GB).
+                else if (info.SizeBytes * 1.02 + (1L << 30) <= vram + chatSystemRam * 0.9)
                 {
                     FitBadge = vram > 0 ? "Shared" : "Processor"; dot = "#E8B54A";
                     FitTip = vram > 0
-                        ? $"Bigger than your graphics card's {gb(vram):F1} GB, so part runs on the processor. It works, but replies are slower."
-                        : "Runs on the processor (no supported graphics card found). It works, but replies are slower.";
+                        ? $"Bigger than your graphics card's {gb(vram):F1} GB, so part runs on the processor."
+                          + (IsExperts ? " As a mixture-of-experts model it stays quick." : " It works, but replies are slower.")
+                        : "Runs on the processor (no supported graphics card found)."
+                          + (IsExperts ? " As a mixture-of-experts model it stays quick." : " It works, but replies are slower.");
                 }
                 else
                 {

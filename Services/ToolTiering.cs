@@ -9,6 +9,20 @@ namespace TalkBuddy.Services;
 /// </summary>
 public static class ToolTiering
 {
+    /// <summary>
+    /// Told to the model whenever tools are offered. Without it, capable models sometimes turn
+    /// "tell me a story" into creating folders and files (seen with Qwen3-30B, 2026-11-25).
+    /// </summary>
+    public const string Etiquette =
+        "About your tools: they work with files in the person's workspace folder. Only use a tool when the person asks you to save, " +
+        "open, read, list, change, move or delete files, or when a question really needs one (today's date, a calculation, a document " +
+        "they mention). For everything else (stories, answers, advice, conversation), reply directly in the chat without tools. " +
+        "If the person declines a tool, don't ask again for this request; answer in the chat instead.";
+
+    /// <summary>What a runner tells the model when the person presses "Don't allow".</summary>
+    public const string DeclinedResult =
+        "The person chose not to allow this. Don't try this or a similar tool again for this request; reply in the chat instead.";
+
     private const long BasicMaxBytes    = 5_000_000_000L;  // < 5 GB  → Tier 1 only
     private const long StandardMaxBytes = 15_000_000_000L; // < 15 GB → Tier 1+2; >= 15 GB → Tier 1+2+3
 
