@@ -171,12 +171,11 @@ public partial class StarterWindow : Window
                     },
                 },
             };
-            btn.Click += async (_, _) =>
+            btn.Click += (_, _) =>
             {
                 var url = $"https://huggingface.co/{m.Repo}/resolve/main/{m.File}";
-                var win = new ModelDownloaderWindow(url);
-                await win.ShowDialog<bool?>(this);
-                BuildList();
+                var win = ModelDownloaderWindow.Open(url);
+                win.Closed += (_, _) => BuildList();
             };
             Grid.SetColumn(btn, 1);
             row.Children.Add(left); row.Children.Add(btn);

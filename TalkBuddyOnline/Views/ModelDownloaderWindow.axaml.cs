@@ -47,6 +47,17 @@ public partial class ModelDownloaderWindow : Window
 
     public ModelDownloaderWindow() : this(null) { }
 
+    /// <summary>
+    /// Opens a downloader as its own window (not a dialog), centred, with a taskbar entry, so the
+    /// window that started it stays usable and can even close while the download runs.
+    /// </summary>
+    public static ModelDownloaderWindow Open(string? url = null)
+    {
+        var win = new ModelDownloaderWindow(url) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        win.Show();
+        return win;
+    }
+
     public ModelDownloaderWindow(string? prefilledUrl)
     {
         InitializeComponent();
@@ -442,6 +453,14 @@ public partial class ModelDownloaderWindow : Window
                 throw new IOException(
                     $"Download incomplete: received {FormatBytes(downloaded)} of {FormatBytes(totalBytes)}.");
 
+            // Last safety net: a GGUF model that arrived without its .gguf name still gets one, so
+            // TalkBuddy (which lists *.gguf) can see it.
+            if (!finalPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && StartsWithGguf(destPath))
+            {
+                finalPath += ".gguf";
+                ShowLog($"Named it {Path.GetFileName(finalPath)} (it's a GGUF model).");
+            }
+
             File.Move(destPath, finalPath); // throws if something appeared at the target meanwhile
             destPath = null;                // nothing left to clean up
 
@@ -528,6 +547,48 @@ public partial class ModelDownloaderWindow : Window
         });
     }
 
+    private static string? RawHeader(HttpResponseMessage response, string name) =>
+        response.Content.Headers.TryGetValues(name, out var v) || response.Headers.TryGetValues(name, out v)
+            ? string.Join(";", v) : null;
+
+    private static string? QueryValue(string url, string key)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri)) return null;
+        foreach (var part in uri.Query.TrimStart('?').Split('&'))
+        {
+            var eq = part.IndexOf('=');
+            if (eq > 0 && Uri.UnescapeDataString(part[..eq]).Equals(key, StringComparison.OrdinalIgnoreCase))
+                return Uri.UnescapeDataString(part[(eq + 1)..].Replace('+', ' '));
+        }
+        return null;
+    }
+
+    /// <summary>filename*=UTF-8''name.gguf (preferred) or filename="name.gguf" from a Content-Disposition value.</summary>
+    private static string? FileNameFromDisposition(string? value)
+    {
+        if (string.IsNullOrWhiteSpace(value)) return null;
+        var star = System.Text.RegularExpressions.Regex.Match(value, @"filename\*\s*=\s*(?:[\w-]+'[^']*')?([^;]+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (star.Success)
+        {
+            var decoded = Uri.UnescapeDataString(star.Groups[1].Value.Trim().Trim('"'));
+            if (decoded.Length > 0) return decoded;
+        }
+        var plain = System.Text.RegularExpressions.Regex.Match(value, @"filename\s*=\s*""?([^"";]+)""?", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        return plain.Success && plain.Groups[1].Value.Trim().Length > 0 ? plain.Groups[1].Value.Trim() : null;
+    }
+
+    /// <summary>True when the file starts with the GGUF signature (a chat/image model whatever its name).</summary>
+    private static bool StartsWithGguf(string path)
+    {
+        try
+        {
+            using var f = File.OpenRead(path);
+            Span<byte> magic = stackalloc byte[4];
+            return f.Read(magic) == 4 && magic[0] == (byte)'G' && magic[1] == (byte)'G' && magic[2] == (byte)'U' && magic[3] == (byte)'F';
+        }
+        catch { return false; }
+    }
+
     private void ShowLog(string line)
     {
         Dispatcher.UIThread.Post(() =>
@@ -548,6 +609,11 @@ public partial class ModelDownloaderWindow : Window
         var cd = response.Content.Headers.ContentDisposition;
         if (!string.IsNullOrWhiteSpace(cd?.FileNameStar))      raw = cd.FileNameStar;
         else if (!string.IsNullOrWhiteSpace(cd?.FileName))      raw = cd.FileName.Trim('"');
+        // Hugging Face's file servers end the header with a stray ";", which .NET's strict parser
+        // rejects (ContentDisposition comes back null). Read the raw header ourselves, then the
+        // filename that file links carry in their response-content-disposition parameter.
+        else if (FileNameFromDisposition(RawHeader(response, "Content-Disposition")) is { } fromHeader) raw = fromHeader;
+        else if (FileNameFromDisposition(QueryValue(url, "response-content-disposition")) is { } fromLink) raw = fromLink;
         else if (Uri.TryCreate(url, UriKind.Absolute, out var uri))
         {
             var seg = uri.Segments[^1].TrimEnd('/');

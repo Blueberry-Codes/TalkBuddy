@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
@@ -29,27 +30,34 @@ public partial class MainWindow : Window
 
     private void StarterBtn_Click(object? sender, RoutedEventArgs e) => new StarterWindow().Show();
 
-    private async void ModelDownloaderBtn_Click(object? sender, RoutedEventArgs e)
+    // Tool windows are ordinary windows, not dialogs: a dialog locks the hub until it closes, and a
+    // download can take a long while. Each tool opens once; asking again brings it to the front.
+    private readonly Dictionary<string, Window> _tools = new();
+
+    private void ShowTool(string key, Func<Window> make)
     {
-        var win = new ModelDownloaderWindow();
-        await win.ShowDialog<bool?>(this);
+        if (_tools.TryGetValue(key, out var open) && open.IsVisible)
+        {
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
+            open.Activate();
+            return;
+        }
+        var win = make();
+        win.WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        win.Closed += (_, _) => _tools.Remove(key);
+        _tools[key] = win;
+        win.Show();
     }
 
-    private async void BrowseModelsBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        var win = new ModelBrowserWindow();
-        await win.ShowDialog<bool?>(this);
-    }
+    private void ModelDownloaderBtn_Click(object? sender, RoutedEventArgs e) =>
+        ModelDownloaderWindow.Open();
 
-    private async void OllamaSetupBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        var win = new OllamaSetupWindow();
-        await win.ShowDialog<bool?>(this);
-    }
+    private void BrowseModelsBtn_Click(object? sender, RoutedEventArgs e) =>
+        ShowTool("browser", () => new ModelBrowserWindow());
 
-    private async void LlamaCppSetupBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        var win = new LlamaCppSetupWindow();
-        await win.ShowDialog<bool?>(this);
-    }
+    private void OllamaSetupBtn_Click(object? sender, RoutedEventArgs e) =>
+        ShowTool("ollama", () => new OllamaSetupWindow());
+
+    private void LlamaCppSetupBtn_Click(object? sender, RoutedEventArgs e) =>
+        ShowTool("llamacpp", () => new LlamaCppSetupWindow());
 }

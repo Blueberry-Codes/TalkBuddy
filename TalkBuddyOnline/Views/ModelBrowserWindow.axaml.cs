@@ -113,13 +113,21 @@ public partial class ModelBrowserWindow : Window
 
     private async void OnDownloadRequested(object? sender, string url)
     {
-        await Dispatcher.UIThread.InvokeAsync(async () =>
+        TalkBuddyOnline.Controls.WebView2Host.Trace($"download requested {url}");
+        try
         {
-            StatusLabel.Text = $"⬇ Opening downloader for: {url}";
-            var win = new ModelDownloaderWindow(prefilledUrl: url);
-            await win.ShowDialog<bool?>(this);
-            StatusLabel.Text = "Ready";
-        });
+            await Dispatcher.UIThread.InvokeAsync(() =>
+            {
+                // Its own window, so you can keep browsing (or close the browser) while it downloads.
+                ModelDownloaderWindow.Open(url);
+                StatusLabel.Text = "Downloading in its own window. You can keep browsing.";
+            });
+        }
+        catch (Exception ex)
+        {
+            TalkBuddyOnline.Controls.WebView2Host.Trace($"downloader failed: {ex}");
+            StatusLabel.Text = "Couldn't open the downloader: " + ex.Message;
+        }
     }
 
     private void OnNavigationBlocked(object? sender, string url)
@@ -187,11 +195,7 @@ public partial class ModelBrowserWindow : Window
             "https://developer.microsoft.com/en-us/microsoft-edge/webview2/")
             { UseShellExecute = true });
 
-    private async void FallbackBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        var win = new ModelDownloaderWindow();
-        await win.ShowDialog<bool?>(this);
-    }
+    private void FallbackBtn_Click(object? sender, RoutedEventArgs e) => ModelDownloaderWindow.Open();
 
     // ── Watchlist panel ───────────────────────────────────────────────────────
 

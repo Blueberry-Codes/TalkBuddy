@@ -123,8 +123,21 @@ public class WebView2Host : NativeControlHost
 
     // ── WebView2 event handlers ───────────────────────────────────────────────
 
+    /// <summary>Browser events, for diagnosing downloads (%AppData%\TalkBuddyrowser.log, last 200 KB).</summary>
+    internal static void Trace(string line)
+    {
+        try
+        {
+            var path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "browser.log");
+            if (System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 200_000) System.IO.File.Delete(path);
+            System.IO.File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
+        }
+        catch { }
+    }
+
     private void OnNavigationStarting(object? sender, CoreWebView2NavigationStartingEventArgs e)
     {
+        Trace($"nav start redirected={e.IsRedirected} user={e.IsUserInitiated} {e.Uri}");
         // A model download link goes straight to our downloader. Following it here would redirect to
         // the sites' file servers (Hugging Face sends downloads to *.hf.co), which the browsing
         // allowlist rightly blocks, so the download would never start.
@@ -145,6 +158,7 @@ public class WebView2Host : NativeControlHost
 
     private void OnNewWindowRequested(object? sender, CoreWebView2NewWindowRequestedEventArgs e)
     {
+        Trace($"new window {e.Uri}");
         // Never open a second window (it would bypass the allowlist); reuse this view if allowed
         e.Handled = true;
         if (IsModelDownloadLink(e.Uri))
@@ -166,6 +180,7 @@ public class WebView2Host : NativeControlHost
 
     private void OnDownloadStarting(object? sender, CoreWebView2DownloadStartingEventArgs e)
     {
+        Trace($"download starting {e.DownloadOperation.Uri}");
         // Always cancel WebView2's own download; hand the URL to our downloader
         e.Cancel = true;
         DownloadRequested?.Invoke(this, e.DownloadOperation.Uri);
@@ -173,7 +188,7 @@ public class WebView2Host : NativeControlHost
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    /// <summary>Hugging Face file links (".../resolve/...") and Civitai's "/api/download/..." links.</summary>
+    /// <summary>Hugging Face file links (".../resolve/..." and its *.hf.co file servers) and Civitai's "/api/download/..." links.</summary>
     private static bool IsModelDownloadLink(string url)
     {
         if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps) return false;
@@ -181,6 +196,10 @@ public class WebView2Host : NativeControlHost
         var path = uri.AbsolutePath;
         if (host is "huggingface.co" or "www.huggingface.co")
             return path.Contains("/resolve/", StringComparison.Ordinal);
+        // Hugging Face's own download button now fetches a signed link on its file servers
+        // (e.g. us.aws.cdn.hf.co, cas-bridge.xethub.hf.co) and goes there directly.
+        if (host.EndsWith(".hf.co", StringComparison.Ordinal))
+            return true;
         if (host is "civitai.com" or "www.civitai.com")
             return path.StartsWith("/api/download/", StringComparison.OrdinalIgnoreCase);
         return false;
