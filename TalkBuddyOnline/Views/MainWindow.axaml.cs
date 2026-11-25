@@ -22,6 +22,7 @@ public partial class MainWindow : Window
         ModelsFolderLabel.Text = $"Saving to {_settings.ModelsFolder}";
         RefreshPictureEngine();
         RefreshClassicRuntime();
+        RefreshVoice();
         _ = CheckForUpdateAsync();
 
         Activated += (_, _) =>
@@ -137,6 +138,52 @@ public partial class MainWindow : Window
             ClassicRuntimeProgress.IsVisible = false;
         }
     }
+
+    // ── Voice ───────────────────────────────────────────────────────────────
+
+    private void RefreshVoice()
+    {
+        bool basics = Services.VoiceInstaller.Has(Services.VoiceInstaller.Speaking) && Services.VoiceInstaller.Has(Services.VoiceInstaller.Listening);
+        bool accurate = Services.VoiceInstaller.Has(Services.VoiceInstaller.AccurateListening);
+        VoiceStatus.Text = basics
+            ? "Installed. Talk with the microphone beside TalkBuddy's message box, and hear replies with \"listen\" or Settings > Voice."
+            : "Talk with TalkBuddy and hear it answer, all on this computer: a speaking voice (Kokoro) and a listening model (Whisper), about 225 MB.";
+        VoiceBtn.Content = basics ? "Installed" : "Install";
+        VoiceBtn.IsEnabled = !basics;
+        AccurateVoiceBtn.IsVisible = basics && !accurate;
+    }
+
+    private async Task InstallVoiceAsync(params Services.VoiceInstaller.VoiceFile[] files)
+    {
+        VoiceBtn.IsEnabled = false;
+        AccurateVoiceBtn.IsEnabled = false;
+        VoiceProgress.IsVisible = true;
+        VoiceLog.IsVisible = true;
+        var installer = new Services.VoiceInstaller();
+        installer.Log += s => Avalonia.Threading.Dispatcher.UIThread.Post(() => VoiceLog.Text = s);
+        installer.Progress += p => Avalonia.Threading.Dispatcher.UIThread.Post(() => VoiceProgress.Value = p);
+        try
+        {
+            await installer.InstallAsync(files, System.Threading.CancellationToken.None);
+            VoiceLog.Text = "Done. TalkBuddy can talk and listen now; nothing else needs the internet.";
+        }
+        catch (Exception ex)
+        {
+            VoiceLog.Text = "The download didn't finish: " + ex.Message;
+        }
+        finally
+        {
+            VoiceProgress.IsVisible = false;
+            AccurateVoiceBtn.IsEnabled = true;
+            RefreshVoice();
+        }
+    }
+
+    private async void VoiceBtn_Click(object? sender, RoutedEventArgs e) =>
+        await InstallVoiceAsync(Services.VoiceInstaller.Speaking, Services.VoiceInstaller.Listening);
+
+    private async void AccurateVoiceBtn_Click(object? sender, RoutedEventArgs e) =>
+        await InstallVoiceAsync(Services.VoiceInstaller.AccurateListening);
 
     // ── Updates ─────────────────────────────────────────────────────────────
 

@@ -170,7 +170,7 @@ public partial class HowToWindow : Window
             Keyboard shortcuts:
             Enter           Send your message
             Shift+Enter     A new line without sending
-            Esc             Stop a reply
+            Esc             Stop a reply, stop listening, or stop reading aloud
             Ctrl+N          New conversation
             Ctrl+K          The command menu
             Ctrl+,          Settings
@@ -250,6 +250,40 @@ public partial class HowToWindow : Window
             • Scanned PDFs that are only pictures need text recognition (OCR) first.
 
             Everything is read on this computer. The included text is saved with the conversation, so reopening it works even if the original file has moved. "Remove" stops including a document in future replies; it doesn't erase what was already said. A new conversation starts with no documents.
+            """),
+
+        // ── Voice ───────────────────────────────────────────────────────────
+
+        ["Talking with Your Voice"] = new("Talking with Your Voice",
+            """
+            You can talk to TalkBuddy instead of typing. Everything happens on this computer; your voice never goes anywhere.
+
+            1. Click the microphone beside the message box. A ring around it grows and shrinks with your voice.
+            2. Say what you'd like.
+            3. Click the microphone again. TalkBuddy writes down what you said, usually within a second or two.
+
+            Your words appear in the message box so you can fix anything before pressing Enter. If you'd rather they were sent straight away, choose "Send them" in Settings, Voice, "After I speak."
+
+            Esc stops listening without keeping anything. TalkBuddy listens for up to two minutes at a time.
+
+            Tips:
+            • Speak at a normal pace, a little closer to the microphone than usual.
+            • In a noisy room, or if it mishears your accent, choose "Accurate" under Settings, Voice, "Listening model" (the online helper's Voice card can add it).
+            • Talking needs the voice files first: the online helper's Voice card downloads them once (about 225 MB).
+            """),
+
+        ["Hearing Replies"] = new("Hearing Replies",
+            """
+            TalkBuddy can read its replies aloud in a natural voice, made on this computer.
+
+            • Click "listen" under any reply to hear it. It turns into "stop" while it reads.
+            • To hear every reply as it arrives, turn on "Read replies aloud" in Settings, Voice. TalkBuddy starts speaking after the first sentence, while the rest is still being written.
+
+            Code is never read out (TalkBuddy says there's some code on screen instead), links are called "a link," and emoji are skipped.
+
+            Stop, Esc, a new conversation, or clicking the microphone all stop the reading.
+
+            Voices: each soul can have its own voice (choose it in the Souls window, with a Listen button to hear it say hello). Souls without one use the voice in Settings, Voice, where you can also set the speaking speed. There are over twenty English voices, American and British.
             """),
 
         // ── Souls ───────────────────────────────────────────────────────────
@@ -567,6 +601,7 @@ public partial class HowToWindow : Window
             • Picture engine: install or update the built-in picture engine.
             • Graphics card for the classic engines: NVIDIA's runtime files, so the classic engines can use your card.
             • Ollama: install it and pull a model, if you prefer Ollama.
+            • Voice: the speaking and listening files, so you can talk with TalkBuddy.
             • Updates: tells you when a newer TalkBuddy is out and opens its download page. It never installs anything by itself.
 
             Downloads land in your TalkBuddy folders, and TalkBuddy picks them up by itself.

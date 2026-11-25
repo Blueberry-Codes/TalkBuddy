@@ -141,6 +141,28 @@
                     </StackPanel>
                 </Border>
 
+                <!-- Voice: Kokoro (speaking) and Whisper (listening) model files -->
+                <Border Classes="card">
+                    <StackPanel Spacing="8">
+                        <Grid ColumnDefinitions="Auto,*,Auto">
+                            <Border Classes="mark">
+                                <controls:HearthIcon Data="{StaticResource IconMic}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                            </Border>
+                            <StackPanel Grid.Column="1">
+                                <TextBlock Classes="cardTitle" Text="Voice"/>
+                                <TextBlock x:Name="VoiceStatus" Classes="cardText" Text="Checking…"/>
+                            </StackPanel>
+                            <Button x:Name="VoiceBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center"
+                                    Margin="12,0,0,0" Click="VoiceBtn_Click" Content="Install"/>
+                        </Grid>
+                        <Button x:Name="AccurateVoiceBtn" Theme="{StaticResource HearthGhost}" HorizontalAlignment="Left" Margin="52,0,0,0"
+                                Click="AccurateVoiceBtn_Click" Content="Also get the accurate listening model (190 MB)"/>
+                        <ProgressBar x:Name="VoiceProgress" Height="4" Minimum="0" Maximum="1" IsVisible="False" CornerRadius="2"/>
+                        <TextBlock x:Name="VoiceLog" Classes="cardText" IsVisible="False" TextWrapping="Wrap"/>
+                    </StackPanel>
+                </Border>
+
                 <!-- NVIDIA's runtime for the classic engines -->
                 <Border x:Name="ClassicRuntimeCard" Classes="card">
                     <StackPanel Spacing="8">

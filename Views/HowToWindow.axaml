@@ -77,6 +77,19 @@
                     <TreeViewItem>
                         <TreeViewItem.Header>
                             <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconMic}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Voice" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Talking with Your Voice"/>
+                        <TreeViewItem Header="Hearing Replies"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
                                 <controls:HearthIcon Data="{StaticResource IconOrb}" Size="14" VerticalAlignment="Center"
                                                      TextElement.Foreground="{DynamicResource TextAccent}"/>
                                 <TextBlock Text="Souls" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"

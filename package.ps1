@@ -16,6 +16,9 @@
                       engines can use an NVIDIA card. Not needed together with -WithEngines. The helper's
                       "Graphics card for the classic engines" card installs them on this PC first.
                       NVIDIA's CUDA licence lists these libraries as redistributable with an application.
+    -WithVoice        Copy the voice files on this PC (%LocalAppData%\TalkBuddy\Voice: Kokoro's speaking
+                      model and Whisper's listening models) into voice\ next to TalkBuddy, so talking
+                      works with no helper. The helper's Voice card downloads them first.
     -NoZip            Leave the folder, skip the zip.
 
 .EXAMPLE
@@ -27,6 +30,7 @@ param(
     [switch]$Offline,
     [switch]$WithEngines,
     [switch]$WithCudaRuntime,
+    [switch]$WithVoice,
     [switch]$NoZip
 )
 
@@ -84,6 +88,18 @@ if ($WithCudaRuntime) {
         New-Item -ItemType Directory -Force $dst | Out-Null
         foreach ($f in $files) { Copy-Item (Join-Path $src $f) $dst }
         Write-Host "   CUDA $major"
+    }
+}
+
+if ($WithVoice) {
+    Write-Step "Adding the voice files"
+    $voice = Join-Path $env:LOCALAPPDATA 'TalkBuddy\Voice'
+    $files = @(Get-ChildItem $voice -File -ErrorAction SilentlyContinue | Where-Object { $_.Name -like 'kokoro*.onnx' -or $_.Name -like 'ggml-*.bin' })
+    if ($files.Count -eq 0) { Write-Warning "No voice files in $voice. The online helper's Voice card downloads them." }
+    else {
+        $dst = Join-Path $out 'voice'
+        New-Item -ItemType Directory -Force $dst | Out-Null
+        foreach ($f in $files) { Copy-Item $f.FullName $dst; Write-Host "   $($f.Name)" }
     }
 }
 
