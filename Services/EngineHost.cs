@@ -265,6 +265,11 @@ public sealed class EngineHost : IDisposable
     {
         var log = LogTail(20_000);
         bool Has(string s) => log.Contains(s, StringComparison.OrdinalIgnoreCase);
+        // A known family in a newer layout (seen with Kolibri 1.1 on b12359: "check_tensor_dims: tensor
+        // 'blk.0.ffn_gate_inp.weight' not found"): the file is fine, the engine is too old for it.
+        if (Has("check_tensor_dims") || Has("wrong number of tensors") || Has("missing tensor"))
+            return "This model is newer than the built-in engine. The file is fine: a newer engine will run it. " +
+                   "In the online helper, Engine > Check for a newer engine (support can take a few days to arrive after a model is released).";
         if (Has("unknown model architecture"))
             return "This engine doesn't know this kind of model yet. A newer engine (from the online helper) may support it.";
         if (Has("unknown type") || Has("invalid ggml type") || Has("tensor type") && Has("not supported"))
