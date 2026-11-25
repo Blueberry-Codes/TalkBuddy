@@ -20,6 +20,9 @@ public record ConversationMessage(
     public string? Failure { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool IsStopped { get; init; }
+    /// <summary>A picture painted in the chat (/picture): the saved PNG next to the Lightbox's pictures.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ImagePath { get; init; }
 
     public ConversationMessage(MessageRole role, string content)
         : this(role, content, DateTime.Now) { }

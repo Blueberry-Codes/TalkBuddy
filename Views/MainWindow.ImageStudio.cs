@@ -22,6 +22,7 @@ public partial class MainWindow
             else _imageStudio.Activate();
             return;
         }
+        _chatPictures?.ReleaseEngine();   // the Lightbox paints with its own engine
         var studio = new ImageGenWindow(_settings, _backend as ILocalModelBackend,
             _imgGen ??= new ImageGenService(), chatBusy: () => !_isIdle || _loadingChatModel || _soulSampleActive,
             saveSettings: _saveSettings, reloadSettings: _initializeNormally ? _settings.ReloadFromDisk : () => { });

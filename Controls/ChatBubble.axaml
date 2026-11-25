@@ -130,6 +130,13 @@
                         </StackPanel>
                     </Border>
 
+                    <!-- A picture painted in the chat (/picture), or its live preview while it paints -->
+                    <Border x:Name="PictureFrame" IsVisible="False" CornerRadius="12" ClipToBounds="True"
+                            Margin="0,2,0,8" HorizontalAlignment="Left" Cursor="Hand"
+                            PointerPressed="PictureFrame_PointerPressed" ToolTip.Tip="Open the picture">
+                        <Image x:Name="PictureImage" MaxWidth="440" MaxHeight="440" Stretch="Uniform"/>
+                    </Border>
+
                     <SelectableTextBlock x:Name="AssistantText"
                                          Foreground="{DynamicResource AsstBubbleFg}" TextWrapping="Wrap"
                                          FontFamily="{DynamicResource ReplyFont}" FontWeight="{DynamicResource ReplyWeight}"

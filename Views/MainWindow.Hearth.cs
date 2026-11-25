@@ -251,7 +251,19 @@ public partial class MainWindow
     {
         var text = InputBox.Text ?? "";
         if (text == "/") CommandPopup.IsOpen = true;
-        else if (CommandPopup.IsOpen && !text.StartsWith('/')) CommandPopup.IsOpen = false;
+        else if (CommandPopup.IsOpen && (!text.StartsWith('/') || text.Contains(' '))) CommandPopup.IsOpen = false;   // "/picture a fox": typing the description
+    }
+
+    /// <summary>"/picture" from the menu: start the command in the composer so the person types what to paint.</summary>
+    private void PictureCommandBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        // The menu clears a typed "/" after any click, so fill the composer once that has run.
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            InputBox.Text = "/picture ";
+            InputBox.CaretIndex = InputBox.Text.Length;
+            InputBox.Focus();
+        });
     }
 
     private void ClearSlashCommand()

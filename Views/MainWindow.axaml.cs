@@ -712,7 +712,8 @@ public partial class MainWindow : Window
             foreach (var msg in record.Messages.Where(m => m.Role != MessageRole.System))
             {
                 _bobbles.Add(new ChatBubbleVM { Role = msg.Role, Content = msg.Content, Timestamp = msg.Timestamp,
-                    IsStopped = msg.IsStopped, FailureMessage = msg.Failure ?? "" });
+                    IsStopped = msg.IsStopped, FailureMessage = msg.Failure ?? "",
+                    ImagePath = msg.ImagePath, Picture = LoadChatPicture(msg.ImagePath) });
             }
             if (_chat.GetHistory().LastOrDefault()?.Role == MessageRole.User)
             {

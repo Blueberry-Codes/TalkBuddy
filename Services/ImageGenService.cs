@@ -776,6 +776,7 @@ public class ImageGenService : IDisposable
         var files = new PictureModelFiles(fullPath, arch.IsDiffusionOnly, VaePath, ClipLPath, ClipGPath, T5xxlPath,
             LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode);
         _engine ??= new PictureEngineHost();
+        _engine.IdleReleaseSeconds = EngineIdleReleaseSeconds;
         await _engine.StartAsync(files, ct);
         WeightsOffloaded      = offload;
         _loadedModelPath      = fullPath;
@@ -786,6 +787,33 @@ public class ImageGenService : IDisposable
         _loadedLlmPath        = LlmPath;
         _loadedControlNetPath = ControlNetModelPath;
     }
+
+    /// <summary>
+    /// Points the service at the picture model's helper files and options as the Lightbox saved them
+    /// (for painting outside the Lightbox, e.g. /picture in the chat). ControlNet isn't used here.
+    /// </summary>
+    public void ConfigureFromSettings(AppSettings s)
+    {
+        static string In(string folder, string name) =>
+            string.IsNullOrEmpty(name) || string.IsNullOrEmpty(folder) ? "" : Path.Combine(folder, name);
+        UseEngine           = PictureEngineHost.ShouldUse(s);
+        LowVramMode         = s.ImageGenLowVram;
+        VaePath             = In(s.VaeModelsFolder, s.LastVaeName);
+        ClipLPath           = In(s.TextEncodersFolder, s.LastClipLName);
+        ClipGPath           = In(s.TextEncodersFolder, s.LastClipGName);
+        T5xxlPath           = In(s.TextEncodersFolder, s.LastT5xxlName);
+        LlmPath             = In(s.TextEncodersFolder, s.LastLlmEncoderName);
+        LoraFolder          = s.LoraModelsFolder;
+        ActiveLoras         = s.ActiveLoras;
+        ControlNetModelPath = "";
+        ControlNetImagePath = "";
+    }
+
+    /// <summary>
+    /// Seconds of idleness after which the engine hands its graphics memory back (it keeps the model in
+    /// RAM, so the next picture is still quick). -1 = keep it (the Lightbox, painting one after another).
+    /// </summary>
+    public int EngineIdleReleaseSeconds { get; set; } = -1;
 
     /// <summary>
     /// Stops the picture engine and frees its graphics memory (for "Bring to life", which runs a video

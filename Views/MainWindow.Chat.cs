@@ -13,7 +13,13 @@ public partial class MainWindow
     private async void SendMessage(string? textOverride = null, bool replaceLastExchange = false)
     {
         var text = textOverride ?? InputBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(text) || !CanStartTurn) return;
+        if (string.IsNullOrWhiteSpace(text)) return;
+        if (IsPictureCommand(text, out var pictureOf))
+        {
+            PaintInChat(text, pictureOf, replaceLastExchange, fromComposer: textOverride is null);
+            return;
+        }
+        if (!CanStartTurn) return;
 
         if (_backend is ILocalModelBackend llmReload && !llmReload.IsModelLoaded)
         {

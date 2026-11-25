@@ -86,7 +86,23 @@ public partial class ChatBubble : UserControl
 
         UpdateText();
         UpdateThinking();
+        UpdatePicture();
         UpdateBubbleState();
+    }
+
+    private void UpdatePicture()
+    {
+        var picture = _vm?.Picture;
+        PictureImage.Source = picture;
+        PictureFrame.IsVisible = picture is not null;
+    }
+
+    private void PictureFrame_PointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    {
+        var path = _vm?.ImagePath;
+        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch { }
     }
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
@@ -108,6 +124,8 @@ public partial class ChatBubble : UserControl
             }
             else if (e.PropertyName == nameof(ChatBubbleVM.ThinkingContent))
                 UpdateThinking();
+            else if (e.PropertyName == nameof(ChatBubbleVM.Picture))
+                UpdatePicture();
             else if (e.PropertyName is nameof(ChatBubbleVM.IsStreaming) or nameof(ChatBubbleVM.IsStopped)
                                         or nameof(ChatBubbleVM.CanRegenerate) or nameof(ChatBubbleVM.CanRetry)
                                         or nameof(ChatBubbleVM.IsLatestUser)

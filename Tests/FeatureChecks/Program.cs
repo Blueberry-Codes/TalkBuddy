@@ -886,6 +886,30 @@ Check("Bring to life explains what's missing and asks for a description first", 
     Require(TalkBuddy.Helpers.AnimatedFrames.Decode([1, 2, 3]).Count == 0, "Garbage decodes to nothing, not a crash.");
 });
 
+Check("/picture is recognised, and chat pictures save with the conversation (old chats still load)", () =>
+{
+    var isPicture = typeof(MainWindow).GetMethod("IsPictureCommand", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    (bool, string) Parse(string text) { var args = new object?[] { text, null }; var ok = (bool)isPicture.Invoke(null, args)!; return (ok, (string)args[1]!); }
+    Require(Parse("/picture a fox asleep in the snow") == (true, "a fox asleep in the snow"), "/picture should take the rest as the description.");
+    Require(Parse("/Paint  a lighthouse") == (true, "a lighthouse") && Parse("/pic x").Item1 && Parse("/draw y").Item1, "Aliases and spacing.");
+    Require(Parse("/picture") == (true, ""), "A bare /picture asks for a description.");
+    Require(!Parse("/pictures of cats").Item1 && !Parse("show me a /picture").Item1 && !Parse("picture this").Item1, "Only the command itself paints.");
+
+    var withPicture = new ConversationMessage(MessageRole.Assistant, "*a fox*") { ImagePath = @"C:\pics\fox.png" };
+    var json = JsonSerializer.Serialize(withPicture);
+    Require(JsonSerializer.Deserialize<ConversationMessage>(json)!.ImagePath == @"C:\pics\fox.png", "ImagePath must round-trip.");
+    Require(!JsonSerializer.Serialize(new ConversationMessage(MessageRole.User, "hi")).Contains("ImagePath"), "Plain messages stay as they were saved before.");
+    var old = JsonSerializer.Deserialize<ConversationMessage>("{\"Role\":2,\"Content\":\"hello\",\"Timestamp\":\"2026-06-01T10:00:00\"}")!;
+    Require(old.ImagePath is null && old.Content == "hello", "Chats saved before pictures must still load.");
+
+    using var f = new Fixture();
+    var png = WritePng(f, "chat-picture.png", 1200, 800);
+    var load = typeof(MainWindow).GetMethod("LoadChatPicture", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;
+    var restored = (Avalonia.Media.Imaging.Bitmap?)load.Invoke(null, new object?[] { png });
+    Require(restored is { PixelSize.Width: 880 }, "Saved chat pictures come back, scaled for the chat.");
+    Require(load.Invoke(null, new object?[] { System.IO.Path.Combine(f.Root, "gone.png") }) is null, "A deleted picture just leaves the caption.");
+});
+
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();

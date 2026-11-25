@@ -53,6 +53,9 @@ public sealed class PictureEngineHost : IDisposable
     public string BaseUrl => $"http://127.0.0.1:{Port}";
     public bool IsRunning => _proc is { HasExited: false } && Files is not null;
 
+    /// <summary>Seconds idle before the engine releases graphics memory (-1 = never). Applies at the next start.</summary>
+    public int IdleReleaseSeconds { get; set; } = -1;
+
     public static string LogPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "picture-engine.log");
 
@@ -126,6 +129,7 @@ public sealed class PictureEngineHost : IDisposable
         // a game), this was 1.5 to 1.8x faster than letting --auto-fit stream from the model file
         // (measured 2026-11-24, Z-Image Turbo on an RTX 5070 with 4 GB taken by another program).
         args.Add("--offload-to-cpu");
+        if (IdleReleaseSeconds >= 0) { args.Add("--weight-staging-ttl"); args.Add(IdleReleaseSeconds.ToString()); }
 
         // The engine scans a model folder for its own picker; point it at an empty one of ours so it
         // doesn't wander through whatever folder it was started from.

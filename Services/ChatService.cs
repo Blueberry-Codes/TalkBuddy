@@ -33,6 +33,10 @@ public class ChatService
     public void AddAssistantMessage(string content, bool stopped = false, string? failure = null)
         => _history.Add(new ConversationMessage(MessageRole.Assistant, content) { IsStopped = stopped, Failure = failure });
 
+    /// <summary>A picture painted in the chat. Its text (the description) is what the model later sees.</summary>
+    public void AddPictureMessage(string content, string imagePath)
+        => _history.Add(new ConversationMessage(MessageRole.Assistant, content) { ImagePath = imagePath });
+
     public IReadOnlyList<ConversationMessage> GetInferenceHistory()
     {
         var messages = new List<ConversationMessage>();

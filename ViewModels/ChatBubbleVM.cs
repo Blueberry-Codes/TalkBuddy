@@ -99,6 +99,17 @@ public class ChatBubbleVM : INotifyPropertyChanged
     public event Action? RegenerateRequested;
     public void RequestRegenerate() => RegenerateRequested?.Invoke();
 
+    private Avalonia.Media.Imaging.Bitmap? _picture;
+    /// <summary>A picture in this reply (painted in the chat), or its live preview while painting.</summary>
+    public Avalonia.Media.Imaging.Bitmap? Picture
+    {
+        get => _picture;
+        set { _picture = value; OnPropertyChanged(nameof(Picture)); }
+    }
+
+    /// <summary>Where the finished picture is saved (opened by clicking it).</summary>
+    public string? ImagePath { get; set; }
+
     private string _toolSummary = "";
     public string ToolSummary
     {
