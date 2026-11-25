@@ -27,7 +27,7 @@ public partial class MainWindow
     {
         try
         {
-            long size = new FileInfo(modelPath).Length;
+            long size = ModelFolders.ModelSize(modelPath);
             long vram = GpuInfo.CudaGpus.Sum(g => g.VramBytes);
             return vram > 0 && size * 1.08 > vram;
         }
@@ -43,8 +43,8 @@ public partial class MainWindow
         if (_loadingDepth++ == 0)
         {
             long size = 0;
-            try { size = new FileInfo(modelPath).Length; } catch { }
-            var name = Path.GetFileNameWithoutExtension(modelPath);
+            size = ModelFolders.ModelSize(modelPath);
+            var name = ModelFolders.DisplayName(modelPath);
             LoadingTitle.Text = $"Loading {name}";
             LoadingDetail.Text = size > 0 ? $"{SizeText(size)}, reading the model file…" : "Reading the model file…";
             LoadingOrb.Core = _soulColors.Core; LoadingOrb.Edge = _soulColors.Edge; LoadingOrb.Deep = _soulColors.Deep;

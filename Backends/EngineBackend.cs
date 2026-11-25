@@ -54,9 +54,8 @@ public sealed class EngineBackend : ILocalModelBackend
     {
         IReadOnlyList<ModelInfo> list = ModelFolders.FindModels(_settings).Select(f =>
         {
-            long size = 0;
-            try { size = new FileInfo(f).Length; } catch { }
-            return new ModelInfo(f, Path.GetFileNameWithoutExtension(f), FormatSize(size), BackendType.BuiltIn, SizeBytes: size);
+            long size = ModelFolders.ModelSize(f);
+            return new ModelInfo(f, ModelFolders.DisplayName(f), FormatSize(size), BackendType.BuiltIn, SizeBytes: size);
         }).ToList();
         return Task.FromResult(list);
     }

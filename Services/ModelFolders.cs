@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using TalkBuddy.Models;
 
 namespace TalkBuddy.Services;
@@ -48,13 +49,66 @@ public static class ModelFolders
             try
             {
                 if (!Directory.Exists(folder)) continue;
-                files.AddRange(Directory.GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly).Where(f => !IsProjector(f)));
+                // A model split into parts ("name-00001-of-00003.gguf") is listed once, by its first part;
+                // the engine finds the other parts by itself.
+                files.AddRange(Directory.GetFiles(folder, "*.gguf", SearchOption.TopDirectoryOnly)
+                    .Where(f => !IsProjector(f) && (SplitInfo(f) is not { } sp || sp.Part == 1)));
             }
             catch { /* an unplugged drive or a folder we can't read just contributes nothing */ }
         }
         return files.Distinct(StringComparer.OrdinalIgnoreCase)
             .OrderBy(f => Path.GetFileName(f), StringComparer.OrdinalIgnoreCase)
             .ToList();
+    }
+
+    // ── Models that come in several parts ───────────────────────────────────
+
+    private static readonly Regex SplitName = new(@"^(?<stem>.+)-(?<part>\d{5})-of-(?<total>\d{5})\.gguf$",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>For "name-00002-of-00003.gguf": ("name", 2, 3). Null for a one-file model.</summary>
+    public static (string Stem, int Part, int Total)? SplitInfo(string path)
+    {
+        var m = SplitName.Match(Path.GetFileName(path));
+        if (!m.Success) return null;
+        int part = int.Parse(m.Groups["part"].Value), total = int.Parse(m.Groups["total"].Value);
+        return part >= 1 && total >= 1 && part <= total ? (m.Groups["stem"].Value, part, total) : null;
+    }
+
+    /// <summary>The paths of every part of a split model (whether they exist or not), or just the file itself.</summary>
+    public static IReadOnlyList<string> Parts(string path)
+    {
+        if (SplitInfo(path) is not { } sp) return [path];
+        var dir = Path.GetDirectoryName(path) ?? "";
+        return Enumerable.Range(1, sp.Total)
+            .Select(i => Path.Combine(dir, $"{sp.Stem}-{i:00000}-of-{sp.Total:00000}.gguf")).ToList();
+    }
+
+    /// <summary>Parts of a split model that aren't on disk (empty when complete or a one-file model).</summary>
+    public static IReadOnlyList<string> MissingParts(string path) => Parts(path).Where(p => !File.Exists(p)).ToList();
+
+    /// <summary>A model's size on disk: all of its parts added up.</summary>
+    public static long ModelSize(string path)
+    {
+        long total = 0;
+        foreach (var part in Parts(path))
+            try { if (File.Exists(part)) total += new FileInfo(part).Length; } catch { }
+        return total;
+    }
+
+    /// <summary>The name to show: the file name without ".gguf", and without "-00001-of-00003" for split models.</summary>
+    public static string DisplayName(string path) =>
+        SplitInfo(path) is { } sp ? sp.Stem : Path.GetFileNameWithoutExtension(path);
+
+    /// <summary>Throws a plain-English error when a split model is missing parts (call before loading).</summary>
+    public static void EnsureComplete(string path)
+    {
+        var missing = MissingParts(path);
+        if (missing.Count == 0) return;
+        var sp = SplitInfo(path)!.Value;
+        throw new InvalidOperationException(
+            $"{sp.Stem} comes in {sp.Total} parts and {missing.Count} {(missing.Count == 1 ? "is" : "are")} missing " +
+            $"({string.Join(", ", missing.Select(Path.GetFileName))}). Download every part into the same folder.");
     }
 
     /// <summary>Makes sure the main folder exists (the app's own default can simply be created).</summary>

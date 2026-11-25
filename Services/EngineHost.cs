@@ -96,6 +96,7 @@ public sealed class EngineHost : IDisposable
         Action<double>? progress = null)
     {
         Stop();
+        ModelFolders.EnsureComplete(modelPath);
         var server = FindServer() ?? throw new InvalidOperationException(
             "The built-in engine isn't installed yet. The online helper can install it, or switch to the classic engine in Settings > Chat.");
 
@@ -133,7 +134,7 @@ public sealed class EngineHost : IDisposable
 
         var started = DateTime.UtcNow;
         long fileSize = 1;
-        try { fileSize = Math.Max(1, new FileInfo(modelPath).Length); } catch { }
+        fileSize = Math.Max(1, ModelFolders.ModelSize(modelPath));
         while (true)
         {
             // The engine maps the model file and reads it once; its working set climbs to about the

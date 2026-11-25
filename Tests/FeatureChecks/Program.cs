@@ -717,6 +717,57 @@ Check("Smart defaults pick each model family's sweet spot", () =>
     }
     Require(ImageRecipes.ScaleToLongSide(768, 512, 1024) == (1024, 688), "Shape not kept when scaling to the native size.");
 });
+
+Check("Split models list once, by name, with every part's size; a missing part is explained", () =>
+{
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-split-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        void Make(string name, int bytes) => File.WriteAllBytes(System.IO.Path.Combine(dir, name), new byte[bytes]);
+        Make("big-model-Q4-00001-of-00003.gguf", 1000);
+        Make("big-model-Q4-00002-of-00003.gguf", 2000);
+        Make("big-model-Q4-00003-of-00003.gguf", 3000);
+        Make("single.gguf", 500);
+        Make("mmproj-single-f16.gguf", 50);
+        var settings = new AppSettings { ModelsFolder = dir, ExtraModelsFolders = new() };
+        var found = ModelFolders.FindModels(settings);
+        Require(found.Count == 2, $"Expected 2 models, found {found.Count}: {string.Join(", ", found.Select(System.IO.Path.GetFileName))}");
+        var big = found.Single(f => f.Contains("big-model"));
+        Require(big.EndsWith("-00001-of-00003.gguf"), "The first part should stand for the model.");
+        Require(ModelFolders.ModelSize(big) == 6000, "Size should add up every part.");
+        Require(ModelFolders.DisplayName(big) == "big-model-Q4", "The name should drop the part numbers.");
+        Require(ModelFolders.DisplayName(found.Single(f => f.EndsWith("single.gguf"))) == "single", "One-file names stay as they were.");
+        ModelFolders.EnsureComplete(big);
+        File.Delete(System.IO.Path.Combine(dir, "big-model-Q4-00002-of-00003.gguf"));
+        Require(ModelFolders.MissingParts(big).Count == 1, "Part 2 should be reported missing.");
+        try { ModelFolders.EnsureComplete(big); throw new Exception("A missing part must stop the load."); }
+        catch (InvalidOperationException ex) { Require(ex.Message.Contains("3 parts") && ex.Message.Contains("00002"), ex.Message); }
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
+Check("FLUX.2 files are told apart from FLUX.1 and get klein defaults", () =>
+{
+    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-arch-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(dir);
+    try
+    {
+        string Fake(string name, string tensors)
+        {
+            var path = System.IO.Path.Combine(dir, name);
+            File.WriteAllBytes(path, Encoding.ASCII.GetBytes("GGUF   " + tensors));
+            return path;
+        }
+        var flux1 = ModelInspector.Inspect(Fake("flux1.gguf", "double_blocks.0.img_attn.qkv.weight single_blocks.0.linear1.weight"));
+        var flux2 = ModelInspector.Inspect(Fake("flux-2-klein-4b.gguf", "double_blocks.0.img_attn.qkv.weight single_blocks.0.linear1.weight double_stream_modulation_img.lin.weight"));
+        Require(flux1.Arch == ModelArch.Flux && flux1.NeedsT5 && !flux1.NeedsLlm, "FLUX.1 should need CLIP-L/T5.");
+        Require(flux2.Arch == ModelArch.Flux2 && flux2.NeedsLlm && !flux2.NeedsT5 && flux2.IsDiffusionOnly, "FLUX.2 should need an LLM encoder.");
+        Require(ImageRecipes.For(flux2, "flux-2-klein-4b-Q8_0.gguf") is { Steps: 4, Cfg: 1.0 }, "klein uses 4 steps at CFG 1.");
+        Require(ImageRecipes.For(flux2, "flux-2-klein-base-4b.gguf") is { Steps: > 10 }, "klein base needs more steps.");
+    }
+    finally { try { Directory.Delete(dir, true); } catch { } }
+});
 Check("Paint an Area brush paints, undoes, and blocks Apply until something is painted", () =>
 {
     using var f = new Fixture();

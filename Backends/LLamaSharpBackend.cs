@@ -40,7 +40,8 @@ public class LLamaSharpBackend : ILocalModelBackend
     {
         UnloadModel();
         CpuFallbackActive = false;
-        OnLoadStatus?.Invoke($"Loading {Path.GetFileName(ggufPath)}…");
+        ModelFolders.EnsureComplete(ggufPath);   // a split model with a missing part gets a plain answer
+        OnLoadStatus?.Invoke($"Loading {ModelFolders.DisplayName(ggufPath)}…");
 
         ModelParams firstParams;
         if (_settings.GpuModeAuto)
@@ -326,10 +327,10 @@ public class LLamaSharpBackend : ILocalModelBackend
         var models = ModelFolders.FindModels(_settings)
             .Select(f =>
             {
-                var size = new FileInfo(f).Length;
+                var size = ModelFolders.ModelSize(f);
                 return new ModelInfo(
                     Id:          f,
-                    DisplayName: Path.GetFileNameWithoutExtension(f),
+                    DisplayName: ModelFolders.DisplayName(f),
                     SizeLabel:   FormatFileSize(size),
                     Backend:     BackendType.LLamaSharp,
                     SizeBytes:   size);

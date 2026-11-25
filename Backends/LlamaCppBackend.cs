@@ -57,8 +57,8 @@ public class LlamaCppBackend : ILLMBackend
         try
         {
             return ModelFolders.FindModels(_settings)
-                .Select(f => new ModelInfo(f, Path.GetFileName(f), "local GGUF", BackendType.LlamaCpp,
-                    SizeBytes: new FileInfo(f).Length))
+                .Select(f => new ModelInfo(f, ModelFolders.DisplayName(f), "local GGUF", BackendType.LlamaCpp,
+                    SizeBytes: ModelFolders.ModelSize(f)))
                 .ToList();
         }
         catch { return []; }
