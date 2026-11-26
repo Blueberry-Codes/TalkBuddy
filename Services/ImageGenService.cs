@@ -271,7 +271,7 @@ public class ImageGenService : IDisposable
             DeleteCrashFlag();
             var model = parts.Length > 1 && !string.IsNullOrWhiteSpace(parts[1]) ? Path.GetFileName(parts[1]) : "the image model";
             var doing = parts[0] == "generating" ? "making an image with" : "loading";
-            return $"⚠ TalkBuddy closed unexpectedly last time while {doing} {model}. The usual causes are a model "
+            return $"TalkBuddy closed unexpectedly last time while {doing} {model}. The usual causes are a model "
                  + "that needs more GPU memory than this computer has (turn on Low VRAM, or pick a smaller model), "
                  + "or the wrong text encoder / VAE for that model (check the hint under the encoder boxes).";
         }
@@ -634,25 +634,25 @@ public class ImageGenService : IDisposable
         bool Has(string s) => log.Contains(s, StringComparison.OrdinalIgnoreCase);
 
         if (Has("get sd version from file failed"))
-            return "The image engine doesn't recognise this model's architecture — it may be unsupported (e.g. Ideogram) or a corrupt file.";
+            return "The image engine doesn't recognise this model's architecture. It may be unsupported (for example Ideogram) or a damaged file.";
 
         if (Has("x_embedder") && Has("wrong shape"))
             return "This file's tensor layout isn't supported by the image engine (common with some GGUF quants). Try the .safetensors version of this model instead.";
 
         if (Has("time_conv") || (Has("first_stage_model") && Has("upsamples")))
-            return "VAE type mismatch: this model needs a Wan / temporal-style VAE — a standard Flux/SD VAE (like ae.safetensors) won't load. Check the model's page for its exact VAE.";
+            return "VAE type mismatch: this model needs a Wan / temporal-style VAE; a standard Flux/SD VAE (like ae.safetensors) won't load. Check the model's page for its exact VAE.";
 
         if (Has("text_encoders.llm") && (Has("q_norm") || Has("k_norm")))
             return "Text-encoder mismatch: this model expects a Qwen3 encoder (with QK-norm). Make sure the LLM slot is a real Qwen3 — some quant layouts aren't recognised, so try a different Qwen3 build (e.g. the safetensors encoder).";
 
         if (Has("text_encoders.llm") && Has("embed_tokens"))
-            return "No compatible LLM text encoder loaded — set the LLM slot to this model's Qwen3 encoder.";
+            return "No compatible LLM text encoder loaded. Set the LLM slot to this model's Qwen3 encoder.";
 
         if (Has("first_stage_model") && Has("not in model file"))
             return "VAE missing or wrong: set the VAE slot to the VAE this model needs.";
 
         if (Has("load tensors from model loader failed"))
-            return "The model failed to load — open %AppData%\\TalkBuddy\\imagegen.log to see the exact tensors involved.";
+            return "The model failed to load. Open %AppData%\\TalkBuddy\\imagegen.log to see the exact tensors involved.";
 
         return null;
     }

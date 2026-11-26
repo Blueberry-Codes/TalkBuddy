@@ -178,7 +178,7 @@ public class LLamaSharpBackend : ILocalModelBackend
         {
             // Full GPU on best single card
             string hint = $"Auto: Full GPU · {gpus[bestGpuIndex].Name} · {bestSingle / 1_073_741_824.0:F1} GB VRAM";
-            OnLoadStatus?.Invoke($"{hint} — Loading…");
+            OnLoadStatus?.Invoke($"{hint}. Loading…");
             return new ModelParams(ggufPath)
             {
                 GpuLayerCount  = -1, // all layers
@@ -195,7 +195,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             var splits = new float[gpus.Count];
             for (int i = 0; i < gpus.Count; i++)
                 splits[i] = (float)(gpus[i].VramBytes / 1_073_741_824.0);
-            OnLoadStatus?.Invoke($"Auto: Multi-GPU split across {gpus.Count} GPUs ({totalVram / 1_073_741_824.0:F1} GB total) — Loading…");
+            OnLoadStatus?.Invoke($"Auto: Multi-GPU split across {gpus.Count} GPUs ({totalVram / 1_073_741_824.0:F1} GB total). Loading…");
             return new ModelParams(ggufPath)
             {
                 GpuLayerCount  = -1,
@@ -213,7 +213,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             // Hybrid: estimate how many layers fit in VRAM proportionally
             int layersOnGpu = Math.Max(1, (int)(blockCount * fillRatio));
             layersOnGpu = Math.Min(layersOnGpu, blockCount - 1); // keep at least 1 layer on CPU
-            OnLoadStatus?.Invoke($"Auto: Hybrid · {layersOnGpu}/{blockCount} layers on {gpus[bestGpuIndex].Name} — Loading…");
+            OnLoadStatus?.Invoke($"Auto: Hybrid · {layersOnGpu}/{blockCount} layers on {gpus[bestGpuIndex].Name}. Loading…");
             return new ModelParams(ggufPath)
             {
                 GpuLayerCount  = layersOnGpu,

@@ -209,6 +209,14 @@ public partial class SetupWindow : Window
 
     // ── Getting Started checklist ─────────────────────────────────────────────
 
+    /// <summary>Turns a checklist step's empty circle into a green tick.</summary>
+    private void ShowDone(TalkBuddy.Controls.HearthIcon icon)
+    {
+        icon.Data = this.FindResource("IconCheck") as Avalonia.Media.Geometry;
+        icon.StrokeWidth = 2;
+        icon.SetValue(Avalonia.Controls.Documents.TextElement.ForegroundProperty, BrushOk);
+    }
+
     private void UpdateChecklist()
     {
         var chatReady  = _ggufCount > 0 || _ollamaRunning;
@@ -216,8 +224,7 @@ public partial class SetupWindow : Window
 
         if (chatReady)
         {
-            ChatModelIcon.Text        = "✓";
-            ChatModelIcon.Foreground  = BrushOk;
+            ShowDone(ChatModelIcon);
             ChatModelLabel.Foreground = BrushOk;
             ChatModelLabel.Text       = _ggufCount > 0
                 ? $"Chat model ready: {_ggufCount} model{(_ggufCount == 1 ? "" : "s")} found"
@@ -227,8 +234,7 @@ public partial class SetupWindow : Window
 
         if (imageReady)
         {
-            ImageGenIcon.Text         = "✓";
-            ImageGenIcon.Foreground   = BrushOk;
+            ShowDone(ImageGenIcon);
             ImageGenLabel.Foreground  = BrushOk;
             ImageGenLabel.Text        = $"Pictures ready: {_imageModelCount} picture model{(_imageModelCount == 1 ? "" : "s")} found";
             ImageGenSub.IsVisible     = false;

@@ -275,7 +275,7 @@ public class AgentRunner
                                     : $"delete_file: {result}",
             "read_document"    => $"read_document: {path}  ({result.Length:N0} chars)",
             "calculate"        => $"calculate: {result}",
-            "save_note"        => "save_note: 📝 remembered",
+            "save_note"        => "save_note: remembered",
             "read_notes"       => "read_notes",
             "list_directory"   => $"list_directory: {path}",
             "create_directory" => $"create_directory: {path}",

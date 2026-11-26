@@ -65,7 +65,7 @@ public static class ToolTiering
     /// <summary>Plain-English explanation shown in chat (as a pill) and sent back to the model
     /// as the tool result, so both the model and the user understand why nothing happened.</summary>
     public static string BlockedMessage(string toolName, int maxTier) =>
-        $"The \"{toolName}\" tool isn't turned on right now — only {TierLabel(maxTier)} tools are " +
+        $"The \"{toolName}\" tool isn't turned on right now; only {TierLabel(maxTier)} tools are " +
         "available for this model. To allow more, open Settings → Agent Tools → Tool Set.";
 
     private static int AutoTierForModel(ModelInfo? model)

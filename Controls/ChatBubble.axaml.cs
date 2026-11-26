@@ -147,19 +147,23 @@ public partial class ChatBubble : UserControl
     }
 
     /// <summary>
-    /// Tool pills arrive as "🔧 read_file…", "✅ read_file: notes.txt" and so on. The leading emoji
-    /// becomes a line icon (wrench, check, lock, warning) and the words stay.
+    /// Tool pills arrive as "🔧 read_file…", "✅ read_file: notes.txt", "📖 Reading notes.txt…" and so
+    /// on. The leading emoji becomes a line icon (wrench, check, lock, warning, cross) and the words
+    /// stay, so no emoji ever shows in the pill. Any other leading symbol counts as work in progress.
     /// </summary>
     private void ShowToolSummary(string? summary)
     {
         summary ??= "";
         var first = System.Globalization.StringInfo.GetNextTextElement(summary);
-        string key = first switch
+        string key = first.TrimEnd('️') switch
         {
-            "🔧" or "🛠" or "🛠️" => "IconWrench",
-            "✅" or "✔" or "✔️" => "IconCheck",
+            "✅" or "✔" or "✓" => "IconCheck",
             "🔒" => "IconLockSmall",
-            "❌" or "⚠" or "⚠️" or "⛔" => "IconInfo",
+            "❌" or "⚠" or "⛔" => "IconInfo",
+            "🚫" or "⚪" => "IconX",
+            "" => "",
+            _ when System.Globalization.CharUnicodeInfo.GetUnicodeCategory(first, 0)
+                   is System.Globalization.UnicodeCategory.OtherSymbol => "IconWrench",
             _ => "",
         };
         if (key.Length > 0) summary = summary[first.Length..].TrimStart();
@@ -240,7 +244,7 @@ public partial class ChatBubble : UserControl
     {
         var expanded = ThinkContent.IsVisible;
         ThinkContent.IsVisible = !expanded;
-        ThinkArrow.Text = expanded ? " ▸" : " ▾";
+        ThinkArrow.RenderTransform = new Avalonia.Media.RotateTransform(expanded ? -90 : 0);   // right when closed, down when open
     }
 
     private void UpdateBubbleState()

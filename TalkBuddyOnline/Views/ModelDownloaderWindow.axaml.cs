@@ -199,7 +199,7 @@ public partial class ModelDownloaderWindow : Window
                 if (header[i] != sig[i]) { match = false; break; }
             if (match)
                 throw new InvalidOperationException(
-                    $"The downloaded content is actually {desc}, not a model file — regardless of what it's named. Download cancelled for your safety.");
+                    $"The downloaded content is actually {desc}, not a model file, whatever its name says. Download cancelled for your safety.");
         }
     }
 

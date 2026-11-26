@@ -82,8 +82,8 @@ public class ToolExecutor
         var slice = content.Substring(offset, Math.Min(maxChars, content.Length - offset));
         var end   = offset + slice.Length;
         var note  = end < content.Length
-            ? $"\n\n[Showing chars {offset:N0}–{end:N0} of {content.Length:N0} — call read_file again with offset={end} for more]"
-            : $"\n\n[Showing chars {offset:N0}–{end:N0} of {content.Length:N0} — end of file]";
+            ? $"\n\n[Showing chars {offset:N0}–{end:N0} of {content.Length:N0}; call read_file again with offset={end} for more]"
+            : $"\n\n[Showing chars {offset:N0}–{end:N0} of {content.Length:N0}, end of file]";
         return slice + note;
     }
 
@@ -105,7 +105,7 @@ public class ToolExecutor
             idx += find.Length;
         }
         if (count == 0)
-            return $"Text not found in {path} — nothing changed. Check the exact wording (search is case-sensitive).";
+            return $"Text not found in {path}, nothing changed. Check the exact wording (search is case-sensitive).";
 
         File.WriteAllText(full, content.Replace(find, replace, StringComparison.Ordinal));
         return $"Replaced {count} occurrence{(count == 1 ? "" : "s")} in {path}.";
@@ -235,7 +235,7 @@ public class ToolExecutor
         foreach (var r in results.Take(shown))
             sb.AppendLine(r);
         if (results.Count > 50)
-            sb.AppendLine($"\n[...showing {shown} of {results.Count} matches — narrow your query]");
+            sb.AppendLine($"\n[...showing {shown} of {results.Count} matches; narrow your query]");
         return sb.ToString().TrimEnd();
     }
 
@@ -263,7 +263,7 @@ public class ToolExecutor
 
         var ext = Path.GetExtension(full);
         if (_shellExecuteBlocked.Contains(ext))
-            return $"Can't open '{ext}' files — this file type runs as a program instead of " +
+            return $"Can't open '{ext}' files: this file type runs as a program instead of " +
                    "opening for viewing, so open_file refuses it for safety.";
 
         Process.Start(new ProcessStartInfo { FileName = full, UseShellExecute = true });
@@ -334,7 +334,7 @@ public class ToolExecutor
 
         var ext = Path.GetExtension(full).ToLowerInvariant();
         if (ext is not (".pdf" or ".docx"))
-            return "read_document supports .pdf and .docx files — use read_file for plain text files.";
+            return "read_document supports .pdf and .docx files; use read_file for plain text files.";
 
         try
         {
@@ -432,7 +432,7 @@ public class ToolExecutor
             // ── Tier 1 (Basic) — the core ~8 tools every model gets ──────────
             new ToolDefinition(
                 "read_file",
-                "Read the contents of a file in the workspace. Long files are returned in chunks — use offset to continue reading.",
+                "Read the contents of a file in the workspace. Long files are returned in chunks; use offset to continue reading.",
                 Params(
                     ("path",      "string", "Relative path to the file within the workspace.",       true),
                     ("offset",    "number", "Character position to start reading from (default 0).", false),
@@ -469,7 +469,7 @@ public class ToolExecutor
 
             new ToolDefinition(
                 "save_note",
-                "Save a short note to permanent memory. Notes persist across ALL conversations — use this when the user asks you to remember something.",
+                "Save a short note to permanent memory. Notes persist across ALL conversations; use this when the user asks you to remember something.",
                 Params(("note", "string", "The fact to remember, as one short sentence.", true)),
                 Tier: 1),
 

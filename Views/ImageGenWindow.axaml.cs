@@ -419,7 +419,7 @@ public partial class ImageGenWindow : Window
         KarrasCheck.IsChecked = profile.Karras;
 
         var karrasNote = profile.Karras ? " + Karras" : "";
-        ImgStatus.Text = $"Profile: {tag} — {profile.Width}×{profile.Height}, {profile.Steps} steps, {profile.Sampler}{karrasNote}";
+        ImgStatus.Text = $"{tag} settings: {profile.Width}×{profile.Height}, {profile.Steps} steps, {profile.Sampler}{karrasNote}";
 
         // Edit mode keeps the photo's shape: use the profile's size as the long side instead.
         if (_editMode && int.TryParse(profile.Width, out var pw) && int.TryParse(profile.Height, out var ph))
@@ -509,7 +509,7 @@ public partial class ImageGenWindow : Window
 
         if (!info.IsDiffusionOnly)
         {
-            ModelReqLabel.Text       = $"✓ {info.Label}: ready to use (VAE and text encoder are built in).";
+            ModelReqLabel.Text       = $"{info.Label}: ready to use. The VAE and text encoder are built in.";
             ModelReqBorder.IsVisible = true;
             return;
         }
@@ -523,10 +523,10 @@ public partial class ImageGenWindow : Window
         void AddSlot(bool needed, string path, string name, Func<string, string?> problem)
         {
             if (!needed) return;
-            if (string.IsNullOrEmpty(path)) { parts.Add($"✗ {name}"); allHave = false; return; }
+            if (string.IsNullOrEmpty(path)) { parts.Add($"{name}: missing"); allHave = false; return; }
             var prob = problem(path);
-            if (prob != null) { parts.Add($"⚠ {name}: {prob}"); allHave = false; }
-            else               parts.Add($"✓ {name}");
+            if (prob != null) { parts.Add($"{name}: {prob}"); allHave = false; }
+            else               parts.Add($"{name}: found");
         }
 
         static string VaeName(VaeKind k) => k switch
@@ -540,7 +540,7 @@ public partial class ImageGenWindow : Window
         {
             var k = CompanionInspector.InspectVae(p);
             if (info.RequiredVae != VaeKind.Unknown && k != VaeKind.Unknown && k != info.RequiredVae)
-                return $"this is a {VaeName(k)} VAE — need a {VaeName(info.RequiredVae)} VAE";
+                return $"this is a {VaeName(k)} VAE, it needs a {VaeName(info.RequiredVae)} VAE";
             return null;
         });
         AddSlot(info.NeedsLlm, _imgGen.LlmPath, "Qwen3 LLM", p =>
@@ -559,7 +559,7 @@ public partial class ImageGenWindow : Window
 
         // Generic, requirement-first wording (no brand names) — we report what the model
         // needs, not a family name we can't always be sure of.
-        var lines = new List<string> { $"{(allHave ? "✓" : "!")} {info.Label}" };
+        var lines = new List<string> { info.Label };
         lines.Add(allHave ? "All required file types selected." : $"Needs: {info.Needs}");
         lines.Add("(check the model's page to confirm the exact files)");
         if (parts.Count > 0) lines.Add(string.Join("    ", parts));
@@ -757,7 +757,7 @@ public partial class ImageGenWindow : Window
     {
         if (_settings.PromptHistory.Count == 0)
         {
-            ImgStatus.Text = "No prompt history yet — generate something first!";
+            ImgStatus.Text = "No prompt history yet. Make a picture first.";
             return;
         }
         var win    = new PromptHistoryWindow(_settings);
@@ -958,7 +958,7 @@ public partial class ImageGenWindow : Window
     {
         var folder = _settings.ImageModelsFolder;
         AddModelStatus.Text = !string.IsNullOrEmpty(folder)
-            ? $"Pick a .safetensors or .ckpt file — it will be copied to:\n{folder}"
+            ? $"Pick a .safetensors or .ckpt file. It will be copied to:\n{folder}"
             : "Set an Image Models Folder in Settings first, then add a model here.";
         AddModelPanel.IsVisible = true;
     }
@@ -993,24 +993,24 @@ public partial class ImageGenWindow : Window
 
         if (string.Equals(sourcePath, destPath, StringComparison.OrdinalIgnoreCase))
         {
-            AddModelStatus.Text = "✓ That file is already in the models folder!";
+            AddModelStatus.Text = "That file is already in the models folder.";
             ScanModels();
             return;
         }
 
         if (File.Exists(destPath))
         {
-            AddModelStatus.Text = "✓ A file with that name already exists in the models folder.";
+            AddModelStatus.Text = "A file with that name is already in the models folder.";
             ScanModels();
             return;
         }
 
-        AddModelStatus.Text = $"Copying {fileName} — this may take a minute for large files…";
+        AddModelStatus.Text = $"Copying {fileName}. Large files can take a minute…";
         try
         {
             Directory.CreateDirectory(folder);
             await Task.Run(() => File.Copy(sourcePath, destPath));
-            AddModelStatus.Text = "✓ Done! Refreshing model list…";
+            AddModelStatus.Text = "Done. Refreshing the model list…";
             ScanModels();
 
             var stem  = Path.GetFileNameWithoutExtension(fileName);
@@ -1100,8 +1100,8 @@ public partial class ImageGenWindow : Window
                 {
                     var ts = TimeSpan.FromSeconds(remaining);
                     TimeRemainingLabel.Text = ts.TotalMinutes >= 1
-                        ? $"⏱  {(int)ts.TotalMinutes}:{ts.Seconds:D2} remaining"
-                        : $"⏱  {(int)remaining}s remaining";
+                        ? $"{(int)ts.TotalMinutes}:{ts.Seconds:D2} remaining"
+                        : $"{(int)remaining} s remaining";
                 }
             }
         });
@@ -1462,7 +1462,7 @@ public partial class ImageGenWindow : Window
 
             if (_imgGen.LastImageLooksBlank)
             {
-                ImgStatus.Text = "⚠ The image came out blank or solid. Usually a VAE mismatch or fp8 precision issue. Try the VAE this model recommends, or a non-fp8 build.";
+                ImgStatus.Text = "The image came out blank or solid. Usually a VAE mismatch or fp8 precision issue. Try the VAE this model recommends, or a non-fp8 build.";
                 LastSeedLabel.IsVisible = false;
             }
             else
@@ -1486,7 +1486,7 @@ public partial class ImageGenWindow : Window
             var diag   = _imgGen.DiagnoseLastFailure();
             var native = _imgGen.LastNativeError;
             var detail = diag ?? (!string.IsNullOrEmpty(native) ? native : ex.Message);
-            ImgStatus.Text = $"⚠ {detail}  (full log: %AppData%\\TalkBuddy\\imagegen.log)";
+            ImgStatus.Text = $"{detail} (full log: %AppData%\\TalkBuddy\\imagegen.log)";
         }
         finally
         {

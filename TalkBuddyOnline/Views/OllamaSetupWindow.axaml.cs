@@ -341,11 +341,8 @@ public partial class OllamaSetupWindow : Window
 
     private void SetDot(Ellipse dot, string state)
     {
-        dot.Fill = new SolidColorBrush(Color.Parse(state switch
-        {
-            "ok"  => "#4CAF50",
-            "bad" => "#F44336",
-            _     => "#FF9800",
-        }));
+        // The theme's status colours (Hearth: soft green, amber and red, as in the starter list)
+        var key = state switch { "ok" => "StatusOk", "bad" => "StatusBad", _ => "StatusWait" };
+        if (this.TryFindResource(key, ActualThemeVariant, out var brush) && brush is IBrush b) dot.Fill = b;
     }
 }

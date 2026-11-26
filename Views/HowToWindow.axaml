@@ -9,7 +9,7 @@
 
     <Window.Styles>
         <Style Selector="TreeViewItem">
-            <Setter Property="FontFamily" Value="Segoe UI Emoji,Segoe UI"/>
+            <Setter Property="FontFamily" Value="{DynamicResource SansFont}"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
             <Setter Property="Padding" Value="2,3"/>
@@ -28,9 +28,15 @@
         <!-- Left: Topic tree -->
         <Border Grid.Column="0" Background="{DynamicResource SidebarBg}">
             <Grid RowDefinitions="Auto,*">
-            <Button x:Name="GuidedChatBtn" Grid.Row="0" Margin="10,12,10,0" Padding="10,8"
-                    HorizontalAlignment="Stretch" Theme="{StaticResource DarkBtn}" Click="GuidedChatBtn_Click">
-                <TextBlock Text="Try a guided chat (optional)" TextWrapping="Wrap"/>
+            <Button x:Name="GuidedChatBtn" Grid.Row="0" Margin="10,12,10,0" Height="NaN" MinHeight="36" Padding="14,8"
+                    HorizontalAlignment="Stretch" HorizontalContentAlignment="Left"
+                    Theme="{StaticResource HearthPill}" Click="GuidedChatBtn_Click">
+                <Grid ColumnDefinitions="Auto,*">
+                    <controls:HearthIcon Data="{StaticResource IconChatBubble}" Size="14" VerticalAlignment="Center" Margin="0,0,8,0"
+                                         TextElement.Foreground="{DynamicResource TextAccent}"/>
+                    <TextBlock Grid.Column="1" Text="Try a guided chat (optional)" TextWrapping="Wrap" FontSize="12.5"
+                               VerticalAlignment="Center"/>
+                </Grid>
             </Button>
             <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" Padding="6,12,6,12">
                 <TreeView x:Name="HelpTree" Background="Transparent" BorderThickness="0"

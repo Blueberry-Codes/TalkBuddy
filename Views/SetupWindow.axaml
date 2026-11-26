@@ -39,7 +39,8 @@
 
                         <!-- Step 1: always done -->
                         <Grid ColumnDefinitions="28,*">
-                            <TextBlock Grid.Column="0" Text="✓" FontSize="14" VerticalAlignment="Top"/>
+                            <controls:HearthIcon Grid.Column="0" Data="{StaticResource IconCheck}" Size="15" StrokeWidth="2"
+                                                 VerticalAlignment="Top" Margin="0,1,0,0" TextElement.Foreground="#7FC88C"/>
                             <TextBlock Grid.Column="1" Text="TalkBuddy is installed and running"
                                        Foreground="{DynamicResource TextPrimary}" FontSize="13"
                                        FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap"/>
@@ -47,7 +48,9 @@
 
                         <!-- Step 2: chat model -->
                         <Grid ColumnDefinitions="28,*">
-                            <TextBlock x:Name="ChatModelIcon" Grid.Column="0" Text="○" FontSize="14" VerticalAlignment="Top"/>
+                            <controls:HearthIcon x:Name="ChatModelIcon" Grid.Column="0" Data="M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"
+                                                 Size="15" VerticalAlignment="Top" Margin="0,1,0,0"
+                                                 TextElement.Foreground="{DynamicResource TextMuted}"/>
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock x:Name="ChatModelLabel"
                                            Text="Add a chat model"
@@ -60,8 +63,9 @@
 
                         <!-- Step 3: image gen (optional) -->
                         <Grid ColumnDefinitions="28,*">
-                            <TextBlock x:Name="ImageGenIcon" Grid.Column="0" Text="○" FontSize="14"
-                                       Foreground="{DynamicResource TextFaint}" VerticalAlignment="Top"/>
+                            <controls:HearthIcon x:Name="ImageGenIcon" Grid.Column="0" Data="M5 12a7 7 0 1 0 14 0a7 7 0 1 0 -14 0"
+                                                 Size="15" VerticalAlignment="Top" Margin="0,1,0,0"
+                                                 TextElement.Foreground="{DynamicResource TextFaint}"/>
                             <StackPanel Grid.Column="1" Spacing="2">
                                 <TextBlock x:Name="ImageGenLabel"
                                            Text="Add an image model to Image Studio (optional)"

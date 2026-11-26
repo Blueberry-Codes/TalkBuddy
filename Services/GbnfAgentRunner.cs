@@ -138,7 +138,7 @@ public class GbnfAgentRunner
             // Hard truncation — keeps context from exploding across multi-round loops
             if (result.Length > MaxResultChars)
                 result = result[..MaxResultChars] +
-                    $"\n\n[Truncated — full result is {result.Length:N0} chars. Ask for a specific section if you need more.]";
+                    $"\n\n[Truncated: full result is {result.Length:N0} chars. Ask for a specific section if you need more.]";
 
             contextCharsUsed += result.Length;
             if (contextCharsUsed > MaxContextChars)

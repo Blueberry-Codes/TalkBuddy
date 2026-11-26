@@ -221,7 +221,7 @@ public partial class MainWindow : Window
                       File.ReadAllText(AppSettings.LoadFlagPath).Trim()); }
             catch { }
             try { File.Delete(AppSettings.LoadFlagPath); } catch { }
-            SetStatus($"⚠ Previous session may have crashed loading '{failedName}' — select a model to continue");
+            SetStatus($"TalkBuddy may have closed while loading '{failedName}' last time. Choose a model to continue.");
         }
         else if (_backend is ILocalModelBackend && !string.IsNullOrEmpty(_settings.LastModelPath))
         {
@@ -290,8 +290,8 @@ public partial class MainWindow : Window
         {
             var model = _models.Models.FirstOrDefault(m => m.Id == modelId);
             BoundModelLabel.Text = model is not null
-                ? $"📌 {model.DisplayName}"
-                : "📌 (bound model not loaded)";
+                ? $"Pinned to {model.DisplayName}"
+                : "Pinned to a model that isn't here any more";
         }
         else
         {
@@ -308,7 +308,7 @@ public partial class MainWindow : Window
         _settings.SoulModelBindings[soul.Name] = _models.Active.Id;
         _saveSettings();
         UpdateBoundModelLabel(soul);
-        SetStatus($"📌 Bound {_models.Active.DisplayName} → {soul.Name}");
+        SetStatus($"Pinned {_models.Active.DisplayName} to {soul.Name}");
     }
 
     // Keeps name-keyed settings in step when Soul Manager renames (newName set) or deletes (null) a soul.
@@ -355,7 +355,7 @@ public partial class MainWindow : Window
     private async void ModelPickerBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (!ModelIsFree || _openingModelPicker) return;
-        if (!_models.SupportsListing && _models.Models.Count == 0) { SetStatus("No models found — check your Models Folder in Settings"); return; }
+        if (!_models.SupportsListing && _models.Models.Count == 0) { SetStatus("No models found. Check your models folder in Settings."); return; }
 
         HardwareProfile? hardware;
         _openingModelPicker = true;
@@ -431,7 +431,7 @@ public partial class MainWindow : Window
                     ? "Part of this model runs on the processor because it's bigger than your graphics card's memory. As a mixture-of-experts model it should still be quick."
                     : "Part of this model runs on the processor because it's bigger than your graphics card's memory, so replies are slower.", "IconInfo");
             if (llm.CpuFallbackActive)
-                SetStatus("⚠ GPU unavailable — model loaded on CPU (slower, but working)");
+                SetStatus("The graphics card wasn't available, so the model runs on the processor (slower, but working).");
         }
         else if (llm is EngineBackend && llm.LastLoadException is { } engineEx)
         {
@@ -638,7 +638,7 @@ public partial class MainWindow : Window
         await using var stream = await file.OpenWriteAsync();
         await using var writer = new StreamWriter(stream, Encoding.UTF8);
         await writer.WriteAsync(text);
-        SetStatus($"Saved → {file.Name}");
+        SetStatus($"Saved as {file.Name}");
     }
 
     private async void CopyAllBtn_Click(object? sender, RoutedEventArgs e)
@@ -666,7 +666,7 @@ public partial class MainWindow : Window
         }
         else
         {
-            sb.AppendLine($"TalkBuddy Conversation — {DateTime.Now:yyyy-MM-dd HH:mm}");
+            sb.AppendLine($"TalkBuddy conversation, {DateTime.Now:yyyy-MM-dd HH:mm}");
             sb.AppendLine($"Soul: {soul} | Model: {model}");
             sb.AppendLine(new string('-', 50));
             sb.AppendLine();
@@ -882,7 +882,7 @@ public partial class MainWindow : Window
         // LLM was unloaded by Image Studio (Low VRAM swap) — show paused state
         if (_modelLoaded && _backend is ILocalModelBackend { IsModelLoaded: false })
         {
-            SetStatus("💤 Chat paused to make room for images. Send a message to reload; the first reply may take longer");
+            SetStatus("Chat is resting to make room for pictures. Send a message to wake it; the first reply may take a little longer.");
             return;
         }
 

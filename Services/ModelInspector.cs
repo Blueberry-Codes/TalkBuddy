@@ -40,7 +40,7 @@ public sealed record ModelArchInfo(
 
     public static readonly ModelArchInfo Unknown =
         new(ModelArch.Unknown, false, false, false, false, false, false,
-            "Unknown model", "could not read model header — will try standard loading");
+            "Unknown model", "couldn't read the model's header, will try standard loading");
 }
 
 /// <summary>
@@ -154,7 +154,7 @@ public static class ModelInspector
                 "an external VAE + a text encoder");
 
         return new ModelArchInfo(ModelArch.Unknown, false, false, false, false, false, false,
-            "Checkpoint", "nothing detected — will try standard loading");
+            "Checkpoint", "nothing detected, will try standard loading");
     }
 
     /// <summary>

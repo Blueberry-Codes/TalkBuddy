@@ -70,7 +70,7 @@ public partial class ModelLoadErrorDialog : Window
             return (
                 "Not enough memory to load this model",
                 $"This model is too large for the available memory.",
-                "Try a smaller or more compressed model — look for 'Q4' or 'Q2' in the filename. " +
+                "Try a smaller or more compressed model: look for 'Q4' or 'Q2' in the filename. " +
                 "Or click 'Switch to CPU Mode' to use regular RAM instead of GPU memory.",
                 onGpu);
 
@@ -90,7 +90,7 @@ public partial class ModelLoadErrorDialog : Window
                 "File is not a valid model",
                 $"\"{filename}\" doesn't appear to be a valid GGUF model, or it may be incomplete.",
                 "Make sure the file downloaded completely (check the file size). " +
-                "Only GGUF format (.gguf) files are supported — other formats like .safetensors won't work here.",
+                "Only GGUF format (.gguf) files are supported; other formats like .safetensors won't work here.",
                 false);
 
         return (

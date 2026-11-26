@@ -23,7 +23,7 @@ public static class SafeCalculator
         // "((((…" thousands deep would overflow the stack, which is uncatchable and kills
         // the whole app. No legitimate arithmetic needs anywhere near this length.
         if (s.Length > 1_000)
-            throw new ArgumentException("Expression is too long — keep it under 1,000 characters.");
+            throw new ArgumentException("Expression is too long. Keep it under 1,000 characters.");
 
         int pos = 0;
         var result = ParseAddSub(s, ref pos);

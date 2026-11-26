@@ -7,195 +7,172 @@
         Classes="hearth"
         WindowStartupLocation="CenterScreen">
 
-    <Grid>
-        <Grid.RowDefinitions>
-            <RowDefinition Height="Auto"/>
-            <RowDefinition Height="*"/>
-            <RowDefinition Height="28"/>
-        </Grid.RowDefinitions>
+    <!-- The built-in engine's files, or a llama.cpp server run by hand. Same cards and labels as
+         the downloader and the Ollama window. -->
 
-        <!-- Title strip and heading -->
-        <StackPanel Grid.Row="0">
-            <controls:HearthTitleBar Icon="{StaticResource IconEngine}" ShowTitle="False"/>
-            <StackPanel Margin="26,0,26,10" Spacing="3">
-                <TextBlock Text="Engine and llama.cpp server" FontFamily="{DynamicResource SerifFont}" FontSize="24"
-                           Foreground="{DynamicResource TextPrimary}"/>
-                <TextBlock Text="Install or update TalkBuddy's built-in engine, or run your own llama.cpp server by hand." FontSize="12.5" TextWrapping="Wrap"
-                           Foreground="{DynamicResource TextMuted}"/>
-            </StackPanel>
-        </StackPanel>
+    <Window.Styles>
+        <Style Selector="Border.card">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="18"/>
+            <Setter Property="Padding" Value="20,16"/>
+        </Style>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="Margin" Value="0,0,0,8"/>
+        </Style>
+        <Style Selector="TextBlock.note">
+            <Setter Property="FontSize" Value="12.5"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.row">
+            <Setter Property="FontSize" Value="13"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondary}"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="TextBlock.field">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="Margin" Value="2,0,0,0"/>
+        </Style>
+        <Style Selector="Ellipse.dot">
+            <Setter Property="Width" Value="8"/>
+            <Setter Property="Height" Value="8"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Margin" Value="0,0,10,0"/>
+        </Style>
+    </Window.Styles>
 
-        <!-- ══ Content ══ -->
-        <ScrollViewer x:Name="ContentScroll" Grid.Row="1"
-                      VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <StackPanel Spacing="12" Margin="20,16,20,16">
+    <DockPanel>
+        <controls:HearthTitleBar DockPanel.Dock="Top" Icon="{StaticResource IconEngine}" ShowTitle="False"/>
 
-                <!-- ── Status ── -->
-                <TextBlock Text="STATUS"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" Margin="0,0,0,2"/>
+        <!-- Quiet status line at the bottom -->
+        <Border DockPanel.Dock="Bottom" Padding="28,9,28,12" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,1,0,0">
+            <TextBlock x:Name="StatusLabel" Text="Ready" FontSize="12" Foreground="{DynamicResource TextMuted}"
+                       TextWrapping="Wrap"/>
+        </Border>
 
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
+        <ScrollViewer x:Name="ContentScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+            <StackPanel Margin="28,0,28,18" Spacing="14">
+                <StackPanel Spacing="4">
+                    <TextBlock Text="Engine and llama.cpp server" FontFamily="{DynamicResource SerifFont}" FontSize="24"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                    <TextBlock Classes="note" Text="Install or update TalkBuddy's built-in engine, or run your own llama.cpp server by hand."/>
+                </StackPanel>
+
+                <!-- Status -->
+                <Border Classes="card">
                     <StackPanel Spacing="12">
+                        <TextBlock Classes="label" Text="Status" Margin="0"/>
 
-                        <!-- Binary row -->
-                        <Grid ColumnDefinitions="*,8,Auto,8,Auto">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10"
-                                        VerticalAlignment="Center">
-                                <Ellipse x:Name="BinaryDot" Width="8" Height="8"
-                                         Fill="{DynamicResource StatusWait}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="BinaryLabel" Text="Checking for llama-server…"
-                                           Foreground="{DynamicResource TextMuted}"
-                                           FontFamily="Segoe UI" FontSize="13" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <Button x:Name="BrowseBinaryBtn" Grid.Column="2"
-                                    Content="Browse…"
-                                    Theme="{StaticResource DarkBtn}"
-                                    IsVisible="False"
-                                    Click="BrowseBinaryBtn_Click"/>
-                            <Button x:Name="GetLlamaCppBtn" Grid.Column="4"
-                                    Content="Install"
-                                    Theme="{StaticResource AccentBtn}"
-                                    IsVisible="False"
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto">
+                            <Ellipse x:Name="BinaryDot" Classes="dot" Fill="{DynamicResource StatusWait}"/>
+                            <TextBlock x:Name="BinaryLabel" Grid.Column="1" Classes="row" Text="Checking for llama-server…"/>
+                            <Button x:Name="BrowseBinaryBtn" Grid.Column="2" Margin="12,0,0,0"
+                                    Theme="{StaticResource HearthPill}" IsVisible="False" Click="BrowseBinaryBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:HearthIcon Data="{StaticResource IconFolder}" Size="13"/>
+                                    <TextBlock Text="Browse…" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="GetLlamaCppBtn" Grid.Column="3" Margin="8,0,0,0"
+                                    Theme="{StaticResource HearthAccent}" IsVisible="False"
                                     ToolTip.Tip="Downloads llama-server.exe automatically from GitHub"
-                                    FontFamily="Segoe UI Emoji,Segoe UI"
-                                    Click="GetLlamaCppBtn_Click"/>
+                                    Click="GetLlamaCppBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:HearthIcon Data="{StaticResource IconDownload}" Size="13"/>
+                                    <TextBlock Text="Install" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
 
-                        <!-- Server row -->
-                        <Grid ColumnDefinitions="*,8,Auto,8,Auto,8,Auto">
-                            <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10"
-                                        VerticalAlignment="Center">
-                                <Ellipse x:Name="ServerDot" Width="8" Height="8"
-                                         Fill="{DynamicResource StatusWait}" VerticalAlignment="Center"/>
-                                <TextBlock x:Name="ServerLabel" Text="Checking server…"
-                                           Foreground="{DynamicResource TextMuted}"
-                                           FontFamily="Segoe UI" FontSize="13" VerticalAlignment="Center"/>
-                            </StackPanel>
-                            <Button x:Name="StartBtn" Grid.Column="2"
-                                    Content="Start"
-                                    Theme="{StaticResource AccentBtn}"
-                                    IsVisible="False"
-                                    Click="StartBtn_Click"/>
-                            <Button x:Name="StopBtn" Grid.Column="4"
-                                    Content="Stop"
-                                    Theme="{StaticResource DarkBtn}"
-                                    IsVisible="False"
-                                    Click="StopBtn_Click"/>
-                            <Button x:Name="CheckBtn" Grid.Column="6"
-                                    Content="Check again"
-                                    Theme="{StaticResource DarkBtn}"
-                                    Click="CheckBtn_Click"/>
+                        <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto">
+                            <Ellipse x:Name="ServerDot" Classes="dot" Fill="{DynamicResource StatusWait}"/>
+                            <TextBlock x:Name="ServerLabel" Grid.Column="1" Classes="row" Text="Checking server…"/>
+                            <Button x:Name="StartBtn" Grid.Column="2" Margin="12,0,0,0"
+                                    Theme="{StaticResource HearthAccent}" IsVisible="False" Click="StartBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:HearthIcon Data="{StaticResource IconPlay}" Size="12"/>
+                                    <TextBlock Text="Start" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="StopBtn" Grid.Column="3" Margin="8,0,0,0"
+                                    Theme="{StaticResource HearthPill}" IsVisible="False" Click="StopBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:HearthIcon Data="{StaticResource IconStop}" Size="11"/>
+                                    <TextBlock Text="Stop" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="CheckBtn" Grid.Column="4" Margin="8,0,0,0"
+                                    Theme="{StaticResource HearthPill}" Click="CheckBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="6">
+                                    <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="13"/>
+                                    <TextBlock Text="Check again" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                         </Grid>
-
                     </StackPanel>
                 </Border>
 
-                <!-- ── Server config ── -->
-                <TextBlock Text="SERVER OPTIONS"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" Margin="0,6,0,2"/>
-
-                <Border Background="{DynamicResource PanelBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="16,14">
+                <!-- Server options -->
+                <Border Classes="card">
                     <StackPanel Spacing="10">
+                        <TextBlock Classes="label" Text="Server options" Margin="0"/>
 
-                        <!-- Model picker -->
-                        <TextBlock Text="Model (GGUF from your models folder)"
-                                   Foreground="{DynamicResource TextMuted}"
-                                   FontFamily="Segoe UI" FontSize="12"/>
-                        <Grid ColumnDefinitions="*,8,Auto">
-                            <ComboBox x:Name="ModelCombo" Grid.Column="0"
-                                      FontFamily="Segoe UI" FontSize="13"
-                                      PlaceholderText="No models found"/>
-                            <Button x:Name="ScanModelsBtn" Grid.Column="2"
-                                    Content="Scan"
-                                    Theme="{StaticResource DarkBtn}"
-                                    Click="ScanModelsBtn_Click"/>
-                        </Grid>
-                        <TextBlock x:Name="ModelsFolderHint"
-                                   Foreground="{DynamicResource TextFaint}"
-                                   FontFamily="Segoe UI" FontSize="11" TextWrapping="Wrap"
-                                   Text="Choose your chat models folder in TalkBuddy's Settings &gt; Chat to see your models here."/>
+                        <StackPanel Spacing="5">
+                            <TextBlock Classes="field" Text="Model (a GGUF from your models folder)"/>
+                            <Grid ColumnDefinitions="*,Auto">
+                                <ComboBox x:Name="ModelCombo" HorizontalAlignment="Stretch" FontSize="13"
+                                          PlaceholderText="No models found"/>
+                                <Button x:Name="ScanModelsBtn" Grid.Column="1" Margin="8,0,0,0"
+                                        Theme="{StaticResource HearthPill}" Click="ScanModelsBtn_Click">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconSearch}" Size="13"/>
+                                        <TextBlock Text="Scan" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </Grid>
+                            <TextBlock x:Name="ModelsFolderHint" Classes="note" FontSize="12"
+                                       Text="Choose your chat models folder in TalkBuddy's Settings &gt; Chat to see your models here."/>
+                        </StackPanel>
 
-                        <!-- Port + GPU layers -->
                         <Grid ColumnDefinitions="*,16,*" Margin="0,4,0,0">
-                            <StackPanel Grid.Column="0" Spacing="4">
-                                <TextBlock Text="Port"
-                                           Foreground="{DynamicResource TextMuted}"
-                                           FontFamily="Segoe UI" FontSize="12"/>
-                                <TextBox x:Name="PortBox" Text="8080"
-                                         Background="{DynamicResource InputBg}"
-                                         Foreground="{DynamicResource TextPrimary}"
-                                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                                         Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                                         CaretBrush="{DynamicResource TextAccent}"/>
+                            <StackPanel Spacing="5" VerticalAlignment="Bottom">
+                                <TextBlock Classes="field" Text="Port"/>
+                                <TextBox x:Name="PortBox" Text="8080" FontSize="13"/>
                             </StackPanel>
-                            <StackPanel Grid.Column="2" Spacing="4">
-                                <TextBlock Text="GPU layers  (99 = full GPU, 0 = CPU only)"
-                                           Foreground="{DynamicResource TextMuted}"
-                                           FontFamily="Segoe UI" FontSize="12"/>
-                                <TextBox x:Name="GpuLayersBox" Text="99"
-                                         Background="{DynamicResource InputBg}"
-                                         Foreground="{DynamicResource TextPrimary}"
-                                         BorderBrush="{DynamicResource BtnBorder}" BorderThickness="1"
-                                         Padding="8,5" FontFamily="Segoe UI" FontSize="13"
-                                         CaretBrush="{DynamicResource TextAccent}"/>
+                            <StackPanel Grid.Column="2" Spacing="5" VerticalAlignment="Bottom">
+                                <TextBlock Classes="field" Text="GPU layers (99 = all on the card, 0 = processor)" TextWrapping="Wrap"/>
+                                <TextBox x:Name="GpuLayersBox" Text="99" FontSize="13"/>
                             </StackPanel>
                         </Grid>
-
                     </StackPanel>
                 </Border>
 
-                <!-- ── Server log ── -->
-                <TextBlock x:Name="LogSectionLabel" Text="SERVER LOG"
-                           Foreground="{DynamicResource TextMuted}" FontFamily="Segoe UI"
-                           FontSize="11" FontWeight="SemiBold" IsVisible="False" Margin="0,4,0,0"/>
-
-                <Border x:Name="LogBorder"
-                        Background="{DynamicResource InputBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="12,10" IsVisible="False">
-                    <ScrollViewer x:Name="LogScroll" MaxHeight="150"
-                                  VerticalScrollBarVisibility="Auto"
+                <!-- Server log (hidden until the server starts) -->
+                <TextBlock x:Name="LogSectionLabel" Classes="label" Text="Server log" IsVisible="False" Margin="2,0,0,-6"/>
+                <Border x:Name="LogBorder" IsVisible="False" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassEdge}"
+                        BorderThickness="1" CornerRadius="14" Padding="14,10">
+                    <ScrollViewer x:Name="LogScroll" MaxHeight="150" VerticalScrollBarVisibility="Auto"
                                   HorizontalScrollBarVisibility="Disabled">
-                        <SelectableTextBlock x:Name="LogText" Text=""
-                                             Foreground="{DynamicResource TextMuted}"
-                                             FontFamily="Consolas,Courier New,monospace"
-                                             FontSize="12" TextWrapping="Wrap"/>
+                        <SelectableTextBlock x:Name="LogText" Text="" Foreground="{DynamicResource TextMuted}"
+                                             FontFamily="Cascadia Mono,Consolas,monospace" FontSize="12" TextWrapping="Wrap"/>
                     </ScrollViewer>
                 </Border>
 
-                <!-- ── Footer note ── -->
-                <Border Background="{DynamicResource ChromeBg}"
-                        BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="1"
-                        CornerRadius="8" Padding="14,10" Margin="0,4,0,0">
-                    <Grid ColumnDefinitions="20,*">
-                        <TextBlock Grid.Column="0" Text="i" FontSize="13"
-                                   FontFamily="Segoe UI" FontStyle="Italic" FontWeight="Bold"
-                                   Foreground="{DynamicResource TextFaint}"
-                                   VerticalAlignment="Top" Margin="0,1,10,0"/>
-                        <TextBlock Grid.Column="1"
-                                   Text="Once the server is running, in TalkBuddy open Settings &gt; Chat &gt; Chat engine, choose the llama.cpp server, and set the address to http://localhost:8080 (or whichever port you chose above). To use Agent Tools, also enable them and set a workspace folder in Settings &gt; Tools."
-                                   Foreground="{DynamicResource TextFaint}"
-                                   FontFamily="Segoe UI" FontSize="12" TextWrapping="Wrap"/>
-                    </Grid>
-                </Border>
-
+                <!-- How to use it -->
+                <Grid ColumnDefinitions="Auto,*" Margin="2,0,0,0">
+                    <controls:HearthIcon Data="{StaticResource IconInfo}" Size="13" VerticalAlignment="Top" Margin="0,2,8,0"
+                                         TextElement.Foreground="{DynamicResource TextMuted}"/>
+                    <TextBlock Grid.Column="1" Classes="note"
+                               Text="Once the server is running, in TalkBuddy open Settings &gt; Chat &gt; Chat engine, choose the llama.cpp server, and set the address to http://localhost:8080 (or whichever port you chose above). To use Agent Tools, also turn them on and set a workspace folder in Settings &gt; Tools."/>
+                </Grid>
             </StackPanel>
         </ScrollViewer>
-
-        <!-- ══ Status bar ══ -->
-        <Border Grid.Row="2" Background="{DynamicResource ChromeBg}"
-                BorderBrush="{DynamicResource ChromeBorder}" BorderThickness="0,1,0,0"
-                Padding="16,0">
-            <TextBlock x:Name="StatusLabel" Text="Ready"
-                       Foreground="{DynamicResource TextFaint}"
-                       FontFamily="Segoe UI" FontSize="11" VerticalAlignment="Center"/>
-        </Border>
-    </Grid>
+    </DockPanel>
 </Window>

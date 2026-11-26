@@ -16,7 +16,7 @@
                        TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource TextMuted}"/>
             <Button x:Name="CancelReadBtn" Grid.Column="3" Content="Cancel reading" IsVisible="False"
-                    Theme="{StaticResource DarkBtn}" Click="CancelReadBtn_Click"/>
+                    Theme="{StaticResource HearthPill}" Height="30" Padding="11,0" FontSize="12" Click="CancelReadBtn_Click"/>
         </Grid>
         <ScrollViewer x:Name="DocumentsScroll" MaxHeight="120" IsVisible="False"
                       VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
@@ -32,9 +32,10 @@
                                     <TextBlock Text="{Binding Description}" FontSize="11" TextWrapping="Wrap"
                                                Foreground="{DynamicResource TextMuted}"/>
                                 </StackPanel>
-                                <Button Grid.Column="1" Content="Remove" Margin="8,0,0,0" Padding="8,3" FontSize="11"
+                                <Button Grid.Column="1" Content="Remove" Margin="8,0,0,0" Height="26" Padding="10,0" FontSize="11"
+                                        VerticalAlignment="Center"
                                         AutomationProperties.Name="{Binding FileName, StringFormat='Remove {0}'}"
-                                        Theme="{StaticResource DarkBtn}" Click="RemoveBtn_Click"
+                                        Theme="{StaticResource HearthPill}" Click="RemoveBtn_Click"
                                         ToolTip.Tip="Remove this document from the next reply's context"/>
                             </Grid>
                         </Border>
