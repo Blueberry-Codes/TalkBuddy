@@ -18,6 +18,7 @@ public partial class SettingsWindow : Window
     {
         InitializeComponent();
         _settings = settings;
+        _openedWith = settings.Snapshot();
         _origTheme = settings.ThemeName;
         _origFont  = settings.ChatFontSize;
         LoadValues();
@@ -194,6 +195,20 @@ public partial class SettingsWindow : Window
     private string _origTheme = "Hearth";
     private int _origFont = 14;
     private bool _saved;
+    // The settings as they were when this window opened: Save keeps changes made elsewhere meanwhile
+    private readonly System.Collections.Generic.Dictionary<string, string> _openedWith;
+
+    /// <summary>True once Save was pressed (the window then closes).</summary>
+    public bool Saved => _saved;
+
+    /// <summary>True when this save switched the chat engine (built-in, classic, Ollama, llama.cpp).</summary>
+    public bool BackendTypeChanged { get; private set; }
+
+    /// <summary>
+    /// Set by the main window so "Run the dependency check" brings up the one shared checker
+    /// instead of a second copy. Without it, this window opens its own.
+    /// </summary>
+    public Action? OpenSetupRequested { get; set; }
 
     protected override void OnClosing(WindowClosingEventArgs e)
     {
@@ -392,6 +407,10 @@ public partial class SettingsWindow : Window
 
     private void SaveBtn_Click(object? sender, RoutedEventArgs e)
     {
+        // This window stays open beside the app, so other settings may have changed meanwhile
+        var beforeSave = _settings.Snapshot();
+        var valuesBeforeSave = _settings.Copy();
+
         // Local model settings
         _settings.ModelsFolder  = ModelsFolderBox.Text?.Trim() ?? "";
         _settings.ExtraModelsFolders = new System.Collections.Generic.List<string>(_extraFolders);
@@ -452,6 +471,8 @@ public partial class SettingsWindow : Window
         _settings.ToolSetMode                = SelectedToolSetMode();
         _settings.ToolTieringEnabled          = ToolTieringDisableChk.IsChecked != true;
 
+        _settings.KeepChangesMadeElsewhere(_openedWith, beforeSave, valuesBeforeSave);
+        BackendTypeChanged = _settings.BackendType != valuesBeforeSave.BackendType;
         App.ApplyFontSize(_settings.ChatFontSize);
         App.ApplyTheme(_settings.ThemeName);
         _settings.Save();
@@ -579,7 +600,7 @@ public partial class SettingsWindow : Window
 
     private void DiagnosticsBtn_Click(object? sender, RoutedEventArgs e)
     {
-        var win = new SetupWindow(_settings);
-        win.Show(this);
+        if (OpenSetupRequested is { } open) { open(); return; }
+        Helpers.ToolWindows.Show(new SetupWindow(_settings), this);
     }
 }

@@ -136,6 +136,9 @@ public partial class SoulsWindow : Window
 
     private CancellationTokenSource? _helloCts;
     private SoulPreset? _result;
+
+    /// <summary>The soul to talk with, once the window closes ("Talk with ..."); null otherwise.</summary>
+    public SoulPreset? ChosenSoul => _result;
     private bool _closeConfirmed;
     private TaskCompletionSource<string>? _ask;
 

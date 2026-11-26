@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
         Title="Bring to life" Width="780" Height="760" MinWidth="560" MinHeight="600"
-        Classes="hearth dialog"
+        Classes="hearth"
         WindowStartupLocation="CenterOwner">
 
     <!-- Bring to life: turns a finished picture into a short video clip with a video model (Wan),

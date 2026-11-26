@@ -38,7 +38,7 @@ public partial class MainWindow
             if (ReferenceEquals(_imageStudio, studio)) _imageStudio = null;
             UpdateChatAvailability();
         };
-        studio.Show(this);
+        Helpers.ToolWindows.Show(studio, this);
         studio.RefreshChatAvailability();
     }
 
@@ -52,6 +52,7 @@ public partial class MainWindow
         ImageGenBtn.IsEnabled = true; // Browsing options never reserves the model or GPU.
         _imageStudio?.RefreshChatAvailability();
         RefreshBubbleActions();
+        ApplyPendingSettings();
     }
 
     private void DisposeImageStudioWhenIdle()

@@ -208,6 +208,43 @@ public class AppSettings
         catch { }
     }
 
+    /// <summary>Every setting's value as JSON text, to tell later which ones changed.</summary>
+    public Dictionary<string, string> Snapshot()
+    {
+        var map = new Dictionary<string, string>();
+        foreach (var p in SettingProperties)
+        {
+            try { map[p.Name] = JsonSerializer.Serialize(p.GetValue(this), p.PropertyType); }
+            catch { map[p.Name] = ""; }
+        }
+        return map;
+    }
+
+    /// <summary>A shallow copy of every setting.</summary>
+    public AppSettings Copy()
+    {
+        var copy = new AppSettings();
+        foreach (var p in SettingProperties) p.SetValue(copy, p.GetValue(this));
+        return copy;
+    }
+
+    /// <summary>
+    /// For a window that stays open beside the app (Settings) and writes all its values on Save:
+    /// puts back every setting the window left as it was when it opened, but that something else
+    /// changed while it was open (the Tools pill, the model picker, the Lightbox). So Save only
+    /// changes what the person actually changed in that window.
+    /// </summary>
+    public void KeepChangesMadeElsewhere(Dictionary<string, string> whenOpened, Dictionary<string, string> beforeSave, AppSettings valuesBeforeSave)
+    {
+        var now = Snapshot();
+        foreach (var p in SettingProperties)
+        {
+            if (!whenOpened.TryGetValue(p.Name, out var opened) || !beforeSave.TryGetValue(p.Name, out var before)) continue;
+            if (now[p.Name] == opened && before != opened)
+                p.SetValue(this, p.GetValue(valuesBeforeSave));
+        }
+    }
+
     private static readonly System.Reflection.PropertyInfo[] SettingProperties =
         typeof(AppSettings).GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
             .Where(p => p.CanRead && p.SetMethod?.IsPublic == true && p.GetIndexParameters().Length == 0)

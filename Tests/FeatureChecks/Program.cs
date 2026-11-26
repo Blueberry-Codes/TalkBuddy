@@ -440,12 +440,55 @@ Check("Help opens the optional guide only on request and connects it to the main
     var main = OpenMain(f, backend);
     Invoke(main, "HowToBtn_Click", null, new RoutedEventArgs()); Drain();
     var help = (HowToWindow)GetField(main, "_howToWin")!;
-    Require(!help.OwnedWindows.OfType<GuidedChatWindow>().Any(), "Opening Help started the tutorial automatically.");
+    Require(GetField(help, "_guide") is null, "Opening Help started the tutorial automatically.");
     Click(Find<AButton>(help, "GuidedChatBtn"));
-    var guide = help.OwnedWindows.OfType<GuidedChatWindow>().Single();
+    var guide = (GuidedChatWindow)GetField(help, "_guide")!;
+    Require(guide.IsVisible && guide.Owner is null && guide.ShowInTaskbar, "The guide should be an ordinary window beside Help.");
     Click(Find<AButton>(guide, "ExplainBtn")); Click(Find<AButton>(guide, "UseBtn"));
     Require(Find<ATextBox>(main, "InputBox").Text!.Contains("rainbow") && backend.SendCount == 0, "Help guide was not connected or sent a prompt automatically.");
     help.Close(); main.Close();
+});
+Check("Tool windows open as ordinary windows beside the chat, one of each, and close with TalkBuddy", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var opened = new List<(string Name, Window Win)>();
+    foreach (var (handler, field) in new[] { ("SettingsBtn_Click", "_settingsWin"), ("MemoryBtn_Click", "_memoryWin"),
+                                             ("AboutBtn_Click", "_aboutWin"), ("SetupBtn_Click", "_setupWin"), ("HowToBtn_Click", "_howToWin") })
+    {
+        Invoke(main, handler, null, new RoutedEventArgs()); Drain();
+        var win = (Window)GetField(main, field)!;
+        Require(win.IsVisible && win.Owner is null && win.ShowInTaskbar, $"{field} should be an ordinary window with its own taskbar button.");
+        Invoke(main, handler, null, new RoutedEventArgs()); Drain();
+        Require(ReferenceEquals(GetField(main, field), win), $"{field} opened twice instead of coming to the front.");
+        opened.Add((field, win));
+    }
+    Invoke(main, "OpenImageStudio"); Drain();
+    var studio = (Window)GetField(main, "_imageStudio")!;
+    Require(studio.Owner is null && studio.ShowInTaskbar, "The Lightbox should be an ordinary window.");
+    opened.Add(("_imageStudio", studio));
+    Require(main.IsEnabled && Find<ATextBox>(main, "InputBox").IsEnabled, "The chat stays usable while tool windows are open.");
+
+    // "Remember this" while Memory is open starts a new note in the same window
+    Invoke(main, "OpenMemory", "Remember the blue teapot");
+    Require(Find<ATextBox>((Window)GetField(main, "_memoryWin")!, "NoteText").Text == "Remember the blue teapot", "Remember this didn't reach the open Memory window.");
+    Find<ATextBox>((Window)GetField(main, "_memoryWin")!, "NoteText").Text = "";   // nothing unsaved, so closing isn't held up
+
+    main.Close(); Drain();
+    foreach (var (name, win) in opened) Require(!win.IsVisible, $"{name} stayed open after TalkBuddy closed.");
+});
+Check("Settings saves only what was changed in it, keeping changes made elsewhere while it was open", () =>
+{
+    var s = new AppSettings { ToolsEnabled = false, ThemeName = "Hearth", OllamaModel = "a" };
+    var whenOpened = s.Snapshot();
+    s.ToolsEnabled = true;     // the Tools pill, pressed while Settings was open
+    s.OllamaModel = "b";       // a model picked meanwhile
+    var beforeSave = s.Snapshot(); var valuesBeforeSave = s.Copy();
+    s.ToolsEnabled = false; s.ThemeName = "Obsidian"; s.OllamaModel = "c";   // Save writes its values: stale, changed, changed
+    s.KeepChangesMadeElsewhere(whenOpened, beforeSave, valuesBeforeSave);
+    Require(s.ToolsEnabled, "Saving Settings undid the Tools pill.");
+    Require(s.ThemeName == "Obsidian" && s.OllamaModel == "c", "A change made in Settings itself was lost.");
 });
 Check("Every Help topic in the list opens its own text, and no text has an em dash", () =>
 {

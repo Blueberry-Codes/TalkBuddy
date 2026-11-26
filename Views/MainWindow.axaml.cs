@@ -104,8 +104,14 @@ public partial class MainWindow : Window
             Position = new Avalonia.PixelPoint(_settings.WindowX, _settings.WindowY);
         }
 
-        Closing += (_, _) =>
+        Closing += (_, e) =>
         {
+            if (!Helpers.ToolWindows.CloseAllFrom(this))
+            {
+                e.Cancel = true;
+                SetStatus("A window is asking about unsaved changes. Answer it, then close TalkBuddy again.");
+                return;
+            }
             _cts?.Cancel();
             _stopStreaming?.Invoke();
             Documents.Cancel();
@@ -119,7 +125,6 @@ public partial class MainWindow : Window
             DisposeImageStudioWhenIdle();
             // A deliberate quit may end a native image call midway; that is not a crash to report.
             ImageGenService.ClearCrashFlag();
-            _howToWin?.Close();
         };
         Closed += (_, _) =>
         {
@@ -158,11 +163,7 @@ public partial class MainWindow : Window
         _settings.ShowWelcomeOnLaunch = false;
         _saveSettings();
 
-        if (action == WelcomeAction.CheckSetup)
-        {
-            var win = new SetupWindow(_settings);
-            await win.ShowDialog<object?>(this);
-        }
+        if (action == WelcomeAction.CheckSetup) OpenSetup();
     }
 
     // ── Startup ──────────────────────────────────────────────────────────────
@@ -756,48 +757,116 @@ public partial class MainWindow : Window
 
     // ── Settings ────────────────────────────────────────────────────────────
 
-    private void SetupBtn_Click(object? sender, RoutedEventArgs e)
+    // Tool windows are ordinary windows (Helpers/ToolWindows): one of each, never modal, so the
+    // chat and every other window stay usable while they're open. Opening one that's already open
+    // brings it to the front.
+    private SettingsWindow? _settingsWin;
+    private SetupWindow? _setupWin;
+    private NotesWindow? _memoryWin;
+    private AboutWindow? _aboutWin;
+    private bool _backendSwapPending, _modelRefreshPending;
+
+    private void SetupBtn_Click(object? sender, RoutedEventArgs e) => OpenSetup();
+
+    /// <summary>The dependency checker (Settings > Diagnostics, the Welcome window, the More menu).</summary>
+    internal void OpenSetup()
     {
-        var win = new SetupWindow(_settings);
-        win.Show(this);
+        if (Helpers.ToolWindows.Bring(_setupWin)) return;
+        var win = new SetupWindow(_settings) { OpenSettingsRequested = section => OpenSettings(section) };
+        _setupWin = win;
+        win.Closed += (_, _) => { if (ReferenceEquals(_setupWin, win)) _setupWin = null; };
+        Helpers.ToolWindows.Show(win, this);
     }
 
-    private async void MemoryBtn_Click(object? sender, RoutedEventArgs e)
-        => await new NotesWindow(_notes).ShowDialog(this);
+    private void MemoryBtn_Click(object? sender, RoutedEventArgs e) => OpenMemory();
+
+    /// <summary>
+    /// "What I remember". With a draft ("Remember this"), the text becomes a new note; if Memory is
+    /// already open with an unsaved edit, that edit is kept and the status line says so.
+    /// </summary>
+    internal void OpenMemory(string? draft = null)
+    {
+        if (Helpers.ToolWindows.Bring(_memoryWin))
+        {
+            if (draft is not null && !_memoryWin!.TryStartDraft(draft))
+                SetStatus("Memory has a note you haven't saved yet. Save or discard it, then choose Remember this again.");
+            return;
+        }
+        var win = new NotesWindow(_notes, draft);
+        _memoryWin = win;
+        win.Closed += (_, _) => { if (ReferenceEquals(_memoryWin, win)) _memoryWin = null; };
+        Helpers.ToolWindows.Show(win, this);
+    }
 
     private void HowToBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (_howToWin is not null) { _howToWin.Activate(); return; }
+        if (Helpers.ToolWindows.Bring(_howToWin)) return;
         _howToWin = new HowToWindow(TryUseStarterPrompt);
         _howToWin.Closed += (_, _) => _howToWin = null;
-        _howToWin.Show();
+        Helpers.ToolWindows.Show(_howToWin, this);
     }
 
-    private async void AboutBtn_Click(object? sender, RoutedEventArgs e)
+    private void AboutBtn_Click(object? sender, RoutedEventArgs e)
     {
-        await new AboutWindow().ShowDialog(this);
+        if (Helpers.ToolWindows.Bring(_aboutWin)) return;
+        var win = new AboutWindow();
+        _aboutWin = win;
+        win.Closed += (_, _) => { if (ReferenceEquals(_aboutWin, win)) _aboutWin = null; };
+        Helpers.ToolWindows.Show(win, this);
     }
 
-    private async void SettingsBtn_Click(object? sender, RoutedEventArgs e)
+    private void SettingsBtn_Click(object? sender, RoutedEventArgs e) => OpenSettings();
+
+    /// <summary>Settings, optionally on one section ("ToolsSection"...). Stays open beside the chat.</summary>
+    internal void OpenSettings(string? section = null)
     {
-        if (!ModelIsFree) return;
-        var oldBackendType = _settings.BackendType;
-        var win = new SettingsWindow(_settings);
-        if (await win.ShowDialog<bool?>(this) == true)
+        if (Helpers.ToolWindows.Bring(_settingsWin))
         {
-            OnlineFeaturesBtn.IsVisible = !_settings.OfflineMode;
-            ApplyAnimationSetting();
-
-            // Only tear down and rebuild the backend when its architecture actually changed
-            // (LLamaSharp/Ollama/llama.cpp). Everything else — GPU mode, context size, theme,
-            // tool settings — used to unconditionally dispose the loaded model here, silently
-            // breaking an in-progress conversation over a completely unrelated setting change.
-            // Re-selecting the same model in the picker already forces a fresh load if someone
-            // wants a load-time setting (GPU mode, context size) applied immediately.
-            if (_settings.BackendType != oldBackendType) ReplaceBackend();
-
-            _ = RefreshModelsAsync();
+            if (section is not null) _settingsWin!.ShowSection(section);
+            return;
         }
+        var win = new SettingsWindow(_settings) { OpenSetupRequested = OpenSetup };
+        if (section is not null) win.ShowSection(section);
+        _settingsWin = win;
+        win.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_settingsWin, win)) _settingsWin = null;
+            if (win.Saved) ApplySavedSettings(win.BackendTypeChanged);
+        };
+        Helpers.ToolWindows.Show(win, this);
+    }
+
+    private void ApplySavedSettings(bool backendTypeChanged)
+    {
+        OnlineFeaturesBtn.IsVisible = !_settings.OfflineMode;
+        ApplyAnimationSetting();
+
+        // Only tear down and rebuild the backend when its architecture actually changed
+        // (built-in, classic, Ollama, llama.cpp). Everything else (GPU mode, context size, theme,
+        // tool settings) used to unconditionally dispose the loaded model here, silently
+        // breaking an in-progress conversation over a completely unrelated setting change.
+        // Re-selecting the same model in the picker already forces a fresh load if someone
+        // wants a load-time setting (GPU mode, context size) applied immediately.
+        if (backendTypeChanged) _backendSwapPending = true;
+        _modelRefreshPending = true;
+        if (!ModelIsFree && _backendSwapPending)
+            SetStatus("Settings saved. The new chat engine takes over when the current work finishes.");
+        ApplyPendingSettings();
+        _setupWin?.Recheck();
+    }
+
+    /// <summary>
+    /// Settings that touch the chat model (a new engine, the model list) wait until nothing is
+    /// using the model, now that Settings can be saved while a reply is being written.
+    /// Called from <see cref="UpdateChatAvailability"/> whenever that changes.
+    /// </summary>
+    private void ApplyPendingSettings()
+    {
+        if ((!_backendSwapPending && !_modelRefreshPending) || !ModelIsFree) return;
+        bool swap = _backendSwapPending;
+        _backendSwapPending = _modelRefreshPending = false;
+        if (swap) ReplaceBackend();
+        _ = RefreshModelsAsync();
     }
 
     /// <summary>Builds the backend for the current BackendType (after Settings, or the newcomer switch).</summary>

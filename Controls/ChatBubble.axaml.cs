@@ -222,15 +222,16 @@ public partial class ChatBubble : UserControl
         if (SendEditBtn is not null) SendEditBtn.IsEnabled = _vm?.CanRetry == true && !string.IsNullOrWhiteSpace(UserEditText.Text);
     }
 
-    private async void RememberBubble_Click(object? sender, RoutedEventArgs e)
+    private void RememberBubble_Click(object? sender, RoutedEventArgs e)
     {
         if (_vm is null || _vm.IsToolActivity || _vm.IsStreaming || string.IsNullOrWhiteSpace(_vm.Content)) return;
         if (TopLevel.GetTopLevel(this) is not Window owner) return;
         var selected = _vm.IsUser ? UserText.SelectedText : AssistantText.SelectedText;
         var draft = string.IsNullOrWhiteSpace(selected) ? _vm.Content : selected;
-        // Use the main window's store (isolated in tests), never a hard-coded %AppData% one.
-        var store = owner is MainWindow main ? main.Notes : new NotesStore();
-        await new NotesWindow(store, draft).ShowDialog(owner);
+        // The main window's Memory window (one, beside the chat) and store (isolated in tests),
+        // never a hard-coded %AppData% one.
+        if (owner is MainWindow main) { main.OpenMemory(draft); return; }
+        Helpers.ToolWindows.Show(new NotesWindow(new NotesStore(), draft), owner);
     }
 
     // Reading aloud lives in the main window (one voice for the whole chat).

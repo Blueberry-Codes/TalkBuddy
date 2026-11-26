@@ -2,8 +2,8 @@
         xmlns="https://github.com/avaloniaui"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:controls="using:TalkBuddy.Controls"
-        Title="Try a first chat (optional)" Width="620" Height="570" MinWidth="480" MinHeight="420" WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        Classes="hearth dialog">
+        Title="Try a first chat (optional)" Width="620" Height="570" MinWidth="480" MinHeight="420" WindowStartupLocation="CenterOwner"
+        Classes="hearth">
     <Window.Styles>
         <Style Selector="TextBlock.step">
             <Setter Property="FontSize" Value="12"/>

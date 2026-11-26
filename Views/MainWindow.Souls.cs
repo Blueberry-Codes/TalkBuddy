@@ -12,7 +12,7 @@ namespace TalkBuddy.Views;
 public partial class MainWindow
 {
     private bool _soulSampleActive;
-    private bool _soulsOpen;
+    private SoulsWindow? _soulsWin;
 
     private static string SoulsDir => Path.Combine(AppContext.BaseDirectory, "Souls");
 
@@ -23,31 +23,35 @@ public partial class MainWindow
         var dlg = new SoulPickerWindow(_souls.Souls, _settings.FavoriteSouls, _souls.Active?.Name, _saveSettings);
         var selected = await dlg.ShowDialog<SoulPreset?>(this);
         if (selected is not null) ApplySoul(selected);
-        else if (dlg.OpenLibraryRequested) await OpenSoulsAsync(startNew: false);
+        else if (dlg.OpenLibraryRequested) OpenSouls(startNew: false);
     }
 
-    private async void SoulManagerBtn_Click(object? sender, RoutedEventArgs e) => await OpenSoulsAsync(startNew: false);
+    private void SoulManagerBtn_Click(object? sender, RoutedEventArgs e) => OpenSouls(startNew: false);
 
-    private async void SoulForgeBtn_Click(object? sender, RoutedEventArgs e) => await OpenSoulsAsync(startNew: true);
+    private void SoulForgeBtn_Click(object? sender, RoutedEventArgs e) => OpenSouls(startNew: true);
 
-    private async Task OpenSoulsAsync(bool startNew)
+    /// <summary>
+    /// The Souls window, as an ordinary window beside the chat (only one; opening it again brings
+    /// it to the front). When it closes, the souls reload and its "Talk with" choice is applied.
+    /// </summary>
+    private void OpenSouls(bool startNew)
     {
-        if (_soulsOpen) return;
-        _soulsOpen = true;
         MorePopup.IsOpen = false;
-        try
+        if (Helpers.ToolWindows.Bring(_soulsWin)) return;
+        var win = new SoulsWindow(SoulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings, OnSoulRenamed,
+                                  activeName: _souls.Active?.Name, startNew: startNew,
+                                  animate: _settings.GentleAnimations, sayHello: SoulSayHelloAsync,
+                                  defaultVoice: _settings.VoiceName);
+        _soulsWin = win;
+        win.Closed += (_, _) =>
         {
-            var dlg = new SoulsWindow(SoulsDir, _settings.FavoriteSouls, _settings.LockedSouls, _saveSettings, OnSoulRenamed,
-                                      activeName: _souls.Active?.Name, startNew: startNew,
-                                      animate: _settings.GentleAnimations, sayHello: SoulSayHelloAsync,
-                                      defaultVoice: _settings.VoiceName);
-            var selected = await dlg.ShowDialog<SoulPreset?>(this);
+            if (ReferenceEquals(_soulsWin, win)) _soulsWin = null;
             LoadSouls();   // re-resolves the active soul via LastSoulName, which OnSoulRenamed keeps current
             RefreshRail(); // a soul may have a new glow
-            if (selected is not null) ApplySoul(_souls.FindByName(selected.Name) ?? selected);
+            if (win.ChosenSoul is { } selected) ApplySoul(_souls.FindByName(selected.Name) ?? selected);
             else UpdateStatus();
-        }
-        finally { _soulsOpen = false; }
+        };
+        Helpers.ToolWindows.Show(win, this);
     }
 
     /// <summary>One short "who are you?" reply as the given soul, for the Souls window's taste card.</summary>

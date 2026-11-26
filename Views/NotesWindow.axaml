@@ -4,7 +4,7 @@
         xmlns:controls="using:TalkBuddy.Controls"
         x:CompileBindings="False"
         Title="What I remember" Width="820" Height="600" MinWidth="640" MinHeight="500"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        WindowStartupLocation="CenterOwner"
         Classes="hearth">
 
     <!-- Hearth "What I remember": notes read like small letters on the left, the open note in a

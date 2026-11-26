@@ -280,13 +280,23 @@ public partial class SetupWindow : Window
         }
     }
 
-    private async void ToolsBtn_Click(object? sender, RoutedEventArgs e)
+    /// <summary>
+    /// Set by the main window so "Open Settings" brings up the one shared Settings window on its
+    /// Tools section (the main window re-runs these checks after a save). Without it, this window
+    /// opens its own Settings and re-checks when that closes.
+    /// </summary>
+    public Action<string>? OpenSettingsRequested { get; set; }
+
+    /// <summary>Runs every check again (after Settings were saved).</summary>
+    public void Recheck() => _ = RunAllChecksAsync();
+
+    private void ToolsBtn_Click(object? sender, RoutedEventArgs e)
     {
+        if (OpenSettingsRequested is { } open) { open("ToolsSection"); return; }
         var win = new SettingsWindow(_settings);
         win.ShowSection("ToolsSection");
-        await win.ShowDialog<bool?>(this);
-        // Re-check after settings might have changed
-        await RunAllChecksAsync();
+        win.Closed += (_, _) => Recheck();
+        Helpers.ToolWindows.Show(win, this);
     }
 
     private void RecheckBtn_Click(object? sender, RoutedEventArgs e)

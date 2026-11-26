@@ -36,9 +36,10 @@ public partial class ImageGenWindow : Window
     private MotionWindow? _motion;
     private bool _motionBusy;
 
-    private async void BringToLifeBtn_Click(object? sender, RoutedEventArgs e)
+    private void BringToLifeBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (_busy || _motion is not null || _lastBitmap is null) return;
+        if (Helpers.ToolWindows.Bring(_motion)) return;
+        if (_busy || _lastBitmap is null) return;
         string source;
         try
         {
@@ -49,14 +50,21 @@ public partial class ImageGenWindow : Window
         }
         catch (Exception ex) { ImgStatus.Text = "Couldn't prepare the picture: " + ex.Message; return; }
 
-        _motion = new MotionWindow(_settings, source, _saveSettings, PrepareGpuForVideoAsync, busy =>
+        var motion = new MotionWindow(_settings, source, _saveSettings, PrepareGpuForVideoAsync, busy =>
         {
             _motionBusy = busy;
             InferenceStateChanged?.Invoke();
             RefreshChatAvailability();
         }, GenerationsFolderPath);
-        try { await _motion.ShowDialog(this); }
-        finally { _motion = null; RefreshAlbum(); }
+        _motion = motion;
+        // An ordinary window, so the Lightbox stays usable while a clip is made (it won't paint
+        // while the video has the graphics card; Generate says so)
+        motion.Closed += (_, _) =>
+        {
+            if (ReferenceEquals(_motion, motion)) _motion = null;
+            if (!IsClosed) RefreshAlbum();
+        };
+        Helpers.ToolWindows.Show(motion, this);
     }
 
     /// <summary>
@@ -167,10 +175,12 @@ public partial class ImageGenWindow : Window
 
         // When the whole app is quitting (main window closing), don't reload the chat model just to
         // throw it away, and don't cancel this close: that would cancel the app's exit too.
-        bool appClosing = e.CloseReason is WindowCloseReason.OwnerWindowClosing or WindowCloseReason.ApplicationShutdown;
+        bool appClosing = e.CloseReason is WindowCloseReason.OwnerWindowClosing or WindowCloseReason.ApplicationShutdown
+                          || Helpers.ToolWindows.IsClosingWithApp(this);
+        _motion?.Close();   // Bring to life belongs to this Lightbox picture; it stops with it
         if (!appClosing && _llmWasUnloadedThisSession && _llmBackend != null
             && !_llmBackend.IsModelLoaded && !string.IsNullOrEmpty(_settings.LastModelPath)
-            && !_busy && !_chatBusy())
+            && !_busy && !_chatBusy() && !_motionBusy)   // a video still letting go of the card: chat wakes on the next message
         {
             // Reload the chat model before closing so the main chat window is ready immediately
             e.Cancel = true;
@@ -1249,7 +1259,7 @@ public partial class ImageGenWindow : Window
     public void RefreshChatAvailability()
     {
         bool chatBusy = _chatBusy();
-        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat);
+        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !_motionBusy);
         EnhanceBtn.IsEnabled = !chatBusy && !IsUsingInference;
         if (chatBusy && !IsUsingInference)
             ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
@@ -1270,6 +1280,11 @@ public partial class ImageGenWindow : Window
         if (_chatBusy() || _enhancing || _reloadingChat)
         {
             ImgStatus.Text = "Wait for the current reply to finish or stop it before generating. Browsing options is available now.";
+            return;
+        }
+        if (_motionBusy)
+        {
+            ImgStatus.Text = "Bring to life is making a video with the graphics card. You can paint again when it's done.";
             return;
         }
 

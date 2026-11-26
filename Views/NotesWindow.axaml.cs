@@ -38,6 +38,22 @@ public partial class NotesWindow : Window
         };
     }
 
+    /// <summary>
+    /// "Remember this" while Memory is already open: starts a new note with the text, unless a
+    /// note is being edited (that edit is kept; the caller says so). Returns whether it started.
+    /// </summary>
+    public bool TryStartDraft(string draft)
+    {
+        if (IsDirty || !_loaded) return false;
+        NotesList.SelectedIndex = -1;
+        _originalText = "";
+        NoteText.Text = draft;
+        StatusLabel.Text = "Edit this note if you like, then choose Save note.";
+        UpdateControls();
+        NoteText.Focus();
+        return true;
+    }
+
     private NotesStore.Entry? Selected => NotesList.SelectedItem as NotesStore.Entry;
     private bool IsDirty => (NoteText.Text ?? "") != _originalText;
 

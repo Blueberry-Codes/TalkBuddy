@@ -741,8 +741,17 @@ public partial class HowToWindow : Window
     /// <summary>Every topic name, for checks that the topic list and the texts match.</summary>
     internal static IReadOnlyCollection<string> TopicNames => _content.Keys;
 
-    private async void GuidedChatBtn_Click(object? sender, RoutedEventArgs e) =>
-        await new GuidedChatWindow(_useStarter).ShowDialog(this);
+    private GuidedChatWindow? _guide;
+
+    // The optional guide is an ordinary window beside Help and the chat (one at a time)
+    private void GuidedChatBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (Helpers.ToolWindows.Bring(_guide)) return;
+        var guide = new GuidedChatWindow(_useStarter);
+        _guide = guide;
+        guide.Closed += (_, _) => { if (ReferenceEquals(_guide, guide)) _guide = null; };
+        Helpers.ToolWindows.Show(guide, this);
+    }
 
     private void HelpTree_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
