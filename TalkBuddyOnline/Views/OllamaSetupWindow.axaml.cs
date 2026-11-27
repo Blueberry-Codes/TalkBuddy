@@ -72,7 +72,7 @@ public partial class OllamaSetupWindow : Window
             ServerLabel.Text       = "Not running";
             SetDot(ServerDot, "bad");
             InstalledLabel.Text    = "None yet";
-            // Keep download buttons enabled — if the user tries, the log will show a clear error
+            // Keep download buttons enabled: if the user tries, the log will show a clear error
             SetStatus("Ollama isn't installed. Install it, then press Check again.");
             return;
         }
@@ -190,7 +190,7 @@ public partial class OllamaSetupWindow : Window
             {
                 UseShellExecute = false,
                 CreateNoWindow  = true,
-            })) { } // dispose handle only — the process keeps running as a background service
+            })) { } // dispose handle only: the process keeps running as a background service
             // Poll until server responds or 8 seconds elapse
             for (var i = 0; i < 16 && !await IsServerRunningAsync(); i++)
                 await Task.Delay(500);
@@ -252,7 +252,7 @@ public partial class OllamaSetupWindow : Window
             using var proc = Process.Start(psi)
                 ?? throw new InvalidOperationException("Could not start ollama process.");
 
-            // Read stdout and stderr concurrently — Ollama sends progress to stderr
+            // Read stdout and stderr concurrently: Ollama sends progress to stderr
             // Task.Run so no synchronous work can ever run on the UI thread
             var t1 = Task.Run(() => StreamToLogAsync(proc.StandardOutput, ct));
             var t2 = Task.Run(() => StreamToLogAsync(proc.StandardError,  ct));

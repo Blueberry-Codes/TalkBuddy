@@ -1702,12 +1702,31 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
     // The length suits the picture model: CLIP-only SD 1.5 / SDXL read about 50 words, the rest far more
     var limit = typeof(MainWindow).GetMethod("PictureWordLimit", BindingFlags.NonPublic | BindingFlags.Static)!;
     var brief = typeof(MainWindow).GetMethod("PictureInstruction", BindingFlags.NonPublic | BindingFlags.Static)!;
+    int LimitOf(ModelArchInfo info) => (int)limit.Invoke(null, [info])!;
     int Limit(ModelArch a, bool sdxl = false) =>
-        (int)limit.Invoke(null, [new ModelArchInfo(a, a != ModelArch.AllInOne, false, false, false, false, false, "x", "y") { IsSdxl = sdxl }])!;
+        LimitOf(new ModelArchInfo(a, a != ModelArch.AllInOne, false, false, false, false, false, "x", "y") { IsSdxl = sdxl, ClipOnly = a == ModelArch.AllInOne });
     string Brief(bool bySoul, int words) => (string)brief.Invoke(null, [bySoul, "You are Pip, a cheerful otter.", words])!;
     Require(Limit(ModelArch.AllInOne) == 50 && Limit(ModelArch.AllInOne, sdxl: true) == 50, "SD 1.5 and SDXL get about 50 words.");
     Require(new[] { ModelArch.Flux, ModelArch.Sd3, ModelArch.ZImage, ModelArch.QwenImage, ModelArch.Flux2, ModelArch.CrossAttnDiT, ModelArch.Unknown }
         .All(a => Limit(a) == 80), "Models with big text readers keep up to 80 words.");
+    using (var hf = new Fixture())
+    {
+        // Read from the files themselves: SD 1.5 and SDXL keep CLIP inside; an all-in-one FLUX file (Kontext and the like) carries T5
+        var sd15 = ModelInspector.Inspect(WriteSafetensors(System.IO.Path.Combine(hf.Root, "dreamshaper.safetensors"),
+            ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3]),
+            ("cond_stage_model.transformer.text_model.embeddings.token_embedding.weight", [49408, 768]),
+            ("model.diffusion_model.input_blocks.1.1.transformer_blocks.0.attn1.to_q.weight", [320, 320])));
+        var sdxl = ModelInspector.Inspect(WriteSafetensors(System.IO.Path.Combine(hf.Root, "juggernaut.safetensors"),
+            ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3]),
+            ("conditioner.embedders.1.model.token_embedding.weight", [49408, 1280])));
+        var kontext = ModelInspector.Inspect(WriteSafetensors(System.IO.Path.Combine(hf.Root, "kontext-checkpoint.safetensors"),
+            ("first_stage_model.decoder.conv_in.weight", [512, 16, 3, 3]),
+            ("text_encoders.t5xxl.transformer.shared.weight", [32128, 4096]),
+            ("model.diffusion_model.double_blocks.0.img_attn.qkv.weight", [9216, 3072])));
+        Require(sd15 is { Arch: ModelArch.AllInOne, ClipOnly: true } && LimitOf(sd15) == 50, $"SD 1.5 file: {sd15}");
+        Require(sdxl is { Arch: ModelArch.AllInOne, ClipOnly: true, IsSdxl: true } && LimitOf(sdxl) == 50, $"SDXL file: {sdxl}");
+        Require(kontext is { Arch: ModelArch.AllInOne, ClipOnly: false } && LimitOf(kontext) == 80, $"An all-in-one file with T5 inside keeps 80 words: {kontext}");
+    }
     Require(Brief(false, 50).Contains("at most 50 words") && Brief(false, 50).Contains("most important things first"), Brief(false, 50));
     Require(Brief(true, 50).StartsWith("You are Pip, a cheerful otter.") && Brief(true, 50).Contains("at most 50 words") && Brief(true, 50).Contains("most important things first"), Brief(true, 50));
     Require(Brief(false, 80).Contains("at most 80 words") && !Brief(false, 80).Contains("most important things first")
@@ -1756,6 +1775,119 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
         Require(service.T5xxlPath == "" && service.ClipLPath == "", "A leftover T5 or CLIP never reaches the engine for FLUX.2.");
     }
     finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
+Check("Deleting a conversation asks first, and Keep it keeps it", () =>
+{
+    using var f = new Fixture();
+    var record = new ConversationRecord { Title = "Trip plans", Messages = [new(MessageRole.User, "Where should we go?")] };
+    f.Conversations.Save(record);
+    var main = OpenMain(f, new ControlledBackend());
+    var list = Find<ListBox>(main, "ConvoList");
+    list.SelectedIndex = 0; Drain();
+    var confirm = typeof(MainWindow).GetProperty("ConfirmDeleteConversation", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    string? asked = null;
+    confirm.SetValue(main, (Func<ConversationItemVM, Task<bool>>)(vm => { asked = vm.Title; return Task.FromResult(false); }));
+    Invoke(main, "ConvoDelete_Click", null, new RoutedEventArgs()); Drain();
+    Require(asked == "Trip plans" && f.Conversations.Load(record.Id) is not null && list.ItemCount == 1, "Keep it must leave the conversation alone.");
+    confirm.SetValue(main, (Func<ConversationItemVM, Task<bool>>)(_ => Task.FromResult(true)));
+    list.SelectedIndex = 0; Drain();
+    Invoke(main, "ConvoDelete_Click", null, new RoutedEventArgs());
+    Until(() => list.ItemCount == 0);
+    Require(f.Conversations.Load(record.Id) is null, "Delete removes it once confirmed.");
+    main.Close(); Drain();
+
+    var dialog = new DeleteConversationDialog("Trip plans");
+    dialog.Show(); Drain();
+    Require(Find<TextBlock>(dialog, "TitleText").Text!.Contains("Trip plans") && Find<AButton>(dialog, "KeepBtn").IsVisible
+        && Find<AButton>(dialog, "DeleteBtn").IsVisible, "The question names the conversation and offers Keep it and Delete.");
+    dialog.Close();
+});
+
+Check("Menu commands typed in full run (even with no chat model), and pinning a model to a soul can be undone", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    var input = Find<ATextBox>(main, "InputBox");
+    var send = Find<AButton>(main, "SendBtn");
+
+    // No chat model: ordinary words can't be sent, but a command can
+    typeof(MainWindow).GetField("_modelLoaded", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, false);
+    Invoke(main, "UpdateChatAvailability");
+    input.Text = "hello there"; Drain();
+    Require(!send.IsEnabled, "Words need a chat model.");
+    settings.JournalOpen = false;
+    input.Text = "/journal"; Drain();
+    Require(send.IsEnabled, "A command can be sent without a chat model.");
+    Click(send);
+    Require(settings.JournalOpen && input.Text == "" && backend.SendCount == 0, "/journal typed in full opens the journal instead of going to the model.");
+    input.Text = "/picture"; Drain();
+    Require(send.IsEnabled, "/picture needs no chat model either.");
+    input.Text = ""; Drain();
+    typeof(MainWindow).GetField("_modelLoaded", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, true);
+    Invoke(main, "UpdateChatAvailability");
+    Require((bool)typeof(MainWindow).GetMethod("IsCommandText", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [" /NEW "])!
+        && !(bool)typeof(MainWindow).GetMethod("IsCommandText", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, ["/newish"])!,
+        "Only the menu's own commands count.");
+
+    // Pin, then undo
+    var souls = (SoulManager)GetField(main, "_souls")!;
+    Require(souls.Active is not null, "A soul should be active.");
+    var pinText = Find<TextBlock>(main, "PinText");
+    Invoke(main, "PinModelBtn_Click", null, new RoutedEventArgs());
+    Require(settings.SoulModelBindings.ContainsKey(souls.Active!.Name) && pinText.Text!.StartsWith("Stop always using this model"), pinText.Text ?? "");
+    Invoke(main, "PinModelBtn_Click", null, new RoutedEventArgs());
+    Require(!settings.SoulModelBindings.ContainsKey(souls.Active.Name) && pinText.Text!.StartsWith("Always use this model"), "Clicking again undoes the pin: " + pinText.Text);
+    main.Close(); Drain();
+});
+
+Check("The Lightbox's enhance follows Settings and the picture model: soul or neutral writer, 50 words for SDXL", () =>
+{
+    using var f = new Fixture();
+    var models = System.IO.Path.Combine(f.Root, "Pictures"); Directory.CreateDirectory(models);
+    WriteSafetensors(System.IO.Path.Combine(models, "juggernautXL.safetensors"),
+        ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3]),
+        ("conditioner.embedders.1.model.token_embedding.weight", [49408, 1280]));
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    settings.ImageModelsFolder = models;
+    settings.LastImageModelName = "juggernautXL.safetensors";
+    settings.PictureEnhancement = "Off";
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    var prompt = Find<ATextBox>(studio, "PromptBox");
+    var status = Find<TextBlock>(studio, "ImgStatus");
+    void Enhance()
+    {
+        Click(Find<AButton>(studio, "EnhanceBtn"));
+        Until(() => !(bool)GetField(studio, "_enhancing")!);
+    }
+
+    prompt.Text = "a fox asleep in the snow";
+    Enhance();
+    Require(backend.SendCount == 1 && prompt.Text == "Final response", "Clicking enhance asks for it, even with the automatic setting Off.");
+    Require(backend.LastHistory[0].Content.StartsWith("You write descriptions for an image generation model")
+        && backend.LastHistory[0].Content.Contains("at most 50 words") && backend.LastHistory[1].Content == "Picture to paint: a fox asleep in the snow",
+        "An SDXL model gets the neutral writer's short brief: " + backend.LastHistory[0].Content);
+    Require(status.Text!.Contains("reads only about 50") && status.Text.Contains("Develop"), status.Text);
+
+    settings.PictureEnhancement = "Soul";
+    prompt.Text = "a lighthouse at dawn";
+    Enhance();
+    Require(backend.LastHistory[0].Content.Contains("Someone asked you to paint a picture") && status.Text!.Contains("rewrote your prompt"),
+        "By the soul: the soul writes it. " + status.Text);
+
+    backend.Fail = true;
+    prompt.Text = "a cabin in the woods";
+    Enhance();
+    Require(prompt.Text == "a cabin in the woods" && status.Text!.StartsWith("Couldn't enhance"), "A failed rewrite keeps the person's words: " + status.Text);
+    Require(Find<AButton>(studio, "EnhanceBtn").IsEnabled
+        && (bool)typeof(MainWindow).GetProperty("ModelIsFree", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!,
+        "Chat and enhance are free again afterwards.");
+    main.Close(); Drain();
 });
 
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>

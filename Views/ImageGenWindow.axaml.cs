@@ -42,6 +42,13 @@ public partial class ImageGenWindow : Window
     /// <summary>Opens the Video Studio, optionally with a picture to start from (set by the main window).</summary>
     public Action<string?>? OpenVideoStudioRequested { get; set; }
 
+    /// <summary>
+    /// "enhance": the main window rewrites the prompt with the chat model and the soul (Settings > Pictures), sized for
+    /// the picture model. Gets the prompt, the model's make-up and a progress line; gives the text, the soul's name
+    /// (null for the neutral writer) and, when nothing was written, why.
+    /// </summary>
+    public Func<string, ModelArchInfo, Action<string>, CancellationToken, Task<(string? Text, string? Writer, string? Note)>>? EnhanceRequested { get; set; }
+
     /// <summary>The Video Studio needs the card: let go of this Lightbox's picture engine (never mid-picture).</summary>
     public void ReleaseEngineForVideo()
     {
@@ -170,7 +177,7 @@ public partial class ImageGenWindow : Window
     // Parameterless constructor required by Avalonia AXAML compiler
     public ImageGenWindow() : this(new AppSettings()) { }
 
-    // imgGen is owned by MainWindow and shared across open/close cycles — do NOT dispose it here
+    // imgGen is owned by MainWindow and shared across open/close cycles: do NOT dispose it here
     public ImageGenWindow(AppSettings settings, ILocalModelBackend? llmBackend = null, ImageGenService? imgGen = null,
         Func<bool>? chatBusy = null, Action? saveSettings = null, Action? reloadSettings = null)
     {
@@ -194,7 +201,7 @@ public partial class ImageGenWindow : Window
 
     private void OnWindowClosing(object? sender, WindowClosingEventArgs e)
     {
-        if (_closingHandled) return; // Second Close() fired by ReloadLlmAndClose — let it through
+        if (_closingHandled) return; // Second Close() fired by ReloadLlmAndClose: let it through
 
         _generateCts?.Cancel();
         _enhanceCts?.Cancel();
@@ -377,7 +384,7 @@ public partial class ImageGenWindow : Window
             var fullPath  = string.IsNullOrEmpty(folder) ? f : Path.Combine(folder, f);
             var sizeBytes = File.Exists(fullPath) ? new FileInfo(fullPath).Length : 0L;
             var size      = sizeBytes > 0 ? FormatBytes(sizeBytes) : "";
-            // Tag GGUF image models as experimental (only here — GGUF is the normal,
+            // Tag GGUF image models as experimental (only here: GGUF is the normal,
             // fully-supported format for chat models, so the chat picker is untouched).
             // The built-in picture engine runs GGUF picture models fully; only the classic one is shaky.
             var isGguf = f.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine;
@@ -1045,7 +1052,7 @@ public partial class ImageGenWindow : Window
 
             if (step >= totalSteps)
             {
-                // All diffusion steps done — VAE decode still running (can take several seconds)
+                // All diffusion steps done: VAE decode still running (can take several seconds)
                 StopDotTimer();
                 StartDotTimer();
             }
@@ -1125,68 +1132,50 @@ public partial class ImageGenWindow : Window
             ImgStatus.Text = "Finish the current model operation before enhancing a prompt. You can still browse the options.";
             return;
         }
-        if (_llmBackend == null)
+        if (EnhanceRequested is not { } enhance)
         {
-            ImgStatus.Text = "No chat model backend available.";
-            return;
-        }
-        if (!_llmBackend.IsModelLoaded)
-        {
-            ImgStatus.Text = "Chat model not loaded. Load a model from the main window, then try Enhance.";
+            ImgStatus.Text = "Enhance works when the Lightbox is opened from TalkBuddy's chat window.";
             return;
         }
 
         var current = PromptBox.Text?.Trim() ?? "";
         if (string.IsNullOrEmpty(current))
         {
-            ImgStatus.Text = "Type a prompt first, then Enhance.";
+            ImgStatus.Text = "Type a prompt first, then enhance.";
             return;
         }
+        var modelPath = SelectedImageModelPath();
+        var arch = modelPath is not null && File.Exists(modelPath) ? _imgGen.InspectModel(modelPath) : ModelArchInfo.Unknown;
 
         _enhanceCts?.Cancel();
         _enhanceCts = new CancellationTokenSource();
+        var ct = _enhanceCts.Token;
         _enhancing = true;
         InferenceStateChanged?.Invoke();
         RefreshChatAvailability();
         EnhanceBtn.IsEnabled = false;
         EnhanceBtn.Content   = "enhancing...";
-        ImgStatus.Text       = "Enhancing prompt with chat model…";
+        ImgStatus.Text       = "Writing a detailed description…";
         LastSeedLabel.IsVisible = false;
+        void Stage(string line) => Dispatcher.UIThread.Post(() => { if (_enhancing) ImgStatus.Text = line; });
 
-        const string systemPrompt =
-            "You are a Stable Diffusion prompt expert. Expand and improve the user's prompt to produce a better image.\n" +
-            "Rules: keep the core subject and intent unchanged; add rich visual details (lighting, style, composition, materials, atmosphere); " +
-            "use comma-separated SD-style descriptors; return ONLY the improved prompt with no explanation, preamble, or quotes.";
-
-        var history = new List<ConversationMessage>
-        {
-            new(MessageRole.System, systemPrompt),
-            new(MessageRole.User,   current)
-        };
-
-        var result = new System.Text.StringBuilder();
-
-        void OnToken(string t) => result.Append(t);
-        void OnErr(string err)  => Dispatcher.UIThread.Post(() => ImgStatus.Text = $"Enhance error: {err}");
-
-        _llmBackend.OnToken    += OnToken;
-        _llmBackend.OnError    += OnErr;
         try
         {
-            await Task.Run(() => _llmBackend.SendAsync(history, _enhanceCts.Token));
-            var enhanced = result.ToString().Trim();
-            if (!string.IsNullOrEmpty(enhanced))
+            var (text, writer, note) = await enhance(current, arch, Stage, ct);
+            if (text is null)
+                ImgStatus.Text = $"Couldn't enhance the prompt: {note ?? "nothing came back"}. Your own words are still in the box.";
+            else if ((PromptBox.Text?.Trim() ?? "") != current)
+                ImgStatus.Text = "You changed the prompt while it was being rewritten, so your version was kept.";
+            else
             {
-                PromptBox.Text = enhanced;
-                ImgStatus.Text = "Prompt enhanced!";
+                PromptBox.Text = text;
+                ImgStatus.Text = EnhancedStatus(writer, text, MainWindow.PictureWordLimit(arch));
             }
         }
         catch (OperationCanceledException) { ImgStatus.Text = "Enhancement cancelled."; }
         catch (Exception ex)               { ImgStatus.Text = $"Enhance error: {ex.Message}"; }
         finally
         {
-            _llmBackend.OnToken -= OnToken;
-            _llmBackend.OnError -= OnErr;
             EnhanceBtn.IsEnabled = true;
             EnhanceBtn.Content   = "enhance";
             _enhanceCts?.Dispose();
@@ -1195,6 +1184,17 @@ public partial class ImageGenWindow : Window
             RefreshChatAvailability();
             InferenceStateChanged?.Invoke();
         }
+    }
+
+    /// <summary>The line after enhance: who wrote it, how long it is and, for older models, why it's short.</summary>
+    private string EnhancedStatus(string? writer, string text, int limit)
+    {
+        int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
+        var who = writer is null ? "Your prompt was expanded into a detailed description" : $"{writer} rewrote your prompt";
+        var size = limit == MainWindow.ShortPictureWords
+            ? $" ({words} words: this model reads only about {limit}, so the most important things come first)"
+            : $" ({words} words)";
+        return $"{who}{size}. Change anything you like, then {GenerateIdleLabel}.";
     }
 
     // Lock/unlock controls that must not change while a model is loading or generating
@@ -1454,7 +1454,7 @@ public partial class ImageGenWindow : Window
         catch (Exception ex)
         {
             // Prefer a plain-English diagnosis from the native sd.cpp log, then the raw
-            // native error, then the managed message — so the user sees the real cause
+            // native error, then the managed message, so the user sees the real cause
             // (wrong VAE type, missing Qwen3 encoder, unsupported gguf) not a generic crash.
             var diag   = _imgGen.DiagnoseLastFailure();
             var native = _imgGen.LastNativeError;
@@ -1463,12 +1463,12 @@ public partial class ImageGenWindow : Window
         }
         finally
         {
-            // Lazy reload — keep the LLM unloaded until Image Studio closes (or user chats).
+            // Lazy reload: keep the LLM unloaded until Image Studio closes (or user chats).
             // MainWindow.SendMessage will reload on demand if needed.
             if (_llmWasUnloadedThisSession)
             {
                 SwapStatus.Text          = "Chat model resting. It comes back when the Lightbox closes.";
-                SwapProgress.IsIndeterminate = false; // stop spinner — operation complete (success or fail)
+                SwapProgress.IsIndeterminate = false; // stop spinner: operation complete (success or fail)
                 SwapProgress.Value           = 0;
             }
 

@@ -88,25 +88,10 @@ public partial class MainWindow
         var key = system + "\n\n" + ask;
         if (_videoDescriptions.TryGetValue(key, out var known)) return new(known, by);
 
-        if (_backend is not { } backend || !_modelLoaded)
-            return new(null, null, "no chat model is loaded to write a detailed description");
-        if (backend is ILocalModelBackend { IsModelLoaded: false } local)
-        {
-            if (string.IsNullOrEmpty(_settings.LastModelPath))
-                return new(null, null, "no chat model is loaded to write a detailed description");
-            stage("Waking the chat model to write the description…");
-            try
-            {
-                using (BeginLoadingCard(_settings.LastModelPath))
-                    await local.LoadModelAsync(_settings.LastModelPath, ct);
-            }
-            catch (Exception ex) when (ex is not OperationCanceledException) { }
-            ct.ThrowIfCancellationRequested();
-            if (!local.IsModelLoaded) return new(null, null, "the chat model couldn't wake up to write a description");
-        }
+        if (await ReadyToWriteAsync(stage, ct) is { } notReady) return new(null, null, notReady);
 
         stage(bySoul ? $"{soulName} is describing the clip…" : "Writing a detailed description…");
-        var text = await WriteDescriptionAsync(backend, system, ask, ct);
+        var text = await WriteDescriptionAsync(_backend!, system, ask, ct);
         if (text is null) return new(null, null, "the chat model couldn't write a description just now");
         if (_videoDescriptions.Count >= 32) _videoDescriptions.Clear();
         _videoDescriptions[key] = text;

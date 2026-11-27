@@ -267,7 +267,7 @@
                             <StackPanel Grid.Column="4" Spacing="6">
                                 <TextBlock Classes="label" Text="Size"/>
                                 <TextBlock x:Name="SizeInfoText" FontSize="13" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
-                                <TextBlock Classes="hint" FontSize="11.5" Text="16 frames a second, the model's own speed."/>
+                                <TextBlock x:Name="FpsText" Classes="hint" FontSize="11.5" Text="16 frames a second, the model's own speed."/>
                             </StackPanel>
                         </Grid>
                     </Border>

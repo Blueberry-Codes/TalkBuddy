@@ -322,7 +322,7 @@
                             </WrapPanel>
                             <Rectangle Height="1" Fill="{DynamicResource GlassEdge}"/>
                             <Button x:Name="PinModelBtn" Theme="{StaticResource HearthRow}" HorizontalContentAlignment="Center"
-                                    Click="PinModelBtn_Click" ToolTip.Tip="Always use this model whenever this personality is chosen">
+                                    Click="PinModelBtn_Click" ToolTip.Tip="Always use this model whenever this personality is chosen. Click again to undo.">
                                 <StackPanel Orientation="Horizontal" Spacing="8" HorizontalAlignment="Center">
                                     <controls:HearthIcon Data="{StaticResource IconPin}" Size="15"/>
                                     <TextBlock x:Name="PinText" Text="Always use this model with this personality" FontSize="13"

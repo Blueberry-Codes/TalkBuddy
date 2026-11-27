@@ -76,7 +76,7 @@ public partial class ChatBubble : UserControl
             return;
         }
 
-        // Reset the pill in case this control is ever rebound from a tool-activity VM —
+        // Reset the pill in case this control is ever rebound from a tool-activity VM,
         // the branches must stay symmetric or a recycled control shows stale state.
         ToolPill.IsVisible = false;
         var isUser = _vm.Role == MessageRole.User;
@@ -188,7 +188,7 @@ public partial class ChatBubble : UserControl
         if (clipboard is not null)
             await clipboard.SetTextAsync(_vm.Content);
 
-        // Brief "copied" confirmation on the inline icon — the context-menu Copy has no
+        // Brief "copied" confirmation on the inline icon: the context-menu Copy has no
         // equivalent feedback today, but the icon button is the one users will watch.
         if (sender == CopyActionBtn)
         {
@@ -296,7 +296,7 @@ public partial class ChatBubble : UserControl
             StoppedTag.IsVisible   = _vm.IsStopped;
         }
 
-        // Action row appears once a reply has actually finished — not mid-stream, and
+        // Action row appears once a reply has actually finished: not mid-stream, and
         // not on an empty bubble. Regenerate is further gated to the one bubble MainWindow
         // has flagged as CanRegenerate (only ever the most recent assistant reply).
         var hasText = !string.IsNullOrEmpty(_vm.Content);

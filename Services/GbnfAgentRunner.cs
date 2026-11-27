@@ -107,13 +107,13 @@ public class GbnfAgentRunner
             var (actStart, actDone) = ActivityMessages(turn.Name, turn.ArgsJson);
             OnToolActivity?.Invoke(actStart);
 
-            // Confirm destructive writes — open_file and delete_file always require
+            // Confirm destructive writes: open_file and delete_file always require
             // confirmation regardless of the RequireConfirmationOnWrite setting
             var needsConfirm = turn.Name is "open_file" or "delete_file"
                 || (IsWriteOp(turn.Name) && _settings.RequireConfirmationOnWrite);
             if (needsConfirm && ConfirmWrite is not null)
             {
-                // move_file has src/dst args, not path/content — show both in the dialog
+                // move_file has src/dst args, not path/content: show both in the dialog
                 var path    = TryGetArg(turn.ArgsJson, "path")
                     ?? TryGetArg(turn.ArgsJson, "src") ?? turn.Name;
                 var content = turn.Name switch
@@ -135,7 +135,7 @@ public class GbnfAgentRunner
 
             var result = _executor.Execute(turn.Name, turn.ArgsJson, maxTier);
 
-            // Hard truncation — keeps context from exploding across multi-round loops
+            // Hard truncation: keeps context from exploding across multi-round loops
             if (result.Length > MaxResultChars)
                 result = result[..MaxResultChars] +
                     $"\n\n[Truncated: full result is {result.Length:N0} chars. Ask for a specific section if you need more.]";
@@ -150,7 +150,7 @@ public class GbnfAgentRunner
             }
 
             // delete_file's canned "✓ Sent to the Recycle Bin" pill would lie on failure
-            // (file not found / in use) or on the non-Windows permanent-delete path —
+            // (file not found / in use) or on the non-Windows permanent-delete path,
             // show the executor's actual message instead
             if (turn.Name == "delete_file" && !result.StartsWith("Sent to Recycle Bin", StringComparison.Ordinal))
                 actDone = result.StartsWith("Deleted permanently", StringComparison.Ordinal)
@@ -197,14 +197,14 @@ public class GbnfAgentRunner
     }
 
     // Generated from ToolExecutor.AllTools (filtered to the resolved tier) so this list can
-    // never drift out of sync with the executor — a hand-written copy here previously exposed
+    // never drift out of sync with the executor: a hand-written copy here previously exposed
     // only 6 of 12 tools, and a static list would ignore tiering entirely.
     private static string BuildToolSystemPrompt(int maxTier)
     {
         var sb = new StringBuilder();
         sb.Append("""
             You have access to files in the user's workspace folder.
-            You MUST respond with a single JSON object — nothing else, no prose before or after.
+            You MUST respond with a single JSON object: nothing else, no prose before or after.
 
             To reply to the user:
               {"type":"message","content":"your reply here"}

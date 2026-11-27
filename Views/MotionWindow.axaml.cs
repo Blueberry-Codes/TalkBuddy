@@ -90,9 +90,10 @@ public partial class MotionWindow : Window
             Block("Bring to life needs the built-in picture engine. The online helper can install it (Picture engine).");
             return;
         }
-        var models = VideoModels.Find(_settings);
+        // Bring to life runs Wan models only, so the Video Studio's last model counts only when it's one (it may be LTX)
+        var models = VideoModels.Find(_settings).Where(VideoModels.IsWan).ToList();
         var pick = models.FirstOrDefault(m => string.Equals(Path.GetFileName(m), _settings.LastVideoModelName, StringComparison.OrdinalIgnoreCase))
-                   ?? models.FirstOrDefault(VideoModels.IsWan);
+                   ?? models.FirstOrDefault();
         if (pick is null)
         {
             Block($"No video model yet. Put a Wan model (for example Wan2.2-TI2V-5B, about 5 GB) in {VideoModels.Folder(_settings)}.");

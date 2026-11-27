@@ -40,7 +40,7 @@ public class LlamaCppBackend : ILLMBackend
             {
                 var id          = m.GetProperty("id").GetString() ?? "";
                 var displayName = Path.GetFileName(id) is { Length: > 0 } fn ? fn : id;
-                // The server usually returns "id" as a real local path to the loaded GGUF —
+                // The server usually returns "id" as a real local path to the loaded GGUF,
                 // if so we can get its exact size (needed for tool-tiering); otherwise 0
                 // (ToolTiering treats unknown size as "assume Standard").
                 var sizeBytes = File.Exists(id) ? new FileInfo(id).Length : 0;
@@ -50,7 +50,7 @@ public class LlamaCppBackend : ILLMBackend
         }
         catch
         {
-            // Server not reachable — fall back to scanning local GGUF folder so the
+            // Server not reachable: fall back to scanning local GGUF folder so the
             // picker shows something useful even if the server hasn't started yet.
         }
 

@@ -90,7 +90,7 @@ public class LLamaSharpBackend : ILocalModelBackend
         // Crash flag: written before the native load, deleted once the process survives it.
         // If the app hard-crashes inside LLamaWeights.LoadFromFile (uncatchable native AV),
         // the file persists and the next startup skips auto-loading this model. Living here
-        // means every load path — picker, auto-load, CPU retry, implicit reload — is covered.
+        // means every load path (picker, auto-load, CPU retry, implicit reload) is covered.
         try { File.WriteAllText(AppSettings.LoadFlagPath, ggufPath); } catch { }
         try
         {
@@ -99,7 +99,7 @@ public class LLamaSharpBackend : ILocalModelBackend
         }
         catch (Exception ex) when (_lastParams.GpuLayerCount != 0 && IsGpuError(ex))
         {
-            // GPU/CUDA/OOM — retry silently on CPU before surfacing an error
+            // GPU/CUDA/OOM: retry silently on CPU before surfacing an error
             OnLoadStatus?.Invoke("GPU load failed, retrying on CPU…");
             _lastParams = new ModelParams(ggufPath)
             {
@@ -144,7 +144,7 @@ public class LLamaSharpBackend : ILocalModelBackend
         long fileSize = new FileInfo(ggufPath).Length;
         long needed   = (long)(fileSize * 1.15); // 15% overhead for KV cache / activations
 
-        // Read exact layer count from GGUF header — fast, only reads the header section
+        // Read exact layer count from GGUF header: fast, only reads the header section
         var meta       = GgufReader.Read(ggufPath);
         int blockCount = meta?.BlockCount ?? EstimateBlockCount(fileSize);
 
@@ -191,7 +191,7 @@ public class LLamaSharpBackend : ILocalModelBackend
 
         if (gpus.Count > 1 && totalVram >= needed)
         {
-            // Multi-GPU layer split — proportional to each GPU's VRAM
+            // Multi-GPU layer split: proportional to each GPU's VRAM
             var splits = new float[gpus.Count];
             for (int i = 0; i < gpus.Count; i++)
                 splits[i] = (float)(gpus[i].VramBytes / 1_073_741_824.0);
@@ -224,7 +224,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             };
         }
 
-        // Less than 25% of model fits — not worth the GPU overhead
+        // Less than 25% of model fits: not worth the GPU overhead
         OnLoadStatus?.Invoke($"Auto: CPU only · model too large for {gpus[bestGpuIndex].Name} ({bestSingle / 1_073_741_824.0:F1} GB)");
         return new ModelParams(ggufPath)
         {
@@ -381,7 +381,7 @@ public class LLamaSharpBackend : ILocalModelBackend
             prompt = BuildChatMLFallback(history);
         }
 
-        // StatelessExecutor creates a fresh context per call — no accumulated state.
+        // StatelessExecutor creates a fresh context per call: no accumulated state.
         // This is slower for long conversations but never gets into a degenerate state.
         var executor = new StatelessExecutor(_weights, _lastParams);
 

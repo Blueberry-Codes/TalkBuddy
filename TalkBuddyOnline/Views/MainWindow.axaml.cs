@@ -68,8 +68,8 @@ public partial class MainWindow : Window
     {
         var exe = Services.EngineInstaller.InstalledPictureEngine();
         PictureEngineStatus.Text = exe is not null
-            ? $"Installed ({Path.GetFileName(Path.GetDirectoryName(exe))}). TalkBuddy paints with it in its own program, so a model that's too big can't crash TalkBuddy. Check for a newer one any time."
-            : "Paints pictures (and later video) in its own program, so a model that's too big can't crash TalkBuddy. About 1 GB with an NVIDIA card, 30 MB otherwise.";
+            ? $"Installed ({Path.GetFileName(Path.GetDirectoryName(exe))}). TalkBuddy makes pictures and video with it in its own program, so a model that's too big can't crash TalkBuddy. Check for a newer one any time."
+            : "Makes pictures and video in its own program, so a model that's too big can't crash TalkBuddy. About 1 GB with an NVIDIA card, 30 MB otherwise.";
         PictureEngineBtn.Content = exe is not null ? "Check for newer" : "Install";
     }
 

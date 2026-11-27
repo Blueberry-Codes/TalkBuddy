@@ -114,7 +114,7 @@
                             <StackPanel Orientation="Horizontal" Spacing="9">
                                 <controls:HearthIcon Data="{StaticResource IconPicture}" Size="14" VerticalAlignment="Center"
                                                      TextElement.Foreground="{DynamicResource TextAccent}"/>
-                                <TextBlock Text="Pictures and video" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                <TextBlock Text="Pictures" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextPrimary}"/>
                             </StackPanel>
                         </TreeViewItem.Header>
@@ -125,11 +125,24 @@
                         <TreeViewItem Header="Changing a Photo"/>
                         <TreeViewItem Header="Pictures in Chat"/>
                         <TreeViewItem Header="Prompt Enhancement"/>
-                        <TreeViewItem Header="Bring to Life"/>
-                        <TreeViewItem Header="Video Studio"/>
+                        <TreeViewItem Header="How Long Should a Description Be?"/>
                         <TreeViewItem Header="Your Album and Seeds"/>
                         <TreeViewItem Header="Styles and VAEs"/>
                         <TreeViewItem Header="Pictures and Chat Together"/>
+                    </TreeViewItem>
+
+                    <TreeViewItem>
+                        <TreeViewItem.Header>
+                            <StackPanel Orientation="Horizontal" Spacing="9">
+                                <controls:HearthIcon Data="{StaticResource IconPlay}" Size="14" VerticalAlignment="Center"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <TextBlock Text="Video" FontWeight="SemiBold" FontSize="13" VerticalAlignment="Center"
+                                           Foreground="{DynamicResource TextPrimary}"/>
+                            </StackPanel>
+                        </TreeViewItem.Header>
+                        <TreeViewItem Header="Video Studio"/>
+                        <TreeViewItem Header="Video Models"/>
+                        <TreeViewItem Header="Bring to Life"/>
                     </TreeViewItem>
 
                     <TreeViewItem>

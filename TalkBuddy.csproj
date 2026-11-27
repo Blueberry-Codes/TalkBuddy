@@ -13,7 +13,7 @@
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <!-- StableDiffusion.NET.Backend.Cpu ships avx/avx2/avx512 variants of stable-diffusion.dll;
-         the SDK picks the best one at runtime — suppress the publish conflict error. -->
+         the SDK picks the best one at runtime: suppress the publish conflict error. -->
     <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
@@ -58,11 +58,11 @@
     <!-- Bundled fonts (Fraunces, SIL OFL 1.1: see Assets/Fonts/OFL.txt) so Hearth works fully offline -->
     <AvaloniaResource Include="Assets\Fonts\*.ttf" />
 
-    <!-- Exclude ALL .xaml files — old WPF backups in _archive/; not processed by Avalonia pipeline -->
+    <!-- Exclude ALL .xaml files: old WPF backups in _archive/; not processed by Avalonia pipeline -->
     <AvaloniaResource Remove="**\*.xaml" />
     <Page Remove="**\*.xaml" />
 
-    <!-- Exclude _archive/ — dead/legacy files kept for reference only -->
+    <!-- Exclude _archive/: dead/legacy files kept for reference only -->
     <Compile Remove="_archive\**\*.cs" />
     <AvaloniaResource Remove="_archive\**\*.axaml" />
     <AvaloniaXaml Remove="_archive\**\*.axaml" />
@@ -71,9 +71,9 @@
     <Compile Remove="ClaudeTheExplorer\**\*.cs" />
     <!-- Standalone regression checks have their own entry point. -->
     <Compile Remove="Tests\**\*.cs" />
-    <!-- Exclude SoulForge — it's a separate standalone console csproj at the repo root -->
+    <!-- Exclude SoulForge: it's a separate standalone console csproj at the repo root -->
     <Compile Remove="SoulForge\**\*.cs" />
-    <!-- Exclude companion app — it's a separate csproj -->
+    <!-- Exclude companion app: it's a separate csproj -->
     <Compile Remove="TalkBuddyOnline\**\*.cs" />
     <AvaloniaResource Remove="TalkBuddyOnline\**\*.axaml" />
     <AvaloniaXaml Remove="TalkBuddyOnline\**\*.axaml" />

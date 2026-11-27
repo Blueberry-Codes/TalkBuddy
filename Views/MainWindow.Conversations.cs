@@ -82,7 +82,7 @@ public partial class MainWindow
         _currentConvo.Attachments = Documents.Items.ToList();
         _store.Save(_currentConvo);
 
-        // Update existing VM in-place — same object is in both _allConvos and _filteredConvos,
+        // Update existing VM in-place: same object is in both _allConvos and _filteredConvos,
         // so INPC propagates to the UI without any collection-change events that could
         // disturb ListBox selection state during a load.
         var existing = _allConvos.FirstOrDefault(v => v.Id == _currentConvo.Id);
@@ -93,7 +93,7 @@ public partial class MainWindow
         }
         else
         {
-            // Brand-new conversation — insert at top of both lists
+            // Brand-new conversation: insert at top of both lists
             var newVm = ToVM(_currentConvo);
             _allConvos.Insert(0, newVm);
             var term = ConvoSearch.Text ?? "";
@@ -141,7 +141,7 @@ public partial class MainWindow
             }
             if (_chat.GetHistory().LastOrDefault()?.Role == MessageRole.User)
             {
-                const string missing = "This question has no saved reply. Use Retry below your message to try again.";
+                const string missing = "This question has no saved reply. Use \"try again\" below your message.";
                 _chat.AddAssistantMessage("", failure: missing);
                 _bobbles.Add(new ChatBubbleVM { Role = MessageRole.Assistant, FailureMessage = missing });
             }
@@ -231,11 +231,18 @@ public partial class MainWindow
         _suppressConvoChange = false;
     }
 
-    private void ConvoDelete_Click(object? sender, RoutedEventArgs e)
+    /// <summary>Asks before a conversation is deleted (deleting can't be undone). Swapped out by the headless checks.</summary>
+    internal Func<ConversationItemVM, Task<bool>>? ConfirmDeleteConversation { get; set; }
+
+    private async void ConvoDelete_Click(object? sender, RoutedEventArgs e)
     {
         if (!_isIdle) return;
         // Right-clicking a ListBoxItem selects it first, so SelectedItem is the target.
         if (ConvoList.SelectedItem is not ConversationItemVM vm) return;
+
+        var ask = ConfirmDeleteConversation
+                  ?? (async item => await new DeleteConversationDialog(item.Title).ShowDialog<bool?>(this) == true);
+        if (!await ask(vm) || !_isIdle) return;
 
         _store.Delete(vm.Id);
         _allConvos.Remove(vm);

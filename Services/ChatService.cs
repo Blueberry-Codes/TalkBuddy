@@ -69,7 +69,7 @@ public class ChatService
     {
         // Remove the last user message AND everything after it (the assistant reply,
         // tool results). The caller re-sends the returned text, which re-adds the user
-        // message — removing only the assistant reply would duplicate the user turn.
+        // message: removing only the assistant reply would duplicate the user turn.
         var lastUser = _history.FindLastIndex(m => m.Role == MessageRole.User);
         if (lastUser < 0) return null;
         var text = _history[lastUser].Content;

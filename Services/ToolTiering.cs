@@ -31,7 +31,7 @@ public static class ToolTiering
     public const int Full     = 3;
 
     // Sentinel returned when the user has turned tiering off entirely (AppSettings.ToolTieringEnabled
-    // = false) — every tool is <= this, including any tier added above Full in the future.
+    // = false): every tool is <= this, including any tier added above Full in the future.
     public const int Unlimited = int.MaxValue;
 
     /// <summary>Resolves the max tool tier for the given settings and active model.</summary>
@@ -48,7 +48,7 @@ public static class ToolTiering
     }
 
     /// <summary>True if the named tool is allowed at the given tier ceiling (unknown tool names
-    /// pass through — ToolExecutor's own switch reports "Unknown tool" for those).</summary>
+    /// pass through: ToolExecutor's own switch reports "Unknown tool" for those).</summary>
     public static bool IsAllowed(string toolName, int maxTier)
     {
         var tool = ToolExecutor.AllTools.FirstOrDefault(t => t.Name == toolName);
@@ -66,12 +66,12 @@ public static class ToolTiering
     /// as the tool result, so both the model and the user understand why nothing happened.</summary>
     public static string BlockedMessage(string toolName, int maxTier) =>
         $"The \"{toolName}\" tool isn't turned on right now; only {TierLabel(maxTier)} tools are " +
-        "available for this model. To allow more, open Settings → Agent Tools → Tool Set.";
+        "available for this model. To allow more, open Settings, Tools, \"How many tools.\"";
 
     private static int AutoTierForModel(ModelInfo? model)
     {
         var bytes = model?.SizeBytes ?? 0;
-        // Unknown size (e.g. a remote llama.cpp server that didn't report one) — assume
+        // Unknown size (e.g. a remote llama.cpp server that didn't report one): assume
         // Standard rather than either extreme; safer than guessing Full, more useful than Basic.
         if (bytes <= 0) return Standard;
         if (bytes < BasicMaxBytes) return Basic;

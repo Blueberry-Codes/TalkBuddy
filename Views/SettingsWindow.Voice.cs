@@ -38,7 +38,7 @@ public partial class SettingsWindow
             (true, true) => "Ready. Click the microphone beside the message box to talk, and \"listen\" under any reply to hear it.",
             (true, false) => "TalkBuddy can speak, but can't listen yet: the online helper's Voice card downloads the listening model.",
             (false, true) => "TalkBuddy can listen, but can't speak yet: the online helper's Voice card downloads the speaking model.",
-            _ => "Voice needs two files first, about 230 MB together. The online helper's Voice card downloads them, once; after that everything works offline.",
+            _ => "Voice needs two files first, about 225 MB together. The online helper's Voice card downloads them, once; after that everything works offline.",
         };
         VoiceSampleBtn.IsEnabled = speaking;
     }

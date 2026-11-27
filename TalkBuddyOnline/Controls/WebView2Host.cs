@@ -18,7 +18,7 @@ public class WebView2Host : NativeControlHost
     private string  _pendingUrl  = "about:blank";
     private bool    _ready;
 
-    // Allowed navigation hosts — everything else is cancelled
+    // Allowed navigation hosts: everything else is cancelled
     private static readonly string[] AllowedHosts =
     {
         "huggingface.co",

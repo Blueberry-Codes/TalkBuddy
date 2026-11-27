@@ -252,6 +252,7 @@ public partial class MainWindow
         var text = InputBox.Text ?? "";
         if (text == "/") CommandPopup.IsOpen = true;
         else if (CommandPopup.IsOpen && (!text.StartsWith('/') || text.Contains(' '))) CommandPopup.IsOpen = false;   // "/picture a fox": typing the description
+        RefreshSendButton();   // a command can be sent with no chat model
     }
 
     /// <summary>"/picture" from the menu: start the command in the composer so the person types what to paint.</summary>

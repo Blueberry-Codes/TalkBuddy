@@ -114,11 +114,11 @@ public static class GpuInfo
     {
         var result = new List<DiscreteGpu>();
 
-        // 1. NVIDIA via nvidia-smi — most accurate source for NVIDIA cards on all platforms
+        // 1. NVIDIA via nvidia-smi: most accurate source for NVIDIA cards on all platforms
         var nvGpus = TryNvidiaSmi();
         result.AddRange(nvGpus);
 
-        // 2. Registry for AMD / Intel discrete — filtered to exclude integrated GPUs
+        // 2. Registry for AMD / Intel discrete: filtered to exclude integrated GPUs
         var regGpus = ReadRegistryGpus(skipNvidia: nvGpus.Count > 0);
         result.AddRange(regGpus);
 
@@ -164,7 +164,7 @@ public static class GpuInfo
                 result.Add(new DiscreteGpu(name, mib * 1024 * 1024, idx++, GpuVendor.Nvidia));
             }
         }
-        catch { /* nvidia-smi not found or failed — silently skip */ }
+        catch { /* nvidia-smi not found or failed: silently skip */ }
         return result;
     }
 
@@ -205,7 +205,7 @@ public static class GpuInfo
                     _                           => 0L,
                 };
 
-                if (bytes < 512L * 1024 * 1024) continue; // skip < 512 MB — likely shared/bogus
+                if (bytes < 512L * 1024 * 1024) continue; // skip < 512 MB: likely shared/bogus
 
                 var vendor = devName.Contains("AMD",    StringComparison.OrdinalIgnoreCase) ||
                              devName.Contains("Radeon", StringComparison.OrdinalIgnoreCase)
@@ -221,7 +221,7 @@ public static class GpuInfo
         return result;
     }
 
-    // Known integrated GPU name patterns — skip these in registry scan
+    // Known integrated GPU name patterns: skip these in registry scan
     private static bool IsIntegratedGpu(string name) =>
         string.IsNullOrEmpty(name) ||
         name.Contains("Intel UHD",         StringComparison.OrdinalIgnoreCase) ||
@@ -273,7 +273,7 @@ public static class GpuInfo
     [SupportedOSPlatform("macos")]
     private static List<DiscreteGpu> DetectMac()
     {
-        // Apple Silicon uses unified memory — the full RAM pool is available to Metal.
+        // Apple Silicon uses unified memory: the full RAM pool is available to Metal.
         // Report total available RAM so the Auto algorithm sees the correct budget.
         long totalRam = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes;
         return [new DiscreteGpu("Apple Unified Memory", totalRam, 0, GpuVendor.Apple)];

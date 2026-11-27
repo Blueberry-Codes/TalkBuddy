@@ -81,7 +81,7 @@ public class ChatBubbleVM : INotifyPropertyChanged
     public event Action<string>? EditRequested;
     public void RequestEdit(string text) { if (CanRetry && !string.IsNullOrWhiteSpace(text)) EditRequested?.Invoke(text); }
 
-    // True only for the single most recent assistant bubble eligible for Regenerate —
+    // True only for the single most recent assistant bubble eligible for Regenerate,
     // set/cleared by MainWindow.RefreshBubbleActions, never by the bubble itself.
     private bool _canRegenerate;
     public bool CanRegenerate

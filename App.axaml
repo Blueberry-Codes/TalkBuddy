@@ -76,7 +76,7 @@
         <FontWeight x:Key="ReplyWeight">Normal</FontWeight>
         <x:Double x:Key="ReplyFontSize">14</x:Double>
 
-        <!-- ── Theme palette (Dark defaults — updated at runtime by App.ApplyTheme) ── -->
+        <!-- ── Theme palette (Dark defaults: updated at runtime by App.ApplyTheme) ── -->
         <!-- Surfaces -->
         <SolidColorBrush x:Key="AppBg"      Color="#060A12"/>
         <SolidColorBrush x:Key="ChromeBg"   Color="#0D1526"/>

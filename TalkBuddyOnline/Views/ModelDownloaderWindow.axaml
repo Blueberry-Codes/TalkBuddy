@@ -143,6 +143,12 @@
                                 <TextBlock Classes="what" Text="For the Video Studio: Wan, LTX-2, HunyuanVideo 1.5, LingBot"/>
                             </StackPanel>
                         </RadioButton>
+                        <RadioButton x:Name="RbStyle" GroupName="ModelType" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="Style (LoRA)"/>
+                                <TextBlock Classes="what" Text="A small add-on that teaches a picture or video model a look or subject (.safetensors)"/>
+                            </StackPanel>
+                        </RadioButton>
                         <RadioButton x:Name="RbVae" GroupName="ModelType" Click="TypeChanged">
                             <StackPanel>
                                 <TextBlock Classes="kind" Text="VAE"/>

@@ -30,6 +30,12 @@ public sealed record ModelArchInfo(
     public bool IsSdxl { get; init; }
 
     /// <summary>
+    /// Reads words only with CLIP (classic SD 1.x/2.x/SDXL checkpoints), about 75 word pieces at a time. False for
+    /// all-in-one files that carry T5 or a language model inside (SD3, FLUX Kontext and the like).
+    /// </summary>
+    public bool ClipOnly { get; init; }
+
+    /// <summary>
     /// The exact VAE family, read from the model's picture input (see <see cref="PartDetective.Refine"/>),
     /// or the family's usual one when the header can't be read. Unknown when there's no rule.
     /// </summary>
@@ -50,7 +56,7 @@ public sealed record ModelArchInfo(
 /// </summary>
 public static class ModelInspector
 {
-    // Tensor-name signatures we look for (substring match — works for both
+    // Tensor-name signatures we look for (substring match: works for both
     // safetensors keys and gguf tensor-info names which sd.cpp keeps ASCII).
     private const string SigFirstStage   = "first_stage_model";        // baked-in VAE (SD/SDXL)
     private const string SigConditioner  = "conditioner.embedders";    // baked-in CLIP (SDXL)
@@ -94,14 +100,19 @@ public static class ModelInspector
         var hasVae = s.FirstStage;
         var hasTe  = s.Conditioner || s.TextEncoders;
 
-        // All-in-one checkpoint (classic SD/SDXL) — VAE + text encoder baked in.
+        // All-in-one checkpoint (classic SD/SDXL): VAE + text encoder baked in.
         // This is the path that already works; keep loading it via WithModelPath.
-        // Labels are intentionally generic (no brand names) — we can reliably detect what a
+        // Labels are intentionally generic (no brand names): we can reliably detect what a
         // model NEEDS, but not always its exact marketing name, so we lead with the requirement
         // (VAE type + encoder) which is what the user acts on.
         if (hasVae && hasTe)
             return new ModelArchInfo(ModelArch.AllInOne, false, false, false, false, false, false,
-                "All-in-one checkpoint", "nothing: VAE and text encoder are built in") { IsSdxl = s.Sdxl };
+                "All-in-one checkpoint", "nothing: VAE and text encoder are built in")
+            {
+                IsSdxl = s.Sdxl,
+                // SD/SDXL keep CLIP under cond_stage_model / conditioner; files with text_encoders or a DiT inside carry more
+                ClipOnly = !s.TextEncoders && !s.DoubleBlocks && !s.JointBlocks && !s.Flux2,
+            };
 
         // Diffusion-only file (or partial). Pick the family from the diffusion tensors
         // so we can name the exact companion files required. Order matters: test the
@@ -128,7 +139,7 @@ public static class ModelInspector
 
         // Cross-attention DiT with an LLM adapter (e.g. animeStudio/novaReality). Verified
         // from sd.cpp load errors: this family expects a Wan/temporal-style VAE (tensors like
-        // first_stage_model.*.time_conv), NOT a Flux/SD VAE — so it must be flagged differently
+        // first_stage_model.*.time_conv), NOT a Flux/SD VAE, so it must be flagged differently
         // from true single-stream Z-Image, which uses a Flux-style VAE.
         if (s.LlmAdapter || (s.Adaln && s.CrossAttn))
             return new ModelArchInfo(ModelArch.CrossAttnDiT, true, needVae, NeedsLlm: true, false, false, false,

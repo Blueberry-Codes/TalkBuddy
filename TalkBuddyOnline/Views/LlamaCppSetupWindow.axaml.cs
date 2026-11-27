@@ -312,7 +312,7 @@ public partial class LlamaCppSetupWindow : Window
             _ = Task.Run(() => DrainServerOutputAsync(outReader));
             _ = Task.Run(() => DrainServerOutputAsync(errReader));
 
-            // Poll until the server responds — model loading can take several minutes for large GGUF files
+            // Poll until the server responds: model loading can take several minutes for large GGUF files
             SetStatus("Loading model… this can take several minutes for large files");
             for (int i = 0; i < 240 && !await IsServerRunningAsync(); i++)
             {
@@ -553,7 +553,7 @@ public partial class LlamaCppSetupWindow : Window
                 var dest = Path.GetFullPath(Path.Combine(destDir, rel.Replace('/', Path.DirectorySeparatorChar)));
 
                 // Zip-slip guard: an entry named "..\..\evil.exe" (or an absolute path) must
-                // never write outside the destination folder — skip it rather than extract it
+                // never write outside the destination folder: skip it rather than extract it
                 if (!dest.StartsWith(destRoot, StringComparison.OrdinalIgnoreCase)) continue;
 
                 Directory.CreateDirectory(Path.GetDirectoryName(dest)!);

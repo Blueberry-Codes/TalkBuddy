@@ -165,6 +165,10 @@ public partial class MainWindow
                 if (slug.Length > 40) slug = slug[..40].TrimEnd('_');
                 var path = Path.Combine(ChatPicturesFolder, $"talkbuddy_{DateTime.Now:yyyyMMdd_HHmmss}_{slug}.png");
                 finished.Save(path, PngBitmapEncoderOptions.Default);
+                // The recipe beside it, as the Lightbox writes: the album brings these words back, and the Video Studio
+                // knows what a start picture shows
+                ImageGenWindow.WriteRecipe(path, new ImageGenWindow.PictureRecipe(paintWith, "", Path.GetFileName(modelPath), -1,
+                    p.Width, p.Height, p.Steps, (float)p.CfgScale, p.SamplerName, "Chat", null, DateTime.Now));
                 return path;
             });
         }
@@ -196,7 +200,7 @@ public partial class MainWindow
         {
             var message = stopped
                 ? "Stopped before the picture was finished. You can retry."
-                : $"Couldn't paint this: {failure ?? "the engine finished without a picture"}. Use Retry below your message to try again.";
+                : $"Couldn't paint this: {failure ?? "the engine finished without a picture"}. Use \"try again\" below your message.";
             var preview = bubble.Picture; bubble.Picture = null; preview?.Dispose();
             bubble.FailureMessage = message;
             bubble.IsStopped = stopped;
@@ -223,16 +227,16 @@ public partial class MainWindow
         await LoadModelAsync(model, preserveConversation: true);
     }
 
-    private const int ShortPictureWords = 50, LongPictureWords = 80;
+    internal const int ShortPictureWords = 50, LongPictureWords = 80;
 
     /// <summary>
     /// How long a picture's description may be. Classic Stable Diffusion 1.5 and SDXL checkpoints read words with CLIP,
     /// which takes about 75 word pieces (roughly 50 words) at a time; the engine reads longer prompts in chunks, but
     /// words past the first chunk count for less. FLUX, SD3, Z-Image, Qwen-Image and FLUX.2 read with T5 or a language
-    /// model and take far more. (A rare all-in-one SD3 file with T5 inside also gets the short brief; it still paints well.)
+    /// model and take far more, also when packed into one all-in-one file (<see cref="ModelArchInfo.ClipOnly"/> tells them apart).
     /// </summary>
     internal static int PictureWordLimit(ModelArchInfo arch) =>
-        arch.Arch == ModelArch.AllInOne ? ShortPictureWords : LongPictureWords;
+        arch.Arch == ModelArch.AllInOne && arch.ClipOnly ? ShortPictureWords : LongPictureWords;
 
     /// <summary>The /picture brief: the soul's own prompt with an artist's brief after it, or a neutral writer.</summary>
     internal static string PictureInstruction(bool bySoul, string? soulPrompt, int words)
@@ -257,6 +261,51 @@ public partial class MainWindow
     /// </summary>
     private Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, int words, CancellationToken ct) =>
         WriteDescriptionAsync(backend, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, words), $"Picture to paint: {description}", ct);
+
+    /// <summary>
+    /// The Lightbox's "enhance" button: rewrites its prompt for the chosen picture model's length. The soul writes when
+    /// Settings say "By the soul", otherwise the neutral writer (clicking the button is asking for it, so Off still
+    /// writes). A chat model the Lightbox rested for a picture wakes for it, after the Lightbox's picture engine lets
+    /// go of the card. Writer is the soul's name, or null for the neutral writer. Never throws except when cancelled.
+    /// </summary>
+    internal async Task<(string? Text, string? Writer, string? Note)> EnhanceLightboxPromptAsync(
+        string prompt, ModelArchInfo arch, Action<string> stage, CancellationToken ct)
+    {
+        bool bySoul = _settings.PictureEnhancement == "Soul";
+        var soulName = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
+        if (_backend is ILocalModelBackend { IsModelLoaded: false } && _modelLoaded)
+            _imgGen?.ReleaseEngine();   // the Lightbox isn't painting (it's enhancing), so its engine can step aside
+        if (await ReadyToWriteAsync(stage, ct) is { } notReady) return (null, null, notReady);
+        stage(bySoul ? $"{soulName} is rewriting your prompt…" : "Writing a detailed description…");
+        var text = await WriteDescriptionAsync(_backend!, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, PictureWordLimit(arch)),
+            $"Picture to paint: {prompt}", ct);
+        return text is null ? (null, null, "the chat model couldn't write a description just now") : (text, bySoul ? soulName : null, null);
+    }
+
+    /// <summary>
+    /// Makes sure the chat model can write a description: null when it's ready, otherwise a short plain reason.
+    /// A model that a studio rested for its work wakes up (through the backend itself, because
+    /// LoadModelAsync(ModelInfo) waits while a studio holds the card). Throws only when cancelled.
+    /// </summary>
+    private async Task<string?> ReadyToWriteAsync(Action<string> stage, CancellationToken ct)
+    {
+        const string noModel = "no chat model is loaded to write a detailed description";
+        if (_backend is not { } backend || !_modelLoaded) return noModel;
+        if (backend is ILocalModelBackend { IsModelLoaded: false } local)
+        {
+            if (string.IsNullOrEmpty(_settings.LastModelPath)) return noModel;
+            stage("Waking the chat model to write the description…");
+            try
+            {
+                using (BeginLoadingCard(_settings.LastModelPath))
+                    await local.LoadModelAsync(_settings.LastModelPath, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
+            ct.ThrowIfCancellationRequested();
+            if (!local.IsModelLoaded) return "the chat model couldn't wake up to write a description";
+        }
+        return null;
+    }
 
     /// <summary>
     /// One description from the chat model, for pictures and the Video Studio. Null when it fails or takes longer than

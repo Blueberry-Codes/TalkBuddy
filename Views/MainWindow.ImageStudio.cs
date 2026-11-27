@@ -29,6 +29,7 @@ public partial class MainWindow
         _imageStudio = studio;
         studio.OtherGpuWork = LightboxVideoBusyReason;
         studio.OpenVideoStudioRequested = OpenVideoStudio;
+        studio.EnhanceRequested = EnhanceLightboxPromptAsync;
         studio.GetHelperFilesRequested = GetHelperFiles;
         studio.CanGetHelperFiles = () => CompanionAvailable;   // asked each time, so Settings changes count
         studio.InferenceStateChanged += () =>
@@ -49,7 +50,7 @@ public partial class MainWindow
     private void UpdateChatAvailability()
     {
         bool available = ModelIsFree;
-        SendBtn.IsEnabled = CanStartTurn;
+        RefreshSendButton();
         AttachmentArea.SetEditable(available);
         ModelPickerBtn.IsEnabled = available && !_openingModelPicker;
         RefreshModelsBtn.IsEnabled = available;

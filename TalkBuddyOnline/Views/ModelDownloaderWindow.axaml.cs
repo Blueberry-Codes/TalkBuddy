@@ -113,6 +113,7 @@ public partial class ModelDownloaderWindow : Window
         RbChat.IsChecked    == true ? _settings.ModelsFolder       :
         RbImage.IsChecked   == true ? _settings.ImageModelsFolder  :
         RbVideo.IsChecked   == true ? _settings.VideoFolder        :   // "Video" next to the picture models
+        RbStyle.IsChecked   == true ? _settings.LoraModelsFolder   :   // the styles folder the Lightbox and Video Studio read
         RbVae.IsChecked     == true ? _settings.VaeFolder          :   // TalkBuddy's VAE folder (the Lightbox reads it)
         RbEncoder.IsChecked == true ? _settings.TextEncodersFolder :
         _settings.ModelsFolder;
@@ -121,6 +122,7 @@ public partial class ModelDownloaderWindow : Window
         RbChat.IsChecked    == true ? "the chat models folder"     :
         RbImage.IsChecked   == true ? "the picture models folder"  :
         RbVideo.IsChecked   == true ? "the picture models folder (videos go next to it)" :
+        RbStyle.IsChecked   == true ? "the styles (LoRA) folder"   :
         RbVae.IsChecked     == true ? "the VAE folder"             :
         RbEncoder.IsChecked == true ? "the text encoders folder"   :
         "the chat models folder";
@@ -166,6 +168,8 @@ public partial class ModelDownloaderWindow : Window
         var name = Uri.UnescapeDataString(new Uri(url).Segments[^1]).ToLowerInvariant();
         bool Has(params string[] parts) => parts.Any(name.Contains);
         if (Has("vae"))                                                     RbVae.IsChecked = true;
+        // Styles before the model families: LoRA names usually carry their model's name too (flux_lora_..., wan21_..._lora)
+        else if (Has("lora", "lycoris", "locon", "loha"))                   RbStyle.IsChecked = true;
         else if (Has("umt5", "t5xxl", "t5-xxl", "clip_l", "clip_g", "clip-l", "clip-g", "text_encoder", "text-encoder", "qwen_2.5_vl", "qwen2.5-vl", "mmdit_te"))
                                                                             RbEncoder.IsChecked = true;
         else if (Has("wan2", "wan_2", "wan-2", "ltx", "hunyuanvideo", "hunyuan_video", "-i2v", "-t2v", "ti2v", "_i2v", "_t2v"))
@@ -190,7 +194,7 @@ public partial class ModelDownloaderWindow : Window
 
     // ── Content + network guards (pattern borrowed from DropDown) ────────────
 
-    // Executable signatures only — deliberately NO ZIP signatures here, because .ckpt/.pt/.pth
+    // Executable signatures only: deliberately NO ZIP signatures here, because .ckpt/.pt/.pth
     // are legitimately ZIP archives (torch format). No model format starts with any of these.
     private static readonly (byte[] Signature, string Description)[] _executableSignatures =
     {
@@ -205,7 +209,7 @@ public partial class ModelDownloaderWindow : Window
 
     /// <summary>Checks the first bytes of the download against what the extension claims.
     /// .gguf and .safetensors get positive format verification; everything else is checked
-    /// against known executable signatures — the filename is the server's claim, the bytes
+    /// against known executable signatures: the filename is the server's claim, the bytes
     /// are the truth.</summary>
     private static void ValidateFirstBytes(string ext, byte[] header, int count)
     {
@@ -330,16 +334,88 @@ public partial class ModelDownloaderWindow : Window
 
     // ── Event handlers ────────────────────────────────────────────────────────
 
-    private void TypeChanged(object? sender, RoutedEventArgs e) => UpdateDestination();
+    private void TypeChanged(object? sender, RoutedEventArgs e)
+    {
+        _kindChosenByPerson = true;   // their choice wins over anything found later
+        UpdateDestination();
+    }
+
+    /// <summary>True once the person picks the kind themselves; then a finished file is never moved.</summary>
+    private bool _kindChosenByPerson;
+
+    /// <summary>
+    /// True when a .safetensors file is a style (LoRA): its parts are named lora_* (kohya, PEFT lora_A/B, LyCORIS).
+    /// Read from the header only. Never throws.
+    /// </summary>
+    internal static bool IsLoraFile(string path)
+    {
+        try
+        {
+            if (!path.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)) return false;
+            using var fs = File.OpenRead(path);
+            var lenBytes = new byte[8];
+            if (fs.Read(lenBytes, 0, 8) != 8) return false;
+            var len = BitConverter.ToUInt64(lenBytes, 0);
+            if (len == 0 || len > 64UL * 1024 * 1024) return false;
+            var json = new byte[(int)len];
+            int read = 0;
+            while (read < json.Length && fs.Read(json, read, json.Length - read) is > 0 and var n) read += n;
+            using var doc = System.Text.Json.JsonDocument.Parse(json.AsMemory(0, read));
+            int lora = 0, all = 0;
+            foreach (var p in doc.RootElement.EnumerateObject())
+            {
+                if (p.Name == "__metadata__") continue;
+                all++;
+                if (p.Name.Contains("lora", StringComparison.OrdinalIgnoreCase)) lora++;
+            }
+            return all > 0 && lora * 2 >= all;   // most parts: a model with a LoRA baked in isn't a style
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// A link that didn't say what it was (Civitai's never do) can turn out to be a style: then it goes to the styles
+    /// folder, unless the person chose the kind. Returns where the file ended up.
+    /// </summary>
+    private string PutStyleWhereItBelongs(string saved)
+    {
+        if (_kindChosenByPerson || _helper is not null || RbStyle.IsChecked == true || !IsLoraFile(saved)) return saved;
+        var styles = _settings.LoraModelsFolder;
+        if (string.IsNullOrWhiteSpace(styles))
+        {
+            ShowLog("This is a style (LoRA). Choose a styles folder in TalkBuddy's Settings > Pictures > Extras, then move it there.");
+            return saved;
+        }
+        try
+        {
+            Directory.CreateDirectory(styles);
+            var target = Path.Combine(styles, Path.GetFileName(saved));
+            if (File.Exists(target))
+            {
+                ShowLog($"This is a style (LoRA), and your styles folder already has a file called {Path.GetFileName(saved)}, so it stayed in {Path.GetDirectoryName(saved)}.");
+                return saved;
+            }
+            File.Move(saved, target);
+            RbStyle.IsChecked = true;
+            UpdateDestination();
+            ShowLog($"This is a style (LoRA), so it went to your styles folder: {styles}");
+            return target;
+        }
+        catch (Exception ex)
+        {
+            ShowLog($"This is a style (LoRA), but it couldn't be moved to your styles folder ({ex.Message}). Move it there yourself.");
+            return saved;
+        }
+    }
 
     private void UrlBox_TextChanged(object? sender, TextChangedEventArgs e)
     {
         var url = UrlBox.Text?.Trim() ?? "";
 
-        // Show HTTPS warning for http:// (only http, not file:// or other schemes — those get blocked at download)
+        // Show HTTPS warning for http:// (only http, not file:// or other schemes: those get blocked at download)
         HttpWarning.IsVisible = url.StartsWith("http://", StringComparison.OrdinalIgnoreCase);
 
-        // Show pickle warning for pickle-based torch formats — .ckpt, .pt, .pth, and .bin can
+        // Show pickle warning for pickle-based torch formats: .ckpt, .pt, .pth, and .bin can
         // all execute code when loaded by torch-based tools; lets the user make an informed choice
         CkptWarning.IsVisible = url.EndsWith(".ckpt", StringComparison.OrdinalIgnoreCase)
                              || url.EndsWith(".pt",   StringComparison.OrdinalIgnoreCase)
@@ -392,7 +468,8 @@ public partial class ModelDownloaderWindow : Window
             var plan = SplitParts.From(url);
             if (plan is null)
             {
-                var saved = await DownloadOneAsync(url, folder, null, checkHeader: true, Track, ct);
+                var saved = PutStyleWhereItBelongs(await DownloadOneAsync(url, folder, null, checkHeader: true, Track, ct));
+                folder = Path.GetDirectoryName(saved) ?? folder;
                 // A part of a split model fetched by a link the other parts can't be worked out from.
                 if (SplitParts.FromFileName(Path.GetFileName(saved)) is { } piece)
                     ShowLog($"This is part {piece.Part} of {piece.Count} of one model. Download the other parts from the same page " +
@@ -568,7 +645,7 @@ public partial class ModelDownloaderWindow : Window
         var  startTime  = DateTime.UtcNow;
         int  read;
 
-        // First bytes of the download — validated against the claimed extension as soon
+        // First bytes of the download: validated against the claimed extension as soon
         // as enough have arrived, so a mislabeled executable aborts immediately instead
         // of after a 10 GB transfer
         var  headerBytes   = new byte[16];
@@ -749,7 +826,7 @@ public partial class ModelDownloaderWindow : Window
     }
 
     // Unicode bidi-override characters (RTLO U+202E being the classic) are valid Windows
-    // filename chars but can visually disguise a name — "cod.exe" renders as "exe.doc".
+    // filename chars but can visually disguise a name: "cod.exe" renders as "exe.doc".
     // Display hygiene on top of the extension/content checks, which see the real bytes.
     private static readonly char[] _bidiControlChars =
     {

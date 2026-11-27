@@ -8,7 +8,7 @@ public enum MessageRole { System, User, Assistant }
 // public constructors, and System.Text.Json refuses to deserialize a type with
 // multiple parameterized constructors unless one is explicitly marked. Without it,
 // every ConversationMessage deserialize throws, which makes the whole
-// ConversationRecord fail to load — silently swallowed by ConversationStore.LoadAll's
+// ConversationRecord fail to load: silently swallowed by ConversationStore.LoadAll's
 // per-file catch, so LoadAll returns 0 records and no saved chat can be reopened.
 [method: JsonConstructor]
 public record ConversationMessage(

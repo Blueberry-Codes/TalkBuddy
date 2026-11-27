@@ -510,7 +510,7 @@
                 <!-- ══ Tools ══ -->
                 <StackPanel x:Name="ToolsSection" IsVisible="False">
                     <TextBlock Text="Tools" Classes="h"/>
-                    <TextBlock Text="Let the model work with files in one folder you choose: read, write, search, and keep notes. It works with Ollama or a llama.cpp server, and with models made for tool use." Classes="sub"/>
+                    <TextBlock Text="Let the model work with files in one folder you choose: read, write, search, and keep notes. It works with every chat engine, best with models made for tool use." Classes="sub"/>
 
                     <Border Classes="card">
                         <StackPanel>

@@ -5,7 +5,7 @@ namespace TalkBuddy.Services;
 /// <summary>
 /// Tiny recursive-descent expression evaluator for the calculate tool.
 /// Supports + - * / % ^ (power), parentheses, unary minus, and decimal numbers.
-/// Deliberately NOT a scripting engine — no variables, no functions, no side effects.
+/// Deliberately NOT a scripting engine: no variables, no functions, no side effects.
 /// </summary>
 public static class SafeCalculator
 {
@@ -19,7 +19,7 @@ public static class SafeCalculator
             .Replace(" ", "").Replace(",", "")
             .Replace("×", "*").Replace("÷", "/").Replace("−", "-");
 
-        // The parser recurses per '(' and per unary sign — an unbounded expression like
+        // The parser recurses per '(' and per unary sign: an unbounded expression like
         // "((((…" thousands deep would overflow the stack, which is uncatchable and kills
         // the whole app. No legitimate arithmetic needs anywhere near this length.
         if (s.Length > 1_000)

@@ -5,7 +5,7 @@ namespace TalkBuddy.Services;
 /// <summary>
 /// Sends files to the Windows Recycle Bin via the shell (SHFileOperation with FOF_ALLOWUNDO).
 /// Used instead of Microsoft.VisualBasic.FileIO because TalkBuddy targets plain net10.0
-/// (no Windows Desktop runtime reference) — this is a self-contained P/Invoke.
+/// (no Windows Desktop runtime reference): this is a self-contained P/Invoke.
 /// </summary>
 internal static class RecycleBin
 {

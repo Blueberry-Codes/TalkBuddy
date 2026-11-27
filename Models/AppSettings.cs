@@ -70,7 +70,7 @@ public class AppSettings
     /// <summary>True once the person has saved Settings (so TalkBuddy stops choosing the engine for them).</summary>
     public bool EngineChoiceMade { get; set; }
     public bool   GpuModeAuto   { get; set; } = true;    // true = pick best GPU strategy at load time
-    public string GpuMode       { get; set; } = "GPU";   // "CPU", "Hybrid", "GPU" — used when GpuModeAuto is false
+    public string GpuMode       { get; set; } = "GPU";   // "CPU", "Hybrid", "GPU": used when GpuModeAuto is false
     public int    GpuLayers     { get; set; } = 20;       // used when GpuMode == "Hybrid"
     public uint   ContextSize   { get; set; } = 4096;
     /// <summary>Conversation memory picked per model from what fits on the card (ContextPlanner); ContextSize is used when off.</summary>
@@ -79,7 +79,7 @@ public class AppSettings
 
     // Prompt history with paired negative prompts (most-recent first, max 20)
     public List<PromptHistoryEntry> PromptHistory { get; set; } = new();
-    // Legacy field — kept so existing settings.json files deserialise without error; migrated in Load()
+    // Legacy field: kept so existing settings.json files deserialise without error; migrated in Load()
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public List<string>? ImagePromptHistory { get; set; }
 
@@ -119,7 +119,7 @@ public class AppSettings
     public bool   RequireConfirmationOnWrite  { get; set; } = true;
     // "Auto" sizes the tool list to the active model (see ToolTiering); "Basic"/"Standard"/"Full" override it.
     public string ToolSetMode                 { get; set; } = "Auto";
-    // false = ignore ToolSetMode entirely and expose every tool regardless of model size —
+    // false = ignore ToolSetMode entirely and expose every tool regardless of model size,
     // for users experimenting with tool calling who accept the extra risk.
     public bool   ToolTieringEnabled           { get; set; } = true;
     public bool   ImageStudioSimpleMode { get; set; } = false;
@@ -144,7 +144,7 @@ public class AppSettings
     public string ListeningModelName { get; set; } = "";
     public double WindowWidth        { get; set; } = 1000;
     public double WindowHeight       { get; set; } = 720;
-    // HasWindowPosition is the real "position was saved" flag — WindowX/Y can be
+    // HasWindowPosition is the real "position was saved" flag: WindowX/Y can be
     // legitimately negative on monitors left of / above the primary. The old
     // WindowX >= 0 check is kept as a fallback for settings.json files written
     // before this flag existed.
@@ -183,7 +183,7 @@ public class AppSettings
                 return s;
             }
         }
-        catch { /* corrupted settings — fall back to defaults */ }
+        catch { /* corrupted settings: fall back to defaults */ }
         // A brand-new install uses the built-in engine when one is present (bundled or installed).
         var fresh = new AppSettings();
         if (!File.Exists(FilePath) && TalkBuddy.Services.EngineHost.FindServer() is not null)

@@ -469,7 +469,7 @@ public partial class VideoStudioWindow : Window
             SizePickText.Text = $"{size.Width} × {size.Height} · {size.Name}";
             FillSizeOptions(SizePickPanel, shape, () => SizePickBtn.Flyout?.Hide());
         }
-        SizeInfoText.Text = SizeInfo();
+        ShowSizeInfo();
     }
 
     private Flyout SizeFlyout(VideoModels.Shape shape)
@@ -526,6 +526,13 @@ public partial class VideoStudioWindow : Window
             };
             panel.Children.Add(btn);
         }
+    }
+
+    /// <summary>The "More" sheet's size line, and the frame rate of the model in use (Wan 16, LTX and Hunyuan 24).</summary>
+    private void ShowSizeInfo()
+    {
+        SizeInfoText.Text = SizeInfo();
+        FpsText.Text = $"{(CurrentModel?.Family ?? VideoModels.WanFamily).Fps:0.#} frames a second, the model's own speed.";
     }
 
     private string SizeInfo()
@@ -591,7 +598,7 @@ public partial class VideoStudioWindow : Window
         else if (quickModel is not null) SpeedUpText.Text = $"{quickModel.Name} is made to be quick: {quickModel.Steps} steps";
 
         RefreshKeep();
-        SizeInfoText.Text = SizeInfo();
+        ShowSizeInfo();
         RefreshFilmButton();
     }
 

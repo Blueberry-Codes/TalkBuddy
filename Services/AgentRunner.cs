@@ -78,7 +78,7 @@ public class AgentRunner
         int                     maxTier,
         CancellationToken       ct)
     {
-        const int maxRounds = 10;  // safety cap — prevents infinite tool loops
+        const int maxRounds = 10;  // safety cap: prevents infinite tool loops
 
         for (int round = 0; round < maxRounds; round++)
         {
@@ -115,14 +115,14 @@ public class AgentRunner
                     finishReason = update.FinishReason.Value;
             }
 
-            // ── Text response — we're done ──
+            // ── Text response: we're done ──
             if (finishReason != ChatFinishReason.ToolCalls || toolBuilders.Count == 0)
             {
                 OnComplete?.Invoke(textSb.ToString());
                 return;
             }
 
-            // ── Tool calls — execute and loop ──
+            // ── Tool calls: execute and loop ──
             var completedCalls = toolBuilders.Values
                 .OrderBy(b => b.Index)
                 .ToList();
@@ -154,7 +154,7 @@ public class AgentRunner
 
                 if ((alwaysConfirm || (isWrite && _settings.RequireConfirmationOnWrite)) && ConfirmWrite is not null)
                 {
-                    // move_file has src/dst args, not path/content — show both in the dialog
+                    // move_file has src/dst args, not path/content: show both in the dialog
                     var path    = call.Name is "move_file" or "copy_file"
                         ? ExtractStringArg(argsJson, "src")
                         : ExtractStringArg(argsJson, "path");
@@ -182,10 +182,10 @@ public class AgentRunner
                 OnToolActivity?.Invoke($"✅ {summary}");
                 messages.Add(new ToolChatMessage(call.Id, result));
             }
-            // Loop — send tool results back to the model
+            // Loop: send tool results back to the model
         }
 
-        // Hit round cap — ask for a final answer with no tools
+        // Hit round cap: ask for a final answer with no tools
         var finalOptions = new ChatCompletionOptions();  // no tools
         var finalSb      = new StringBuilder();
 
@@ -268,7 +268,7 @@ public class AgentRunner
             "write_file"       => $"write_file: {path}",
             "append_file"      => $"append_file: {path}",
             "edit_file"        => $"edit_file: {path}",
-            // Only claim "→ Recycle Bin" when the delete actually succeeded — otherwise
+            // Only claim "→ Recycle Bin" when the delete actually succeeded: otherwise
             // surface the executor's message (file not found, file in use, permanent delete)
             "delete_file"      => result.StartsWith("Sent to Recycle Bin", StringComparison.Ordinal)
                                     ? $"delete_file: {path} → Recycle Bin"

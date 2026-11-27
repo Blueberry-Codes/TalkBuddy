@@ -38,7 +38,7 @@ public partial class MainWindow
     private string CurrentVoiceId => _souls.Active?.Voice is { Length: > 0 } own ? own : _settings.VoiceName;
 
     private const string VoiceFilesMissing =
-        "Voice needs its files first. The online helper's Voice card downloads them (about 230 MB), once.";
+        "Voice needs its files first. The online helper's Voice card downloads them (about 225 MB), once.";
 
     // ── Speaking ────────────────────────────────────────────────────────────
 

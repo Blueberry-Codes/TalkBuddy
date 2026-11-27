@@ -277,7 +277,7 @@ public class App : Application
     }
 
     // ── High Contrast ────────────────────────────────────────────────────────
-    // Pure black + white + yellow — WCAG 2.1 AA throughout
+    // Pure black + white + yellow: WCAG 2.1 AA throughout
 
     private static void ApplyHighContrast(IResourceDictionary r)
     {

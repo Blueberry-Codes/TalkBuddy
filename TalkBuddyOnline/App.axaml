@@ -66,7 +66,7 @@
     </Application.Styles>
 
     <Application.Resources>
-        <!-- ── Theme palette (Dark defaults — updated at runtime by App.ApplyTheme) ── -->
+        <!-- ── Theme palette (Dark defaults: updated at runtime by App.ApplyTheme) ── -->
         <!-- Surfaces -->
         <SolidColorBrush x:Key="AppBg"      Color="#060A12"/>
         <SolidColorBrush x:Key="ChromeBg"   Color="#0D1526"/>
@@ -89,7 +89,7 @@
         <SolidColorBrush x:Key="AccentBg"       Color="#2A5298"/>
         <SolidColorBrush x:Key="AccentBgHover"  Color="#3A6FCC"/>
         <SolidColorBrush x:Key="AccentBorder"   Color="#3A6FCC"/>
-        <!-- Status indicator colors (semantic — not theme-swapped) -->
+        <!-- Status indicator colors (semantic: not theme-swapped) -->
         <SolidColorBrush x:Key="StatusOk"   Color="#4CAF50"/>
         <SolidColorBrush x:Key="StatusBad"  Color="#F44336"/>
         <SolidColorBrush x:Key="StatusWait" Color="#FF9800"/>

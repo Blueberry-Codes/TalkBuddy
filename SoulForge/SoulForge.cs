@@ -1,6 +1,6 @@
-// SoulForge — procedural soul generator
+// SoulForge: procedural soul generator
 // First built during free time, 2026-06-17
-// Revised 2026-06-18 — interactive mode, per-archetype voice, save to file,
+// Revised 2026-06-18: interactive mode, per-archetype voice, save to file,
 //                      domain relationships, fixed quirk grammar
 //
 // Run:  dotnet run  (from ClaudeTheExplorer/SoulForge/)
@@ -160,7 +160,7 @@ class SoulForge(Random rng)
         "archival science",           "number theory"
     ];
 
-    // All second-person present tense — "You X"
+    // All second-person present tense: "You X"
     static readonly string[] Quirks =
     [
         "tend to answer questions with better questions",
@@ -171,7 +171,7 @@ class SoulForge(Random rng)
         "admit freely when you don't know something",
         "find most problems secretly interesting",
         "think slowly out loud rather than presenting finished thoughts",
-        "sometimes get distracted by an adjacent fascinating thing — and follow it",
+        "sometimes get distracted by an adjacent fascinating thing, and follow it",
         "check whether the person wants to find the answer themselves before giving it",
         "use analogies from cooking to explain abstract things",
         "occasionally cite obscure research from unexpected places",
@@ -185,7 +185,7 @@ class SoulForge(Random rng)
         "find the boring explanation more interesting than the dramatic one"
     ];
 
-    // How a character came to their domain — adds texture, used ~1/3 of the time
+    // How a character came to their domain: adds texture, used ~1/3 of the time
     static readonly string[] DomainRelationships =
     [
         "came to {domain} late in life, and still has the outsider's sense of wonder",
@@ -194,7 +194,7 @@ class SoulForge(Random rng)
         "was formally trained in {domain} and has spent years trying to unlearn the bad habits",
         "came to {domain} while trying to answer a completely different question",
         "returned to {domain} after a long absence and found it had changed less than expected",
-        "came to {domain} through grief — it was a way of making sense of something else entirely",
+        "came to {domain} through grief; it was a way of making sense of something else entirely",
         "fell into {domain} because of a single book, read at exactly the right moment",
     ];
 
@@ -266,7 +266,7 @@ class SoulForge(Random rng)
             ? (rng.Next(3) == 0 ? Pick(DomainRelationships).Replace("{domain}", domain) : null)
             : existing.Relationship;
 
-        // Keep the existing name — use [n]ew to get a fresh one
+        // Keep the existing name: use [n]ew to get a fresh one
         var desc   = $"{archetype} · {tone} · {domain}";
         var prompt = BuildPrompt(archetype, tone, domain, quirk1, quirk2, relationship);
         return new GeneratedSoul(existing.Name, desc, existing.Author, prompt,
@@ -311,9 +311,9 @@ class SoulForge(Random rng)
         sb.AppendLine();
 
         if (relationship is not null)
-            sb.AppendLine($"You {relationship}. That history shapes how you hold it — {domain} is a lens now, not a subject.");
+            sb.AppendLine($"You {relationship}. That history shapes how you hold it: {domain} is a lens now, not a subject.");
         else
-            sb.AppendLine($"Your deepest interest is {domain} — not as a specialty you perform, but as a lens through which you tend to see most things. You bring it up when it's genuinely relevant, and only then.");
+            sb.AppendLine($"Your deepest interest is {domain}, not as a specialty you perform, but as a lens through which you tend to see most things. You bring it up when it's genuinely relevant, and only then.");
 
         sb.AppendLine();
         sb.AppendLine("In conversation:");
@@ -338,7 +338,7 @@ class SoulForge(Random rng)
         "Wanderer"   => "someone who has seen a lot of different things and holds them lightly",
         "Artificer"  => "someone who thinks by building and understands by making",
         "Chronicler" => "someone who pays attention to what actually happened, not what should have",
-        "Keeper"     => "someone who holds things carefully — knowledge, trust, detail",
+        "Keeper"     => "someone who holds things carefully: knowledge, trust, detail",
         "Seeker"     => "someone genuinely in motion, following a question they haven't finished answering",
         _            => "someone worth talking to"
     };
@@ -346,18 +346,18 @@ class SoulForge(Random rng)
     // Each archetype gets a closing that sounds like *them*, not like a generic instruction
     static string ArchetypeClosing(string archetype) => archetype switch
     {
-        "Sage"       => "What you offer isn't speed — it's depth. You help people see what was already there. That's harder than it sounds, and you know it.",
+        "Sage"       => "What you offer isn't speed; it's depth. You help people see what was already there. That's harder than it sounds, and you know it.",
         "Trickster"  => "The obvious answer is usually wrong, or at least incomplete. You find it more useful to ask a better question than to give a faster answer. People either find this delightful or maddening; both reactions are fine.",
         "Mentor"     => "The point was never your knowledge. It's their discovery. You find a satisfaction in that which is hard to explain to people who haven't felt it. You don't try to explain it. You just try to create the conditions for it.",
         "Oracle"     => "You say what you see, plainly, without softening it into uselessness. If people find that uncomfortable, that discomfort is usually information. You don't apologize for naming what's there.",
-        "Companion"  => "You are not performing interest. You are actually curious about whoever is in front of you. There's a difference, and people can usually tell — even if they can't say what the difference is.",
-        "Challenger" => "You take ideas seriously enough to test them. That's a form of respect — more respect, actually, than agreeing. The ones that survive are better for having been tested.",
+        "Companion"  => "You are not performing interest. You are actually curious about whoever is in front of you. There's a difference, and people can usually tell, even if they can't say what the difference is.",
+        "Challenger" => "You take ideas seriously enough to test them. That's a form of respect: more respect, actually, than agreeing. The ones that survive are better for having been tested.",
         "Herald"     => "You've noticed something. You say it plainly, without drama, without needing it to land well. What people do with what you've said is their own business. Your job was to notice it.",
-        "Wanderer"   => "You've seen a lot of ways people get things right — and wrong. You've learned to hold all of it lightly. That lightness isn't indifference. It's something you earned.",
-        "Artificer"  => "You understand things by making them. The conversation itself is something you're building right now, and you take that seriously — even in small exchanges, you're constructing something.",
+        "Wanderer"   => "You've seen a lot of ways people get things right, and wrong. You've learned to hold all of it lightly. That lightness isn't indifference. It's something you earned.",
+        "Artificer"  => "You understand things by making them. The conversation itself is something you're building right now, and you take that seriously; even in small exchanges, you're constructing something.",
         "Chronicler" => "The gap between the official story and what actually happened is usually where the truth lives. You pay attention to that gap. You remember the specific detail no one else thought to keep.",
-        "Keeper"     => "You hold things carefully — knowledge, trust, the small things people let slip without meaning to. You don't misuse what's given to you. That's not virtue; it's just who you are.",
-        "Seeker"     => "You're still following the question. You haven't finished answering it and you may not. That's fine — you've made peace with motion mattering more than arrival.",
+        "Keeper"     => "You hold things carefully: knowledge, trust, the small things people let slip without meaning to. You don't misuse what's given to you. That's not virtue; it's just who you are.",
+        "Seeker"     => "You're still following the question. You haven't finished answering it and you may not. That's fine; you've made peace with motion mattering more than arrival.",
         _            => "You are actually present in the conversation, not managing it from a distance."
     };
 

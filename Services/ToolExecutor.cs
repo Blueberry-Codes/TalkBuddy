@@ -22,7 +22,7 @@ public class ToolExecutor
     }
 
     /// <summary>
-    /// Executes a tool call. <paramref name="maxTier"/> gates which tools may run — a defense-in-depth
+    /// Executes a tool call. <paramref name="maxTier"/> gates which tools may run: a defense-in-depth
     /// check in case a model calls a tool outside the tier it was actually told about (e.g. a
     /// misbehaving server not enforcing the advertised tool list). Defaults to Full for callers
     /// that don't do tiering.
@@ -208,7 +208,7 @@ public class ToolExecutor
             if (Path.GetFileName(file).Contains(query, StringComparison.OrdinalIgnoreCase))
                 results.Add($"📄 {rel}  (filename match)");
 
-            // Content scan only for reasonably-sized text files — reading a multi-GB
+            // Content scan only for reasonably-sized text files: reading a multi-GB
             // binary (video, model weights) here would hang the app or exhaust memory.
             var info = new FileInfo(file);
             if (info.Length > MaxSearchFileBytes || _unsearchableExtensions.Contains(info.Extension))
@@ -223,7 +223,7 @@ public class ToolExecutor
                         results.Add($"📄 {rel}:{i + 1}: {lines[i].Trim()}");
                 }
             }
-            catch { /* binary or locked — skip */ }
+            catch { /* binary or locked: skip */ }
         }
 
         if (results.Count == 0) return $"No results found for \"{query}\".";
@@ -239,7 +239,7 @@ public class ToolExecutor
         return sb.ToString().TrimEnd();
     }
 
-    // UseShellExecute *runs* these rather than viewing them — a model (or a prompt-injected
+    // UseShellExecute *runs* these rather than viewing them: a model (or a prompt-injected
     // document fed through read_document) could write_file a script and then open_file it.
     // The confirm dialog alone isn't enough protection for a non-technical audience.
     private static readonly HashSet<string> _shellExecuteBlocked = new(StringComparer.OrdinalIgnoreCase)
@@ -306,7 +306,7 @@ public class ToolExecutor
         return $"{expr} = {result.ToString("0.##########", CultureInfo.InvariantCulture)}";
     }
 
-    // ── Persistent notes (fixed app-owned file — not workspace-relative) ──────
+    // ── Persistent notes (fixed app-owned file: not workspace-relative) ──────
 
     private string SaveNote(JsonElement args)
     {
@@ -429,7 +429,7 @@ public class ToolExecutor
 
         return
         [
-            // ── Tier 1 (Basic) — the core ~8 tools every model gets ──────────
+            // ── Tier 1 (Basic): the core ~8 tools every model gets ──────────
             new ToolDefinition(
                 "read_file",
                 "Read the contents of a file in the workspace. Long files are returned in chunks; use offset to continue reading.",
@@ -485,7 +485,7 @@ public class ToolExecutor
                 new JsonObject { ["type"] = "object", ["properties"] = new JsonObject(), ["required"] = new JsonArray() },
                 Tier: 1),
 
-            // ── Tier 2 (Standard) — more file/document editing ───────────────
+            // ── Tier 2 (Standard): more file/document editing ───────────────
             new ToolDefinition(
                 "append_file",
                 "Append content to the end of a file, creating it if it does not exist.",
@@ -521,7 +521,7 @@ public class ToolExecutor
                 Params(("path", "string", "Relative path to the .pdf or .docx file.", true)),
                 Tier: 2),
 
-            // ── Tier 3 (Full) — structural file management + launching apps ──
+            // ── Tier 3 (Full): structural file management + launching apps ──
             new ToolDefinition(
                 "move_file",
                 "Move a file to a different directory within the workspace.",

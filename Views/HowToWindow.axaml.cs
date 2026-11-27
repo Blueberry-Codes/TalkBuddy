@@ -6,8 +6,9 @@ namespace TalkBuddy.Views;
 
 /// <summary>
 /// The How-To guide. Topic names in HowToWindow.axaml must match the keys below exactly.
-/// Rewritten 2026-11-25 for the Hearth screens: the Lightbox, /picture, Bring to life, the engines,
-/// automatic conversation memory and the Souls window. Keep labels in quotes identical to the app's own.
+/// Rewritten 2026-11-25 for the Hearth screens, and checked against the app again 2026-11-27 (the Video
+/// Studio and its models, helper files and Get buttons, prompt enhancement and description lengths, typed
+/// commands). Keep labels in quotes identical to the app's own.
 /// </summary>
 public partial class HowToWindow : Window
 {
@@ -20,16 +21,18 @@ public partial class HowToWindow : Window
 
         ["Welcome to TalkBuddy"] = new("Welcome to TalkBuddy",
             """
-            TalkBuddy is a companion that lives entirely on your own computer. You can talk with it, ask it questions, get help writing, and make pictures, all without an account and without anything leaving your computer.
+            TalkBuddy is a companion that lives entirely on your own computer. You can talk with it, ask it questions, get help writing, and make pictures and short videos, all without an account and without anything leaving your computer.
 
-            TalkBuddy itself has no internet connection at all. The little "Private" mark in the window says so. Only the separate online helper can download things, and only when you open it.
+            TalkBuddy itself has no internet connection at all. The lock at the top of the window says so (point at it to read more). Only the separate online helper can download things, and only when you open it.
 
             What you can do:
-            • Chat by typing. Replies appear as they are written.
-            • Give TalkBuddy a personality, called a soul.
+            • Chat by typing, or talk out loud and hear the replies read back.
+            • Give TalkBuddy a personality, called a soul, or forge one of your own.
             • Make and change pictures in the Lightbox, or right in the chat with /picture.
-            • Turn a picture into a short moving clip with Bring to life, or make clips from words or pictures in the Video Studio.
+            • Make short video clips in the Video Studio (More menu, or type /video), or turn a picture into a moving one with Bring to life.
             • Attach documents and ask about them.
+            • Keep notes TalkBuddy can use across conversations in "What I remember."
+            • Let TalkBuddy work with files in one folder you choose, with Tools.
             • Everything is saved automatically in your journal.
 
             To start, you need one model file: the "brain" TalkBuddy thinks with. If you don't have one yet, the empty chat screen offers to get one for you. See "Getting a Model."
@@ -38,7 +41,7 @@ public partial class HowToWindow : Window
         ["Your First Chat"] = new("Your First Chat",
             """
             1. Make sure a model is chosen
-            The name under "Talking with" at the top shows who you're talking with and which model they use. If it says "Choose a model to start talking," click it and choose one.
+            The top of the window shows who you're talking with, with the model underneath. If it says "Choose a model to start talking," click there, then click "Choose a model" in the card that opens (or type /model) and pick one.
 
             2. Type your message
             Click the box at the bottom ("Say something, or type / for commands") and write what you'd like. On an empty chat you can also click one of the starters, like "Tell me what you can do."
@@ -47,39 +50,43 @@ public partial class HowToWindow : Window
             Press Enter, or click the send arrow. For a new line without sending, press Shift+Enter.
 
             4. Keep going
-            TalkBuddy remembers everything said in this conversation, so you can refer back to earlier messages.
+            TalkBuddy remembers the conversation so far, so you can refer back to earlier messages. Very long chats eventually lose their oldest parts; see "Memory for a Conversation."
 
             Tips:
             • Be specific. "What are the easiest indoor plants to keep alive?" works better than "Tell me about plants."
             • To interrupt a long reply, click Stop or press Esc.
             • Not happy with an answer? Click "try again" under it for a fresh one.
+            • Rather talk than type? Click the microphone beside the box. See "Talking with Your Voice."
             """),
 
         ["Getting a Model"] = new("Getting a Model",
             """
-            A model is one file (it ends in .gguf) that TalkBuddy thinks with. When TalkBuddy can't find one, the empty chat screen shows "Before we can talk, I need a model" with three choices:
+            A model is one file (it ends in .gguf) that TalkBuddy thinks with. When TalkBuddy can't find one, the empty chat screen shows "Before we can talk, I need a model" with these choices:
 
-            • "Get a model for me" opens TalkBuddy's online helper at its starter list: a handful of good models, each marked by how well it fits your computer, with one Download button each. TalkBuddy itself never goes online; the helper does the downloading.
+            • "Get a model for me" opens TalkBuddy's online helper at its starter page. Step 1 installs the engine if it isn't there yet; step 2, "Someone to talk with," lists a handful of good models, each marked by how well it fits your computer. A model's Download button opens the downloader with everything filled in; press Download there to start. TalkBuddy itself never goes online. (This choice shows only when the online helper is installed and "Stay completely offline" is off.)
             • "I already have a model file" lets you pick a .gguf file you already have. It stays where it is; TalkBuddy remembers its folder.
-            • "Not now" closes the card. It comes back whenever there's still no model.
+            • "Not now" closes the card. It comes back the next time TalkBuddy starts, if there's still no model.
 
-            When a download finishes, TalkBuddy notices the new file by itself and offers to start with it.
+            When a download finishes, TalkBuddy notices the new file by itself: a note says "New model found," and the card "Your model is here" offers "Start talking."
 
             Where models live: Settings, Chat, "Main models folder," plus any folders under "Also look in." Models that come in several parts (name-00001-of-00003.gguf) are listed once; keep all the parts together in one folder.
             """),
 
         ["Choosing a Chat Model"] = new("Choosing a Chat Model",
             """
-            Click the model name at the top (or type /model) to open the model picker. Search by name, star the ones you use most so they stay at the top, and click "Use this model."
+            Click the name at the top of the window, then the model in the card that opens ("Choose a model" if none is chosen yet), or type /model. In the model picker, search by name, click "Favorite" on the ones you use most so they stay at the top, and click "Use this model" (or double-click a model).
 
-            Each model shows how it fits your graphics card:
+            Each model shows its size (like 12B), its packing (like Q4_K_M), how many GB it is, and how it fits your computer:
             • Fits: the whole model sits on your graphics card. Fastest.
-            • Tight: it just fits. It should work, but other programs using the card can push it out.
-            • Shared: part of it runs from your computer's main memory. It works, just slower.
-            • Too big: it won't fit in your graphics card and memory together.
+            • Shared: bigger than your graphics card, so part of it runs from your computer's main memory. It works, just slower.
+            • Processor: no supported graphics card was found, so it runs on the processor. It works, just slower.
+            • Too big: it won't fit in your graphics card and memory together, and probably won't load.
             • Experts: a "mixture of experts" model. Only a small part of it works on each word, so it stays fairly quick even when it's Shared.
+            • Quick on processor: on a computer without an NVIDIA card, these packings (Q4_0 and IQ4_NL) run fastest.
 
-            Choosing a different model keeps your conversation. Use New conversation for a fresh start.
+            The fit labels are for the built-in and classic engines; Ollama and your own server decide for themselves.
+
+            Choosing a different model keeps your conversation. Use New conversation for a fresh start. Added a model while TalkBuddy was open? The refresh button beside the model ("Look for new models") finds it.
 
             Not sure where to begin? The online helper's starter list suggests models for your computer. A 4B to 8B model suits almost any computer; 12B to 14B models are smarter and want a graphics card with 12 GB or more.
             """),
@@ -104,15 +111,17 @@ public partial class HowToWindow : Window
             • The whole model on the graphics card ("Fits" in the model picker) is fastest by far.
             • A smaller packing of the same model is faster than a bigger one.
             • The built-in engine keeps the conversation in memory between replies, so long chats stay quick.
-            • Without a graphics card, Q4_0 or IQ4_NL files often run fastest on the processor. Turning on your memory's speed profile (often called XMP or EXPO in the computer's setup screen) helps too.
+            • Without a graphics card, Q4_0 or IQ4_NL files often run fastest on the processor (the model picker marks them "Quick on processor"). Turning on your memory's speed profile (often called XMP or EXPO in the computer's setup screen) helps too.
+
+            How much goes on the graphics card is chosen for you; see "Graphics Card Settings."
             """),
 
         ["What is a Soul?"] = new("What is a Soul?",
             """
-            A soul is the personality TalkBuddy talks with: how it speaks, what it cares about, even its name. It's given to the model at the start of every conversation.
+            A soul is the personality TalkBuddy talks with: how it speaks, what it cares about, even its name and its voice. It's given to the model at the start of every conversation.
 
             A few that come with TalkBuddy:
-            • TalkBuddy Default: friendly, curious and honest.
+            • TalkBuddy: friendly, curious and honest. The default.
             • Gentle Guide: patient and plain-spoken, made for anyone new to AI.
             • Creative Writer: leans into stories, imagery and voice.
             • Dungeon GM: a game master who stays in character.
@@ -124,7 +133,7 @@ public partial class HowToWindow : Window
             """
             The guided chat is completely optional. It never opens by itself and never blocks normal chat.
 
-            To try it, click "Try a guided chat (optional)" above this window's topic list. Choose writing, explaining or storytelling, then edit the sample message to suit you.
+            To try it, click "Try a guided chat (optional)" above this window's topic list. Choose "Help me write," "Explain something" or "Make a story," then edit the sample message to suit you.
 
             "Use in chat" puts your message into the chat box. It doesn't send anything. Edit it again if you like and press Enter when you're ready.
 
@@ -135,9 +144,9 @@ public partial class HowToWindow : Window
 
         ["Starting a New Conversation"] = new("Starting a New Conversation",
             """
-            Click New conversation at the top of the journal, type /new, or press Ctrl+N.
+            Click New conversation at the top of the journal, type /new, or press Ctrl+N. With the journal hidden, the + on the slim strip on the left does the same. (While a reply is being written, wait for it or stop it first.)
 
-            The conversation you were in is saved first, and stays in your journal under the title of its first message.
+            The conversation you were in is saved first, and stays in your journal under the title of its first message. Documents you attached stay with that conversation; the new one starts with none.
 
             Each conversation is separate. TalkBuddy doesn't remember one conversation in another, except for notes you choose to keep in "What I remember."
             """),
@@ -149,17 +158,20 @@ public partial class HowToWindow : Window
             • Click a conversation to reopen it, exactly where you left it. You can keep talking.
             • "Search your journal" finds conversations by words in their title.
             • Right-click a conversation to Rename or Delete it.
-            • Hide the journal to give the chat more room. A slim strip of dots stays for your recent conversations; open the journal again from that strip, or type /journal.
+            • Hide the journal to give the chat more room. A slim strip of dots stays for your nine most recent conversations, with + for a new one; open the journal again from that strip, or type /journal.
+
+            Delete asks first ("Keep it" or "Delete"), because it removes a conversation for good: there's no undo, and it doesn't go to the Recycle Bin. If you might want it later, save it as a file first (see "Copying and Saving Chats").
 
             When you reopen an older conversation, the line under the soul's name says "from an earlier chat."
             """),
 
         ["Commands and Shortcuts"] = new("Commands and Shortcuts",
             """
-            Type / in the chat box (or press Ctrl+K) for the command menu:
+            Type / in the chat box (or press Ctrl+K, or click the / beside the box) for the command menu, then click one:
 
             /picture    Paint a picture right here in the chat
             /lightbox   Open the Lightbox to make or change pictures
+            /video      Open the Video Studio to make short clips
             /soul       Switch personality
             /model      Choose a model
             /memory     What I remember
@@ -167,10 +179,12 @@ public partial class HowToWindow : Window
             /new        Start a new conversation
             /export     Save this chat as a file
 
+            You can also type a command in full and press Enter, for example /new. /picture takes a description after it: /picture a fox asleep in the snow (/pic, /paint and /draw work too). Commands work even before a chat model is chosen.
+
             Keyboard shortcuts:
             Enter           Send your message
             Shift+Enter     A new line without sending
-            Esc             Stop a reply, stop listening, or stop reading aloud
+            Esc             Stop listening, stop reading aloud, or stop a reply
             Ctrl+N          New conversation
             Ctrl+K          The command menu
             Ctrl+,          Settings
@@ -186,7 +200,7 @@ public partial class HowToWindow : Window
 
             Copy the whole conversation: open the More menu (the three dots at the top) and choose "Copy the whole chat."
 
-            Save a conversation as a file: More menu, "Save this chat as a file" (or /export, or Ctrl+E). Choose Markdown (.md) or plain text (.txt) and where to save it. The file lists who said what, plus the names of any attached documents.
+            Save a conversation as a file: More menu, "Save this chat as a file" (or /export, or Ctrl+E). Choose Markdown (.md) or plain text (.txt) and where to save it. The file lists who said what, the soul, model and date, and the names of any attached documents. Pictures painted with /picture aren't in the file; they're in your album.
             """),
 
         ["Retrying and Editing Messages"] = new("Retrying and Editing Messages",
@@ -207,7 +221,7 @@ public partial class HowToWindow : Window
 
             Thinking makes answers better for tricky questions, but takes longer: a long think can take a minute before the first word of the answer.
 
-            If a model runs out of room in the middle of a thought, TalkBuddy shows the thinking so far and says so plainly, instead of an empty reply. See "Memory for a Conversation" and "I Ran Out of Room."
+            If a model runs out of room in the middle of a thought, its thinking so far stays in the pill and TalkBuddy says plainly that no answer came, instead of showing an empty reply. See "Memory for a Conversation" and "I Ran Out of Room."
             """),
 
         ["Memory for a Conversation"] = new("Memory for a Conversation",
@@ -216,7 +230,7 @@ public partial class HowToWindow : Window
 
             Settings, Chat, "Memory for a conversation":
             • Automatic (on by default): each time a model loads, TalkBuddy works out how much fits on your graphics card with the whole model still on it, and uses between 8,192 and 16,384 tokens. Enough for thinking models to finish, without holding the whole card when you're doing something else.
-            • Turn Automatic off to choose a size yourself with the slider. Bigger remembers longer chats but uses more graphics memory, and can push part of the model off the card, which is slower.
+            • Turn Automatic off to choose a size yourself with the slider, from 2,048 to 65,536 tokens. Bigger remembers longer chats but uses more graphics memory, and can push part of the model off the card, which is slower.
 
             When a conversation grows past its memory, the oldest parts fall out of mind. Starting a new conversation gives a fresh start.
             """),
@@ -229,9 +243,9 @@ public partial class HowToWindow : Window
 
             To add a note:
             • Click "New note," write a short fact or preference, then "Save note."
-            • Or click "remember this" under a reply (or right-click a message and choose "Remember this"). If you selected some text first, that becomes the draft; otherwise the whole message does. Edit it before saving.
+            • Or click "remember this" under a reply, or right-click any message (yours too) and choose "Remember this." If you selected some text first, that becomes the draft; otherwise the whole message does. Edit it before saving.
 
-            To change or remove a note, select it, then "Save note" or "Delete note."
+            To change or remove a note, select it, then "Save note" or "Delete note." "Discard changes" drops an edit you haven't saved, and closing with unsaved changes asks first. Deleting a note doesn't change earlier messages.
 
             All notes share 8,000 characters. The counter shows how much room is left for the note you're writing. Notes the model writes itself are kept short.
 
@@ -240,16 +254,16 @@ public partial class HowToWindow : Window
 
         ["Attaching Documents"] = new("Attaching Documents",
             """
-            Click "Attach" above the chat box, or drop documents onto the chat. TalkBuddy reads PDF, Word (.docx) and plain text files such as .txt, .md, .csv, .json, .log, .xml or .yaml. Older .doc files need saving as .docx first.
+            Click "Attach" in the message box, or drop documents onto the chat. TalkBuddy reads PDF, Word (.docx) and plain text files such as .txt, .md, .csv, .json, .log, .xml or .yaml. Older .doc files need saving as .docx first.
 
             Then ask about them: "When is the meeting?" or "Summarize the key points." Tools and a workspace are not needed.
 
             Limits, shown in the document list:
             • Up to 3 documents per conversation, each 20 MB or smaller.
-            • Up to 8,000 characters of their text in total, in the order you add them. Long documents show how much was included.
+            • Up to 8,000 characters of their text in total (about three or four pages), in the order you add them. Long documents show how much was included.
             • Scanned PDFs that are only pictures need text recognition (OCR) first.
 
-            Everything is read on this computer. The included text is saved with the conversation, so reopening it works even if the original file has moved. "Remove" stops including a document in future replies; it doesn't erase what was already said. A new conversation starts with no documents.
+            Everything is read on this computer, and "Cancel reading" stops a slow one. The included text is saved with the conversation, so reopening it works even if the original file has moved. "Remove" stops including a document in future replies; it doesn't erase what was already said. A new conversation starts with no documents.
             """),
 
         // ── Voice ───────────────────────────────────────────────────────────
@@ -258,17 +272,17 @@ public partial class HowToWindow : Window
             """
             You can talk to TalkBuddy instead of typing. Everything happens on this computer; your voice never goes anywhere.
 
-            1. Click the microphone beside the message box. A ring around it grows and shrinks with your voice.
+            1. Click the microphone beside the message box. With Gentle animations on, a ring around it grows and shrinks with your voice.
             2. Say what you'd like.
             3. Click the microphone again. TalkBuddy writes down what you said, usually within a second or two.
 
-            Your words appear in the message box so you can fix anything before pressing Enter. If you'd rather they were sent straight away, choose "Send them" in Settings, Voice, "After I speak."
+            Your words appear in the message box (after anything already there) so you can fix anything before pressing Enter. If you'd rather they were sent straight away, choose "Send them" in Settings, Voice, "After I speak."
 
-            Esc stops listening without keeping anything. TalkBuddy listens for up to two minutes at a time.
+            Esc stops listening without keeping anything. TalkBuddy listens for up to two minutes at a time, then writes down what it heard.
 
             Tips:
             • Speak at a normal pace, a little closer to the microphone than usual.
-            • In a noisy room, or if it mishears your accent, choose "Accurate" under Settings, Voice, "Listening model" (the online helper's Voice card can add it).
+            • In a noisy room, or if it mishears your accent, choose the Accurate one under Settings, Voice, "Listening model." The online helper's Voice card adds it ("Also get the accurate listening model").
             • Talking needs the voice files first: the online helper's Voice card downloads them once (about 225 MB).
             """),
 
@@ -283,7 +297,7 @@ public partial class HowToWindow : Window
 
             Stop, Esc, a new conversation, or clicking the microphone all stop the reading.
 
-            Voices: each soul can have its own voice (choose it in the Souls window, with a Listen button to hear it say hello). Souls without one use the voice in Settings, Voice, where you can also set the speaking speed. There are over twenty English voices, American and British.
+            Voices: each soul can have its own voice (choose it in the Souls window, with a Listen button to hear it say hello). Souls without one use the voice in Settings, Voice, which has its own Listen button and the speaking speed. There are over twenty English voices, American and British.
             """),
 
         // ── Souls ───────────────────────────────────────────────────────────
@@ -293,7 +307,7 @@ public partial class HowToWindow : Window
             Souls are personalities for TalkBuddy. Each one tells the model who to be: its name, how it talks, what it focuses on and what to be careful about.
 
             TalkBuddy comes with eight:
-            • TalkBuddy Default: friendly, curious, honest. The baseline.
+            • TalkBuddy: friendly, curious, honest. The baseline.
             • Gentle Guide: patient, clear and warm, made for first-time AI users.
             • Creative Writer: leans into narrative, imagery and voice.
             • Code Buddy: terse and practical, working code first.
@@ -302,12 +316,12 @@ public partial class HowToWindow : Window
             • Clyde: direct, curious and honest about what it doesn't know.
             • Blank Slate: no personality at all, just the model.
 
-            Each soul has its own glow colour, which tints the orb and the light behind the window.
+            Each soul has its own glow colour, which tints the orb and the light behind the window, and all but Blank Slate have their own voice for reading replies aloud.
             """),
 
         ["Switching Souls"] = new("Switching Souls",
             """
-            Click the soul's name at the top, then "Switch personality" (or type /soul). Your favorites are listed first, then everyone else; "talking now" marks the current soul.
+            Click the name at the top of the window, then the soul's name in the card that opens (or type /soul). The picker lists your FAVORITES first, then EVERYONE, with a search box; "talking now" marks the current soul.
 
             One click switches. Your conversation stays; the new personality takes over from the next reply.
 
@@ -316,19 +330,21 @@ public partial class HowToWindow : Window
 
         ["The Souls Window"] = new("The Souls Window",
             """
-            The Souls window is where you look after your souls. Open it from the More menu ("Souls"), or with "Make or change souls" in the soul picker.
+            The Souls window is where you look after your souls. Open it from the More menu ("Souls"), or with "Make or change souls" in the soul picker. It's an ordinary window, so the chat stays usable beside it.
 
-            The library is on the left. Click a soul to open it on the right, where you can:
-            • Change its name, its one-line description and its glow colour.
+            The library is on the left, with "Search souls." Click a soul to open it on the right, where you can:
+            • Change its name, its one-line description, who made it, and its glow colour.
+            • Choose its voice, with Listen to hear it.
             • Shape its personality with traits (see "Forging a New Soul").
             • Edit exactly what TalkBuddy is told, under "What TalkBuddy is told (you can edit this)."
-            • Click "Say hello" to hear a short greeting from the loaded model.
-            • "Save soul," or "Undo changes."
-            • "Talk with" switches to it and closes the window.
+            • Click "Say hello" for a short typed greeting from the loaded model, to get a feel for it.
+            • Save: "Save soul" for a new one, "Save changes" for your own, "Save as my copy" for one that came with TalkBuddy. "Undo changes" appears once you've changed something.
+            • "Talk with" (or "Save and talk with") switches to it and closes the window.
+            • Favorite it, or lock it so it can't be deleted by accident.
 
-            "Import a soul file" adds a .md soul file someone shared with you.
+            "Import a soul file" adds a .md soul file someone shared with you. If you close with unsaved changes, the window asks first.
 
-            The souls that come with TalkBuddy are protected: saving changes to one makes your own copy, named "(custom)," so the original stays safe. Deleting a soul you made moves its file to the Recycle Bin.
+            The souls that come with TalkBuddy are protected: saving changes to one makes your own copy, named "(custom)," so the original stays safe. Deleting a soul you made asks first, then moves its file to the Recycle Bin.
             """),
 
         ["Forging a New Soul"] = new("Forging a New Soul",
@@ -340,10 +356,11 @@ public partial class HowToWindow : Window
             • Click the dice beside a trait to roll just that one.
             • Click the pin beside a trait to keep it while you roll the rest.
             • "Roll everything" rolls every trait that isn't pinned.
+            • Pick one of the eight glow colours.
 
             As you roll, the words TalkBuddy is told are rewritten to match. Once you type over those words yourself, rolling leaves them alone; "Rewrite from personality" brings the traits back in.
 
-            Try it with "Say hello," then "Save soul." Souls written by hand show "Shape with the forge" if you'd like the forge to give them traits.
+            Try it with "Say hello," then save it. Souls written by hand show "Shape with the forge" if you'd like the forge to give them traits.
             """),
 
         ["Binding a Soul to a Model"] = new("Binding a Soul to a Model",
@@ -351,9 +368,11 @@ public partial class HowToWindow : Window
             Some souls shine with a particular model. You can pair them so choosing the soul always brings its model.
 
             1. Choose the soul and the model you want together.
-            2. Click the names at the top, then "Always use this model with this personality."
+            2. Click the name at the top, then "Always use this model with" and the soul's name, at the bottom of the card.
 
-            From then on, choosing that soul loads its model. To undo the pairing, choose the same option again.
+            From then on, choosing that soul loads its model, and the bottom of the journal says "Pinned to" and the model's name. (If something is busy when you switch, TalkBuddy says the model needs picking again once it's done.)
+
+            To undo the pairing, choose that soul and model, open the card again and click "Stop always using this model with" the soul.
             """),
 
         // ── Pictures ────────────────────────────────────────────────────────
@@ -368,14 +387,21 @@ public partial class HowToWindow : Window
             • Erase: paint over part of a photo to remove or change it; the rest stays exactly as it was.
             • Instruct: type a change as an instruction, like "make it night." Needs an edit model.
 
-            Along the bottom, the album shows your recent pictures. Under a finished picture you'll find "Edit this picture" and "Bring to life."
+            Around the picture:
+            • The album runs down the left side: your newest pictures, the folder icon for the whole album, and + to open a photo to edit.
+            • "Painting with" at the top shows the picture model. Click it to choose one or see what it needs.
+            • "Video" at the top right opens the Video Studio.
+            • "Simple" at the top left hides the Advanced options for a cleaner screen.
+            • Under the prompt: "history," "keep prompt," "library," "styles" and "enhance." Beside it: Advanced (size, sampler, seed and more) and Develop.
+
+            Under a finished picture: "Edit this picture," "Bring to life" and "Video Studio." After an edit: "Show before," "Edit this result," "Bring to life" and "Video Studio." The floppy disk on the print saves a copy somewhere else.
 
             Pictures need their own model, separate from chat models. See "Choosing a Picture Model." A graphics card makes a very big difference: a picture takes seconds on a good card and minutes without one.
             """),
 
         ["Choosing a Picture Model"] = new("Choosing a Picture Model",
             """
-            Click the "Painting with" chip at the top of the Lightbox to choose a picture model, see what it needs, or add one ("Add model" copies a model file into your picture models folder).
+            Click "Painting with" at the top of the Lightbox. "Choose a picture model" lists your models (with favourites, and how each fits your graphics card). "Add model" copies a .safetensors or .ckpt file into your picture models folder, and the refresh button looks for new models and VAE files.
 
             Picture models are large files (2 to 20 GB), usually .safetensors or .gguf. Popular families:
             • Stable Diffusion 1.5: older, light, runs almost anywhere.
@@ -383,56 +409,66 @@ public partial class HowToWindow : Window
             • Z-Image Turbo, FLUX and FLUX.2 klein: newer, very good, fast with few steps.
             • Qwen-Image-Edit, FLUX Kontext, FLUX.2: also follow instructions in the Instruct tab.
 
-            Some newer models need helper files: a text encoder (CLIP, T5 or an LLM such as Qwen3) and a VAE. Under "What it needs," TalkBuddy picks matching files from your folders automatically. If one is missing, it says which.
+            What it needs
+            Some newer models need helper files: a text encoder (CLIP, T5 or a language model such as Qwen3) and a VAE. TalkBuddy looks inside each file to tell what it really is, whatever it's called, and picks matching ones from your folders. Under "What it needs," each helper file gets a row:
+            • A tick: the right file is there.
+            • A cross: it's missing ("not in your folder yet"), or the file chosen is something else, and the row says what that file really is and which model it's made for.
+            Models with everything built in are "ready to use," and when nothing is missing it says "Everything it needs is here." The VAE, CLIP-L, CLIP-G, T5-XXL and LLM boxes let you choose by hand.
 
-            "Best settings for this model" sets size, steps and the rest to suit the model's family. This also happens by itself when you pick a different model.
+            Get it: when the online helper is installed (and "Stay completely offline" is off), a row that's missing its file has a "Get it" button. It opens the helper with a downloader ready for exactly that file; nothing downloads until you press Download there. Come back to the Lightbox and it finds the file by itself.
 
-            Folders: Settings, Pictures, "Picture models," and "Extras (optional)" for styles, VAEs and encoders.
+            "Low VRAM" on the same card splits a big model between the graphics card and main memory: slower, but bigger models fit.
+
+            "Best settings for this model" (in Advanced) sets size, steps and the rest to suit the model's family. This also happens by itself when you pick a different model.
+
+            Folders: Settings, Pictures, "Picture models," and "Extras (optional)" for styles, VAEs, text encoders and ControlNet models.
             """),
 
         ["Your First Picture"] = new("Your First Picture",
             """
             1. Open the Lightbox and make sure a model is chosen under "Painting with."
             2. On the Create tab, describe the picture: "a cozy log cabin in the snow, warm light in the windows, pine trees."
-            3. Optional: under "Things to avoid," list what you don't want. The quick chips "No text" and "Hands" add common ones.
-            4. Click Develop. You'll see each stage, and a preview that sharpens as it goes.
+            3. Optional: open Advanced and, under "Things to avoid," list what you don't want. The quick chips "Quality," "No text," "Hands" and "NSFW" add common ones.
+            4. Click Develop. You'll see each stage and, with the built-in picture engine, a preview that sharpens as it goes. Develop turns into Stop while it works.
             5. The finished picture is saved to your album automatically. The floppy disk on the print saves a copy somewhere else.
 
             Tips:
-            • Describe lighting, mood and style, not just the subject.
-            • Click Develop again for a different picture each time.
-            • "enhance" lets the chat model expand a short description first.
-            • "history" and "library" bring back earlier prompts; "keep prompt" saves this one to your library.
+            • Describe lighting, mood and style, not just the subject. With an older SD 1.5 or SDXL model, keep it to about 50 words with the subject first; see "How Long Should a Description Be?"
+            • Click Develop again for a different picture each time (as long as the seed is -1, as it starts).
+            • "enhance" lets the chat model expand a short description first. See "Prompt Enhancement."
+            • "history" brings back prompts you've used ("Use this prompt"); "keep prompt" saves this one to your "library," where you can mark favourites.
             """),
 
         ["Picture Size and Shape"] = new("Picture Size and Shape",
             """
-            Choose a shape (Square, Portrait, Landscape or Wide) and a size (512, 768 or 1024). Each model has sizes it was trained for: SD 1.5 suits 512 to 768, while SDXL, FLUX and Z-Image suit 1024. "Best settings for this model" picks for you.
+            Open Advanced to set the size. Under "Shape": Square (512 × 512), Portrait (512 × 768), Landscape (768 × 512), Wide (896 × 512) and "1024 square." Width and Height set any other size. Each model has sizes it was trained for: SD 1.5 suits 512 to 768, while SDXL, FLUX, Z-Image and Qwen-Image suit 1024. "Best settings for this model" keeps your shape and sets the size the model likes.
 
             Quick settings:
             • Speed: 512 pixels, 15 steps, the fastest look.
-            • Small: 512 pixels, uses the least graphics memory.
             • Quality: 768 pixels, 30 steps, more detail.
+            • Small: 512 pixels, uses the least graphics memory.
 
             Bigger pictures take longer: 1024 pixels takes about four times as long as 512. Try ideas small, then make the keeper big.
 
-            Advanced (the sheet over the picture) holds width and height, steps, how closely to follow the prompt (CFG), the sampler, the seed, and "Extra detail pass (Hires Fix)," which makes the picture, enlarges it and refines it: sharper, about twice as slow.
+            Also in Advanced: steps, "Follow the prompt (CFG)," the sampler, the seed, "Karras noise schedule" (often sharper), "Extra detail pass (Hires Fix)" (makes the picture, enlarges it and refines it: sharper, about twice as slow; Create only), "Guide with a picture (ControlNet)" (the ControlNet model must match the picture model's type), and "Reset to defaults."
+
+            When you change a photo, the shape always follows the photo, and "Edit size" sets its longer side to 512, 768 or 1024.
             """),
 
         ["Changing a Photo"] = new("Changing a Photo",
             """
-            Choose a tab, then "Choose photo" or drag a photo onto the picture. You can also click "Edit this picture" under anything you've made.
+            Choose a tab (Restyle, Erase or Instruct), then "Choose photo," the + in the album, or drag a photo (PNG, JPG, WEBP or BMP) onto the picture. You can also click "Edit this picture" under anything you've made. In these tabs, Develop becomes "Apply edit."
 
-            Restyle changes the whole photo. "How much to change" sets how far it may stray: low keeps the photo, high reimagines it. Describe the result you want.
+            Restyle changes the whole photo. "How much to change" sets how far it may stray, from Subtle to Reimagine: low keeps the photo, high reimagines it. Describe the result you want.
 
-            Erase changes only what you paint. Paint with the brush (right-click erases your paint), then:
+            Erase changes only what you paint. Paint with the brush (set its size; right-click or the eraser takes paint away; Undo and Clear help too), then:
             • With "Remove what I paint" on, the painted part is removed and filled from its surroundings.
             • With it off, the painted part is changed but kept, like recolouring an outfit.
-            Everything you didn't paint comes back untouched, at full size.
+            "How much to change the painted area" sets how far it may change. Everything you didn't paint comes back untouched, at full size.
 
-            Instruct follows a written instruction such as "make it night" or "give him a red scarf." It needs an edit model (Qwen-Image-Edit, FLUX Kontext or FLUX.2).
+            Instruct follows a written instruction such as "make it night" or "give him a red scarf." It needs an edit model (Qwen-Image-Edit, FLUX Kontext or FLUX.2); classic SD and SDXL models can't do it, and the Lightbox says so.
 
-            "Show before" flips between the original and the result. "Edit this result" uses the result as the new starting photo for another change.
+            "Show before" flips between the original and the result ("Show after" flips back). "Edit this result" uses the result as the new starting photo for another change. The × beside the photo stops editing it.
             """),
 
         ["Pictures in Chat"] = new("Pictures in Chat",
@@ -441,95 +477,153 @@ public partial class HowToWindow : Window
 
             /picture a red fox reading a book by a campfire
 
-            (/pic, /paint and /draw work too.) TalkBuddy paints it with the picture model you used last in the Lightbox, shows a preview as it develops, and puts the finished picture in the conversation. It's saved with the chat and in your album. Click the picture to open it.
+            (/pic, /paint and /draw work too.) TalkBuddy paints it with the picture model you used last in the Lightbox, using that model's best settings and a new seed each time (the Lightbox's Advanced settings aren't used). It shows a preview as it develops and puts the finished picture in the conversation. Click the picture to open it.
 
-            No chat model is needed for this, only a picture model. If you haven't chosen one yet, open the Lightbox once and pick one.
+            The picture is saved with the chat and in your album, and clicking it in the Lightbox album brings its description back.
+
+            No chat model is needed for this, only a picture model. If you haven't chosen one yet, open the Lightbox once and pick one. Stop works while it paints, and "try again" under your message paints a new one.
 
             The description can be improved before painting. See "Prompt Enhancement."
             """),
 
         ["Prompt Enhancement"] = new("Prompt Enhancement",
             """
-            Short descriptions often make plain pictures. TalkBuddy can expand yours with detail about light, setting and style before painting.
+            Short descriptions often make plain pictures. TalkBuddy can ask the chat model to expand yours with detail about light, setting and style before it paints or films.
 
-            For /picture in chat and for the Video Studio (Settings, Pictures, "Prompt enhancement for /picture and videos"):
-            • Off: your words are used exactly as typed.
+            Settings, Pictures, "Prompt enhancement for /picture and videos" chooses who writes it:
+            • Off: /picture and the Video Studio use your words exactly as typed.
             • By the soul: the soul you're talking with rewrites the description in its own way. Results vary with its personality, which can be half the fun.
-            • Professional: a neutral writer expands it the same way whoever you're talking with.
+            • Professional: a neutral writer expands it the same way, whoever you're talking with.
 
-            The expanded description is shown under the picture. If the chat model isn't loaded or takes too long, TalkBuddy simply uses your own words.
+            Where it's used:
+            • /picture in chat: the finished picture shows your words, and under them the description it was painted from.
+            • The Lightbox: the "enhance" button under the prompt rewrites what's in the box when you click it. It follows the same setting: the soul when it's "By the soul," otherwise the neutral writer (even when the setting is Off, because clicking the button is asking for it). The new description goes into the box, so you can read it, change anything, then Develop. If you type in the box while it's being written, your version is kept.
+            • The Video Studio: see below.
 
-            The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models (they read only about that many, so the most important things go first), up to 80 for newer ones like FLUX, Z-Image and Qwen-Image.
+            The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models, with the most important things first, and up to 80 for newer ones such as FLUX, Z-Image and Qwen-Image. "How Long Should a Description Be?" explains why.
 
-            Video models gain the most from it: they follow a detailed description, told in order, far better than a short idea. In the Video Studio each take shows the description it was filmed from, and "Reuse words" puts it back in the box so you can change it. Descriptions of 60 words or more are filmed as written. If the chat model is resting to make room for a video, it wakes for a moment to write the description (the same words again reuse the last description).
+            In the Video Studio
+            Video models gain the most, because they follow a detailed description, told in order, far better than a short idea. The writer describes the subject and how it looks, what happens step by step, the setting, the camera and the light, in 80 to 120 words, and keeps animals looking like real animals. A small sparkle note beside "What happens?" shows when it's on.
 
-            In the Lightbox, the "enhance" button does the same for the prompt box, using the loaded chat model. Check the result, edit if you like, then Develop.
+            Each take shows the description it was filmed from, and "Reuse words" puts it back in the box so you can change it. Descriptions of 60 words or more count as already detailed and are filmed exactly as written, so your own long descriptions, or a reused one you've edited, are never rewritten again. Filming the same words again reuses the last description.
+
+            It needs a chat model. If the chat model is resting to make room for pictures or video, it wakes for a moment to write. If no chat model is loaded, or writing takes longer than a minute and a half, TalkBuddy uses your own words and says so.
             """),
 
-        ["Bring to Life"] = new("Bring to Life",
+        ["How Long Should a Description Be?"] = new("How Long Should a Description Be?",
             """
-            "Bring to life" turns a picture into a short moving clip. Click it under any finished picture in the Lightbox.
+            You may have been told to keep picture prompts under about 50 words. That was good advice for older models, and it still is for them, but not for every model.
 
-            Describe what should happen ("the fox wakes up, stretches and looks around while snow falls"), choose a length (2, 3 or 5 seconds), and start. The chat model rests while the clip is made, then comes back.
+            Why some models stop listening
+            A picture or video model doesn't read your words directly. A smaller "reader" (its text encoder) turns them into something the model understands first, and how much that reader takes in at once depends on the model:
+            • Stable Diffusion 1.5 and SDXL (including Pony and Illustrious) use a small reader called CLIP. It takes in about 75 word pieces at a time, roughly 50 words. Longer descriptions are read in chunks, so nothing is thrown away, but words past the first 50 or so count for less, and the first words count most.
+            • FLUX, SD3, Z-Image, Qwen-Image and FLUX.2 use much bigger readers that take in hundreds of words. They learned from long, detailed descriptions, so extra detail helps.
+            • Video models (Wan, LTX, HunyuanVideo) use big readers too, and do best with a full paragraph of 80 to 200 words.
 
-            It takes a while: about a minute and a half for 2 seconds on a 12 GB graphics card, longer for 5 seconds. The clip plays on a loop when it's done and is saved as an animated picture in your album folder; "Show file" opens it there.
+            What this means for you
+            • With an SD 1.5 or SDXL model, keep to about 50 words and put the most important things first: "a red fox asleep in fresh snow, soft dawn light, pine forest," not a sentence about the light before you get to the fox.
+            • With newer picture models and with video, write as much as you like. For video, describe how everything looks, then what happens, in order.
+            • Prompt enhancement does this for you: about 50 words for SD 1.5 and SDXL, up to 80 for newer picture models, and 80 to 120 for video. TalkBuddy works out which kind of model you have from the file itself, and after "enhance" the Lightbox says when a model reads only about 50 words.
 
-            What it needs:
-            • The built-in picture engine (the online helper installs it: "Picture engine").
-            • A video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder. By default that's a "Video" folder next to your picture models folder.
-            """),
-
-        ["Video Studio"] = new("Video Studio",
-            """
-            The Video Studio makes short clips, all on this computer. Open it from the More menu, by typing /video in the chat, or with "Video" in the Lightbox ("Video Studio" under a finished picture starts from that picture).
-
-            Four kinds of clip, as tabs at the top:
-            • Describe: a clip from words alone ("a paper lantern drifts up over a lake at dusk").
-            • From a picture: brings a picture to life. Click a picture in the album on the left, or open one with +.
-            • First and last: give the first and the last picture, and the model fills in the motion between. This needs a model made for it, such as Wan 2.1 FLF2V 14B; Wan 2.2 5B can't do it.
-            • Keep going: films what happens next and joins it on to a take, starting from its last frame so the join doesn't jump.
-
-            Shape and size: in Describe, pick a shape (Wide, Tall, Square, Classic or Cinema), then click it again for its sizes. Small is quickest, Standard is a good balance, HD (720p) is sharpest. With a picture, the shape follows the picture and you only pick the size. Length is 2, 3 or 5 seconds; Quality is Quick, Balanced or Best.
-
-            Each time you press Film it, a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), show the file, or delete it (it goes to the Recycle Bin). Every take is saved in your album folder as an animated picture, with its description beside it.
-
-            The player: play and pause, a frame back or forward, drag along the bar, loop, and 0.5×, 1× or 2× speed. Marks on the bar show where Keep going joined clips.
-
-            Styles: video LoRAs from your styles folder. TalkBuddy reads each file and only offers the ones made for the model in use; the others are shown greyed with the model they belong to. Speed-up styles (such as lightx2v) film in a few steps instead of twenty.
-
-            More: a seed (the same seed and words give the same clip) and things to avoid.
-
-            How long it takes: the estimate under Film it was measured on a 12 GB card. A 3-second clip at Standard size takes about 2 minutes; HD and 5-second clips take much longer, and the size menu shows each one's time. While a clip is made, the chat model rests and the Lightbox waits; both come back afterwards. The studio is an ordinary window, so everything else stays usable.
-
-            What it needs: the built-in picture engine (the online helper installs it) and a Wan video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder, with its VAE and the UMT5 text encoder. If something is missing, the studio says what, right above the shapes.
+            Too many things, not too many words
+            Even models that read long descriptions get confused by too many separate things: several people or animals, lots of colours to place, or more actions than a clip of a few seconds can hold. Details then land on the wrong thing (the red hat ends up on the wrong person) or get left out. More words about one subject help; more subjects make it harder. For a short clip, one or two actions is plenty.
             """),
 
         ["Your Album and Seeds"] = new("Your Album and Seeds",
             """
-            Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The strip along the bottom of the Lightbox shows the newest; the folder icon opens the whole album.
+            Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The rail down the left of the Lightbox shows the newest seven; the folder icon opens the whole album. Point at a picture to see its description, date and model.
 
-            Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps.
+            Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps. Video Studio clips are saved in the same folder, and the Video Studio shows them in its own album.
 
-            Seeds: every picture starts from a number called a seed. The same model, description, settings and seed give the same picture again. To make variations of a picture you like, put its seed in Advanced, "Seed," and change the description a little. Set it back to -1 for a new picture each time.
+            Seeds: every picture starts from a number called a seed. The same model, description, settings and seed give the same picture again. The seed normally starts at -1, which means a new one each time, so that picture can't be made again exactly. To be able to repeat or vary a picture, put a number of your own (any number, like 1234) in Advanced, "Seed," before you Develop. Then change the description a little for variations, or set the seed back to -1 for something new each time.
             """),
 
         ["Styles and VAEs"] = new("Styles and VAEs",
             """
-            Styles (LoRAs) are small add-on files that teach a picture model a look or subject: watercolour, pixel art, a particular character, better hands. Put them in your styles folder (Settings, Pictures, "Extras (optional)"), click "styles" in the Lightbox, choose some and set their strength: around 0.5 is subtle, 1.0 is full. Too many at once, or too strong, can look strange. A style must match the model's family (an SDXL style for an SDXL model).
+            Styles (LoRAs) are small add-on files that teach a picture model a look or subject: watercolour, pixel art, a particular character, better hands. The online helper's downloader puts them in the right place; otherwise put them in your styles folder (Settings, Pictures, "Extras (optional)," "Styles (LoRA)"), click "styles" in the Lightbox and, in "Blend in styles," choose some, set their strength and click "Use these styles." Around 0.5 is subtle, 1.0 is full; too many at once, or too strong, can look strange. A style must match the model's family (an SDXL style for an SDXL model). Once chosen, the button shows how many, and their names appear beside it.
 
-            A VAE "develops" the finished picture, setting its colour and fine detail. Most models have one built in. Some need a separate one (FLUX, Z-Image, Qwen-Image), and TalkBuddy picks a matching one from your VAE folder automatically. If pictures look washed out or muddy, an older SD 1.5 model may want an outside VAE.
+            A VAE "develops" the finished picture, setting its colour and fine detail. Most models have one built in. Some need a separate one (FLUX, Z-Image, Qwen-Image), and TalkBuddy picks a matching one from your VAE folder automatically. To choose yourself, use the VAE box under "Painting with" ("None" uses the model's own). If pictures look washed out or muddy, an older SD 1.5 model may want an outside VAE.
             """),
 
         ["Pictures and Chat Together"] = new("Pictures and Chat Together",
             """
-            Chat models and picture models both want room on your graphics card. When there isn't room for both, TalkBuddy pauses the chat model while painting and brings it back afterwards. The first reply after that can take a moment longer.
+            Chat models and picture models both want room on your graphics card. When there isn't room for both, TalkBuddy pauses the chat model while painting. After /picture it comes back straight away; after the Lightbox, it comes back when you close the Lightbox or send your next message. That first reply can take a moment longer.
 
             Settings, Pictures, "Pause the chat model while painting":
             • Automatically: pause only when the two won't fit together, or when Low VRAM is on.
             • Always: always make room first. Safest on smaller cards.
             • Never: keep the chat model loaded. Pictures may be slower.
 
-            Two picture engines: the built-in picture engine (installed by the online helper) runs beside TalkBuddy and is the default once installed; if it ever runs out of memory, TalkBuddy keeps running. "Use the classic picture engine" runs pictures inside TalkBuddy instead, with no extra install. The classic engine's very first picture on a new graphics card takes a minute or so while the card's driver gets ready.
+            Two picture engines: the built-in picture engine (installed by the online helper) runs beside TalkBuddy and is the default once installed; if it ever runs out of memory, TalkBuddy keeps running. "Use the classic picture engine" runs pictures inside TalkBuddy instead, with no extra install. The classic engine's very first picture on a new graphics card takes a minute or so while the card's driver gets ready, and it shows no preview while painting.
+            """),
+
+        // ── Video ───────────────────────────────────────────────────────────
+
+        ["Video Studio"] = new("Video Studio",
+            """
+            The Video Studio makes short clips, all on this computer. Open it from the More menu ("Video Studio"), by typing /video, with "Video" at the top of the Lightbox, or with "Video Studio" under a finished picture (that picture becomes the start).
+
+            Four kinds of clip, as tabs at the top:
+            • Describe: a clip from words alone ("a paper lantern drifts up over a lake at dusk").
+            • From a picture: brings a picture to life. Click a picture in the album on the left, or open one with +.
+            • First and last: click First, then Last, and pick a picture for each from the album; the model fills in the motion between. LTX-2.3 does this well; Wan 2.2 5B can't.
+            • Keep going: pick a take, describe what happens next, and it's filmed from that take's last frame and joined on, so the join doesn't jump.
+
+            Which model films it: the "Filming with" chip at the top right. TalkBuddy picks a model that can make each tab's kind of clip; click the chip to choose one yourself. See "Video Models."
+
+            Shape and size: in Describe, pick a shape (Wide, Tall, Square, Classic or Cinema), then click it again for its sizes. Small is quickest, Standard is a good balance, and the biggest (HD for Wide and Tall, Large for the others) is sharpest. With a picture, the shape follows the picture and you only pick the size. Length is 2, 3 or 5 seconds (in Keep going, how much to add). Quality is Quick, Balanced or Best; models made to be quick, like LTX-2.3 distilled, always use their own few steps and say so instead.
+
+            Describing the clip: under "What happens?", say how things look, then what happens, in order. One or two actions suit a few seconds. With prompt enhancement on, a sparkle note shows your words will be expanded first; see "Prompt Enhancement."
+
+            Takes: each time you press "Film it," a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), "Reuse words" (put its description back in the box), show the file, or delete it (it goes to the Recycle Bin). Every take is saved in your album folder as an animated picture, with its description beside it, and older clips in the album open as takes again.
+
+            The player: play and pause, a frame back or forward, drag along the bar, loop, and 0.5×, 1× or 2× speed. Marks on the bar show where Keep going joined clips.
+
+            Styles: video LoRAs from your styles folder, for Wan models. "Styles" opens "Blend in styles"; styles made for another model are listed under "Made for other models." Speed-up styles (such as lightx2v) film in a few steps instead of twenty.
+
+            More: a seed (the same seed and words give the same clip), things to avoid (models made to be quick ignore them), and the clip's size, frames and frame rate.
+
+            How long it takes: the estimate under "Film it" was measured on a 12 GB card. LTX-2.3 distilled films 3 seconds in about 40 seconds; Wan 2.2 5B takes about 2 minutes for 3 seconds at Standard size. HD and 5-second clips take much longer, and the size menu shows each one's time. Models not yet timed here say "a rough guess." If the graphics card runs short of memory, the studio tries once more by itself, then suggests a shorter or smaller clip.
+
+            While a clip is made, the chat model rests (unless Settings, Pictures, "Pause the chat model while painting" is Never) and the Lightbox waits. Chat comes back with your next message, or when the studio closes. The studio is an ordinary window, so everything else stays usable.
+
+            Sound: LTX models make sound too, but TalkBuddy keeps only the picture for now.
+
+            What it needs: the built-in picture engine (the online helper installs it) and a video model, with its helper files, in your video folder (a "Video" folder next to your picture models folder). If something is missing, the studio says what, right above the shapes, with Get buttons when the online helper is installed.
+            """),
+
+        ["Video Models"] = new("Video Models",
+            """
+            The Video Studio works with several kinds of video model. The "Filming with" chip at the top right of the studio shows which one films the current tab; its menu lists every model in your video folder with "Ready" or "Needs files," what it can make, and what it still needs. Click one to film with it.
+
+            The ones that have been filmed with TalkBuddy:
+            • LTX-2.3 distilled: the quick all-rounder, and the one that does every tab well on a 12 GB card, First and last included. It's made to be quick (always 8 steps), so there's no quality choice: 3 seconds take about 40 seconds once it's warmed up. It needs three helper files: Gemma 3 12B (its text reader; Gemma 4 doesn't work with it), its own distilled video VAE, and its distilled text connectors.
+            • Wan 2.2 TI2V 5B (about 5 GB): words or a picture, and Keep going, but not First and last. About 2 minutes for 3 seconds at Standard size. It needs the Wan 2.2 VAE and the UMT5 text encoder. Wan styles (LoRAs) work with it.
+
+            Recognised, but not tried with TalkBuddy yet (their time estimates say "a rough guess"):
+            • Wan 2.1 and 2.2 14B: bigger and slower, in several kinds (words only, from a picture, first and last). Wan 2.2 14B comes as a pair of files (high noise and low noise); keep both in the folder.
+            • LTX-2.3 dev and LTX-2.5: LTX's full versions, slower. LTX-2.5's files need a free Hugging Face sign-in, so the helper can't fetch them for you.
+            • HunyuanVideo 1.5 and LingBot-Video.
+
+            Files that can't film, such as Wan VACE, speech-to-video, an upscaler, one half of a pair, or a VAE in the wrong folder, are listed under "Also in the folder" in the model menu, with the reason.
+
+            Getting the helper files: when the online helper is installed (and "Stay completely offline" is off), each model that needs files has a Get button, and the banner above the shapes offers to get the missing files too. It opens the helper with a downloader ready for each file; nothing downloads until you press Download. Come back to the studio and it finds them by itself. The video models themselves come from the helper's Browse or Link (see "Downloading Models").
+
+            Bring to life in the Lightbox uses Wan models only; everything else films in the Video Studio.
+            """),
+
+        ["Bring to Life"] = new("Bring to Life",
+            """
+            "Bring to life" is the quick way to turn a picture into a short moving clip. Click it under any finished picture in the Lightbox. For more choices (sizes, takes, other models), use "Video Studio" instead.
+
+            Describe what should happen ("the fox wakes up, stretches and looks around while snow falls"), choose a length (2, 3 or 5 seconds), and start. The clip plays on a loop when it's done and is saved as an animated picture in your album folder; "Show file" opens it there.
+
+            It takes about a minute and a half for 2 seconds on a 12 GB graphics card, longer for 5 seconds. The chat model rests while the clip is made (unless Settings say Never) and comes back with your next message, or when the Lightbox closes.
+
+            What it needs:
+            • The built-in picture engine (the online helper installs it: "Picture engine").
+            • A Wan video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder: a "Video" folder next to your picture models folder. It uses the Video Studio's last Wan model, or the first one it finds.
+            • That model's VAE and the UMT5 text encoder. The window says exactly which files are missing; the Video Studio's Get buttons can fetch them.
             """),
 
         // ── Settings ────────────────────────────────────────────────────────
@@ -538,11 +632,13 @@ public partial class HowToWindow : Window
             """
             Settings, "Look and feel":
 
-            Theme: Hearth (the warm default), Dark, Banana, Boujee, Cyberpunk, Opulent, High contrast and Obsidian. The theme changes as you pick it, so you can preview it.
+            Theme: Hearth (the warm default), Dark, Banana, Boujee, Cyberpunk, Opulent, High contrast and Obsidian. The theme changes as you pick it so you can try it; Save keeps it, and Cancel puts the old one back.
 
             Text size: Small, Medium or Large, for the conversation.
 
             Gentle animations: the orb breathes and pulses while it thinks. Turn this off for a completely still screen.
+
+            Welcome screen: shows the welcome screen when TalkBuddy starts.
 
             For easier reading, try High contrast with Large text. The Gentle Guide soul answers in plain, simple language.
             """),
@@ -551,37 +647,37 @@ public partial class HowToWindow : Window
             """
             Simple view hides the journal and the model choice, leaving just the conversation. It's handy when sharing TalkBuddy with someone who doesn't need the extra controls.
 
-            Turn it on or off from the More menu ("Simple view" or "Full view"). TalkBuddy remembers which you used last. The soul, the chat and "What I remember" all keep working.
+            Turn it on or off from the More menu ("Simple view" or "Full view"). TalkBuddy remembers which you used last. The soul, the chat and "What I remember" all keep working. Opening the journal (/journal) switches back to Full view.
             """),
 
         ["Chat Engines"] = new("Chat Engines",
             """
             Settings, Chat, "Chat engine" chooses what runs your chat model. Everything stays on this computer.
 
-            • Built-in engine: runs llama.cpp beside TalkBuddy. Newer models, quicker replies in long chats, and Tools work. The online helper installs and updates it. Recommended.
+            • "Built-in engine (new)": runs llama.cpp beside TalkBuddy. Newer models and quicker replies in long chats. The online helper installs and updates it, and Settings shows whether it's installed. Recommended.
             • Classic engine: runs inside TalkBuddy itself, with nothing extra to install, for computers that never go online. It uses an NVIDIA graphics card when NVIDIA's runtime files are present: the helper's "Graphics card for the classic engines" installs them, and the built-in engines bring their own.
             • Ollama: talk through Ollama if you already use it.
             • Your own llama.cpp server: for a server you start yourself.
 
-            If a model won't run on one engine, another may manage it. The built-in engine usually supports new model families first.
+            Tools work with every engine. If a model won't run on one engine, another may manage it. The built-in engine usually supports new model families first.
             """),
 
         ["Graphics Card Settings"] = new("Graphics Card Settings",
             """
-            Settings, Chat, "Choose the graphics settings for me" is on by default: TalkBuddy reads each model's size, checks your graphics card (or cards) and decides how much of the model goes on the card and how much stays in main memory.
+            Settings, Chat, "Choose the graphics settings for me" is on by default: TalkBuddy reads each model's size, checks your graphics card (or cards) and decides how much of the model goes on the card and how much stays in main memory. The line under it says what it found.
 
-            Turn it off to choose yourself: all on the graphics card, all on the processor, or a set number of layers on the card. Changes apply the next time a model loads.
+            Turn it off to choose yourself: "Processor only," "Shared" (with "Layers on the graphics card" to set how much goes on the card), or "Graphics card." Changes apply the next time a model loads.
 
-            The model picker's Fits, Tight, Shared and Too big labels use the same reckoning. These are estimates: other programs on the card, games especially, change what actually fits.
+            The model picker's Fits, Shared, Processor and Too big labels use the same reckoning. These are estimates: other programs on the card, games especially, change what actually fits.
             """),
 
         ["Staying Offline"] = new("Staying Offline",
             """
-            TalkBuddy has no internet code at all. Chat, pictures, souls and everything else work with no connection.
+            TalkBuddy has no internet code at all. Chat, pictures, video, souls and everything else work with no connection.
 
-            The online helper is a separate program for the things that do need the internet: downloading models, installing the engines, and setting up Ollama.
+            The online helper is a separate program for the things that do need the internet: downloading models and helper files, installing the engines and voice files, and setting up Ollama.
 
-            To keep TalkBuddy completely offline: Settings, "Privacy and help," turn on "Stay completely offline." The Online helper disappears from the More menu, and the empty-screen card only offers "I already have a model file." Turn it off again any time.
+            To keep TalkBuddy completely offline: Settings, "Privacy and help," turn on "Stay completely offline," then Save. The Online helper disappears from the More menu, the Get buttons in the Lightbox and the Video Studio go away, and the empty-screen card only offers "I already have a model file." Turn it off again any time.
             """),
 
         // ── Tools ───────────────────────────────────────────────────────────
@@ -595,12 +691,13 @@ public partial class HowToWindow : Window
             • "Make a shopping list called groceries.txt."
             • "Read my notes.txt and summarize it."
             • "Number the steps in recipe.txt."
+            • "What's 1250 divided by 12?" or "What's the date today?"
 
-            While it works, small notes in the chat show each step, like "Reading notes.txt."
+            While it works, small notes in the chat show each step, like "read_file: notes.txt."
 
-            Everything stays inside the workspace folder; TalkBuddy can't touch anything outside it. It asks before changing files if you want it to, and always asks before deleting (deleted files go to the Recycle Bin).
+            Everything stays inside the workspace folder; TalkBuddy can't touch anything outside it. It asks before changing files if you want it to, and always asks before deleting or opening a file ("Allow" or "Don't allow"). Deleted files go to the Recycle Bin.
 
-            Smaller models get fewer, simpler tools so they don't get confused. Tools work best with the built-in engine, Ollama or your own llama.cpp server, which use the model's own tool support.
+            There are 18 tools in all: reading, writing, moving and searching files, reading PDF and Word documents, a calculator, the date and time, and keeping notes in "What I remember." Smaller models get fewer, simpler tools so they don't get confused. Tools work with every chat engine; models made for tool use do best.
             """),
 
         ["Setting Up Agent Tools"] = new("Setting Up Agent Tools",
@@ -610,9 +707,9 @@ public partial class HowToWindow : Window
             3. "Ask me before changing files": recommended. You'll approve each change.
             4. Save.
 
-            The Tools pill at the top of the chat turns them on and off any time and glows while they're on.
+            The Tools pill at the top of the chat turns them on and off any time; it says "Tools on" and glows while they're on.
 
-            "How many tools" is Automatic by default, sized to the model. "Every tool for every model (advanced)" removes that limit.
+            "How many tools" is Automatic by default, sized to the model: Basic (8 tools) for small models, Standard (13) for mid-sized ones, Full (18) for big ones. Choose one yourself, or "Every tool for every model (advanced)" to remove the limit.
 
             Try asking "What files are in my workspace?"
             """),
@@ -624,14 +721,16 @@ public partial class HowToWindow : Window
             The online helper is the only part of TalkBuddy that uses the internet. Open it from the More menu ("Online helper"). Close it and TalkBuddy keeps working offline.
 
             What it does:
-            • Get started: the engine and a first model to talk with, two buttons from start to finish.
+            • Get started: the engine and a first model to talk with. It can also check for a newer engine.
             • Find and download models: browse Hugging Face and Civitai, or paste a download link.
-            • Engine and llama.cpp server: install or update the built-in chat engine.
-            • Picture engine: install or update the built-in picture engine.
-            • Graphics card for the classic engines: NVIDIA's runtime files, so the classic engines can use your card.
+            • Engine and llama.cpp server: install the built-in chat engine, or run your own llama.cpp server.
+            • Picture engine: install the built-in picture engine (it makes pictures and video), or check for a newer one.
+            • Voice: the speaking and listening files, so you can talk with TalkBuddy, plus the accurate listening model if you'd like it.
+            • Graphics card for the classic engines: NVIDIA's runtime files, so the classic engines can use your card (shown only with an NVIDIA card).
             • Ollama: install it and pull a model, if you prefer Ollama.
-            • Voice: the speaking and listening files, so you can talk with TalkBuddy.
             • Updates: tells you when a newer TalkBuddy is out and opens its download page. It never installs anything by itself.
+
+            TalkBuddy can also open the helper straight to files it needs: the Get buttons in the Lightbox and the Video Studio open one downloader for each file, already filled in, saying what the file is for and how big it is. Nothing starts until you press Download, and the button becomes Close when it's done.
 
             Downloads land in your TalkBuddy folders, and TalkBuddy picks them up by itself.
             """),
@@ -640,25 +739,27 @@ public partial class HowToWindow : Window
             """
             In the online helper:
 
-            The starter list ("Get started") suggests a few chat models with a note on how each fits your computer. One click downloads.
+            The starter list ("Get started") suggests a few chat models with a note on how each fits your computer. A model's Download button opens the downloader with everything filled in; press Download there.
 
-            "Browse" opens a browser limited to model sites (Hugging Face and Civitai). Click a model file's download link and the helper's downloader takes over, showing progress, speed and time left.
+            "Browse" opens a browser limited to model sites (Hugging Face and Civitai), with a watchlist for models you're eyeing. Click a model file's download link and the helper's downloader takes over, showing progress, speed and time left. (Browse needs Microsoft WebView2; the helper offers to get it, or you can paste a link instead.)
 
             "Link" downloads from a link you paste.
 
-            The helper puts each file where it belongs: chat models in your models folder, picture models, styles, VAEs, encoders and video models in theirs.
+            The downloader guesses what kind of file it is (chat model, picture model, video model, style (LoRA), VAE or text encoder) from its name, and shows where it will be saved; you can change the kind. Video models go to the "Video" folder next to your picture models folder, and styles to your styles folder (Settings, Pictures, "Extras (optional)"). Links that don't show a file name, like Civitai's, are checked once the file is in: a style goes to your styles folder by itself, unless you chose the kind yourself.
 
             What to look for:
             • Chat models: .gguf files, ideally Q4_K_M or Q5_K_M.
             • Big models often come in parts (name-00001-of-00003.gguf, or name.gguf.part1of2). Download any one part and the helper fetches all of them into one folder, skipping parts you already have. Parts named ".part1of2" are joined into one file afterwards.
             • Picture models: .safetensors or .gguf. On Civitai, look for "Checkpoint."
+
+            For safety, the helper only downloads secure (https) links, checks that each file really is the kind it claims to be, refuses programs, and warns about older .ckpt, .pt and .pth files, which can carry code. If a site sends a web page instead of the file, you may need to sign in there first.
             """),
 
         ["Ollama and Your Own Server"] = new("Ollama and Your Own Server",
             """
             You don't need either: the built-in engine covers everything. They're here if you already use them.
 
-            Ollama: in the online helper, the Ollama card checks whether it's installed, starts it, and can pull a starter model. Then in TalkBuddy: Settings, Chat, "Chat engine," choose Ollama.
+            Ollama: in the online helper, the Ollama card checks whether it's installed, starts it, and can pull a starter model. Then in TalkBuddy: Settings, Chat, "Chat engine," choose Ollama, and type the model's name under "Ollama model name."
 
             Your own llama.cpp server: start llama-server yourself (the helper's "Engine and llama.cpp server" window can install and run one), then choose "Your own llama.cpp server" in Settings. TalkBuddy talks to it at the address you give.
 
@@ -669,7 +770,7 @@ public partial class HowToWindow : Window
 
         ["Model Won't Load"] = new("Model Won't Load",
             """
-            TalkBuddy explains what went wrong in plain words. The usual causes:
+            TalkBuddy explains what went wrong in plain words, sometimes with a button to try another way ("Use the built-in engine" or "Try on the processor"). The usual causes:
 
             Too big for this computer
             The model picker says "Too big," or loading runs out of memory. Choose a smaller model or a smaller packing (Q4 instead of Q8).
@@ -678,36 +779,39 @@ public partial class HowToWindow : Window
             Chat models are .gguf files. A .safetensors file is usually a picture model; open it in the Lightbox instead.
 
             A part is missing
-            A model in several parts needs all of them in one folder. TalkBuddy says which part is missing.
+            A model in several parts needs all of them in one folder. TalkBuddy says how many parts are missing.
 
             A broken or unfinished download
             Delete the file and download it again.
 
             The file moved
-            Click "Look for new models" in the model picker, and check your folders in Settings, Chat.
+            Click the refresh button beside the model at the top ("Look for new models"), and check your folders in Settings, Chat.
 
             A new model family
             Very new models may need a newer engine. The online helper updates the built-in engine; the classic engine catches up more slowly.
 
-            If TalkBuddy closed while loading, it skips loading that model automatically next time and tells you which one it was.
+            If TalkBuddy closed while the classic engine was loading a model, it doesn't load a model by itself next time, and says which one it was.
             """),
 
         ["Slow Replies"] = new("Slow Replies",
             """
-            • Check the model picker. "Shared" models run partly from main memory and are slower; a "Fits" model is fastest.
+            • Check the model picker. "Shared" and "Processor" models run partly or fully off the graphics card and are slower; a "Fits" model is fastest.
             • Use the built-in engine (Settings, Chat). It's much quicker in long chats.
             • Games and other programs on the graphics card leave less room for the model. Closing them helps.
             • Thinking models take time to think before the first word appears. The Thinking pill shows they're working.
             • A smaller model or packing (Q4_K_M) is faster.
+            • Right after a picture or a video, the chat model may need a moment to come back.
 
             Pictures slow? Use a smaller size or fewer steps while trying ideas, or a fast model such as Z-Image Turbo or FLUX.2 klein.
+
+            Videos slow? LTX-2.3 distilled is much quicker than Wan, and shorter or smaller clips are much quicker than HD or 5 seconds.
 
             Looks stuck? Click Stop or press Esc. Loading a big model the first time can take a minute. If nothing changes, close and reopen TalkBuddy; your conversations are saved.
             """),
 
         ["I Ran Out of Room"] = new("I Ran Out of Room",
             """
-            "I was still thinking when I ran out of room" means the model used up its conversation memory before it finished thinking.
+            Sometimes a thinking model uses up its conversation memory before it finishes thinking, so no answer comes. Its thoughts so far stay in the Thinking pill, and TalkBuddy says the model finished without a reply. (On the classic engine the note reads "I was still thinking when I ran out of room.")
 
             What helps:
             • Click "try again." Thinking models think for different lengths each time.
@@ -718,22 +822,27 @@ public partial class HowToWindow : Window
 
         ["Picture or Video Failed"] = new("Picture or Video Failed",
             """
-            Read the message in the Lightbox first; it usually names what's missing.
+            Read the message first; it usually names what's missing.
 
             Missing helper files
-            Newer models need a matching text encoder and VAE. Under "What it needs," TalkBuddy shows what it picked and what it couldn't find. Download the missing file into the right folder (the online helper can).
+            Newer models need a matching text encoder and VAE. Under "What it needs" (Lightbox) or in the "Filming with" menu (Video Studio), TalkBuddy shows what it picked, what's missing, and what a wrong file really is. With the online helper installed, "Get it" (or Get in the Video Studio) fetches the right one.
 
             Out of graphics memory
-            Turn on "Low VRAM" under "Painting with," choose a smaller size, or set "Pause the chat model while painting" to Always.
+            Pictures: turn on "Low VRAM" under "Painting with," choose a smaller size, or set "Pause the chat model while painting" to Always. Videos: the studio already tries once more by itself; choose a shorter or smaller clip, and close games or other programs using the graphics card.
 
             A plain grey, black or noisy picture
-            Usually the wrong VAE or encoder for the model. Click "Best settings for this model" and check "What it needs."
+            Usually the wrong VAE or encoder for the model, or an fp8 build that doesn't suit it. Click "Best settings for this model," check "What it needs," or try the model's recommended VAE.
 
             Instruct does nothing useful
             Instruct needs an edit model such as Qwen-Image-Edit, FLUX Kontext or FLUX.2.
 
+            The Video Studio won't film
+            Check the "Filming with" menu: a model marked "Needs files" says which, and "Also in the folder" explains files that can't film at all. LTX-2.3 needs Gemma 3 12B; a Gemma 4 file won't work with it.
+
             Bring to life won't start
-            It needs the built-in picture engine and a Wan video model in your video folder. See "Bring to Life."
+            It needs the built-in picture engine, a Wan video model in your video folder, and that model's VAE and UMT5 text encoder. The window says which are missing. See "Bring to Life."
+
+            Errors in the Lightbox end with where the full log is; see "Health Check and Logs."
             """),
 
         ["My Journal is Empty"] = new("My Journal is Empty",
@@ -746,12 +855,13 @@ public partial class HowToWindow : Window
 
         ["Health Check and Logs"] = new("Health Check and Logs",
             """
-            Health check: Settings, "Privacy and help," "Health check" looks for common problems (models not found, engines missing, Tools not set up) and says what to fix.
+            Health check: Settings, "Privacy and help," "Health check," then "Run check." The "Setup check" window looks at your chat models, Ollama, Tools and picture models, and says what to fix, with buttons to open the right folder or Settings.
 
             Logs: TalkBuddy writes notes about what happened to %AppData%\TalkBuddy (type that into File Explorer's address bar):
             • engine.log: the built-in chat engine, including which settings it chose and why.
-            • picture-engine.log: the built-in picture engine.
+            • picture-engine.log: the built-in picture engine, for pictures and for the Video Studio.
             • imagegen.log: the classic picture engine.
+            • browser.log: the online helper's browser.
 
             They open in Notepad. If you're asking someone for help, the right log shows them exactly what went wrong.
 

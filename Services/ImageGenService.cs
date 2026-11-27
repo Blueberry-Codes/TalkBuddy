@@ -133,7 +133,7 @@ public class ImageGenService : IDisposable
         var isError = level.Equals("Error", StringComparison.OrdinalIgnoreCase);
         if (isError) LastNativeError = msg;
 
-        // Persist Warn/Error only — Debug/Info include per-tensor spam during load.
+        // Persist Warn/Error only: Debug/Info include per-tensor spam during load.
         if (isError || level.Equals("Warn", StringComparison.OrdinalIgnoreCase))
         {
             try
@@ -148,24 +148,24 @@ public class ImageGenService : IDisposable
     // When true, skips FA/standard tiers and loads directly with CLIP+VAE on CPU + VAE tiling
     public bool LowVramMode { get; set; }
 
-    // External VAE — empty = use VAE baked into the model
+    // External VAE: empty = use VAE baked into the model
     public string VaePath    { get; set; } = "";
-    // Text encoders — empty = use encoder baked into the model (works for SD1.x/SDXL)
+    // Text encoders: empty = use encoder baked into the model (works for SD1.x/SDXL)
     // Set for FLUX (ClipL + T5xxl), SD3 (ClipL + ClipG + T5xxl).
     public string ClipLPath  { get; set; } = "";
     public string ClipGPath  { get; set; } = "";
     public string T5xxlPath  { get; set; } = "";
-    // LLM text encoder (sd.cpp --llm) — required for Z-Image (Qwen3) and Qwen-Image (Qwen2.5-VL).
+    // LLM text encoder (sd.cpp --llm): required for Z-Image (Qwen3) and Qwen-Image (Qwen2.5-VL).
     public string LlmPath    { get; set; } = "";
 
-    // LoRA folder + active selections — applied per-generation, no model reload needed
+    // LoRA folder + active selections: applied per-generation, no model reload needed
     public string LoraFolder { get; set; } = "";
     public List<LoraSelection> ActiveLoras { get; set; } = [];
 
-    // ControlNet model — loaded at model-load time (requires model reload when changed)
+    // ControlNet model: loaded at model-load time (requires model reload when changed)
     public string ControlNetModelPath { get; set; } = "";
 
-    // ControlNet control image path — loaded per-generation from disk
+    // ControlNet control image path: loaded per-generation from disk
     public string ControlNetImagePath { get; set; } = "";
 
     // Forces the next LoadModelAsync call to reload even if path matches
@@ -339,7 +339,7 @@ public class ImageGenService : IDisposable
         // Inspect the file to decide HOW to load it. All-in-one checkpoints (classic
         // SD/SDXL with CLIP+VAE baked in) load via WithModelPath. Modern diffusion-only
         // files (Flux, Z-Image, Qwen-Image, SD3) MUST load via WithDiffusionModelPath
-        // with the VAE + text encoder supplied separately — calling WithModelPath on
+        // with the VAE + text encoder supplied separately: calling WithModelPath on
         // those makes sd.cpp hunt for VAE/encoder tensors that aren't there and abort
         // ("tensor 'first_stage_model...' not in model file").
         var arch = InspectModel(fullPath);
@@ -377,10 +377,10 @@ public class ImageGenService : IDisposable
         {
             // Normal mode: three-tier fallback.
             // Each tier is silently swallowed so the next one runs.
-            // If VS debugger is attached it pauses on caught NullReferenceExceptions —
+            // If VS debugger is attached it pauses on caught NullReferenceExceptions,
             // just click Continue to let the fallback proceed.
 
-            // Tier 1 — FlashAttention (fastest, may fail on some GPU/driver combos)
+            // Tier 1: FlashAttention (fastest, may fail on some GPU/driver combos)
             if (!ct.IsCancellationRequested && loaded == null)
                 try
                 {
@@ -389,7 +389,7 @@ public class ImageGenService : IDisposable
                 }
                 catch when (!ct.IsCancellationRequested) { }
 
-            // Tier 2 — Standard GPU (no FA)
+            // Tier 2: Standard GPU (no FA)
             if (!ct.IsCancellationRequested && loaded == null)
                 try
                 {
@@ -398,12 +398,12 @@ public class ImageGenService : IDisposable
                 }
                 catch when (!ct.IsCancellationRequested) { }
 
-            // Tier 3 — Low-VRAM fallback (CLIP + VAE on CPU, VAE tiling)
+            // Tier 3: Low-VRAM fallback (CLIP + VAE on CPU, VAE tiling)
             if (!ct.IsCancellationRequested && loaded == null)
             {
                 var p = Base().WithClipNetOnCpu().WithVaeOnCpu().WithVaeTiling();
                 loaded = await Task.Run(() => new DiffusionModel(p), ct);
-                // If this also throws, let it propagate — caller shows the error
+                // If this also throws, let it propagate: caller shows the error
             }
         }
 
@@ -549,7 +549,7 @@ public class ImageGenService : IDisposable
                     param.Loras.Add(new Lora(loraPath) { Multiplier = ls.Multiplier });
             }
 
-            // Attach ControlNet control image (optional — requires CN model to be loaded)
+            // Attach ControlNet control image (optional: requires CN model to be loaded)
             if (!string.IsNullOrEmpty(ControlNetModelPath) && !string.IsNullOrEmpty(ControlNetImagePath)
                 && File.Exists(ControlNetImagePath))
             {
@@ -596,7 +596,7 @@ public class ImageGenService : IDisposable
     /// <summary>
     /// True if the most recent generation decoded to a flat/uniform image (all white,
     /// all black, or a single colour). That's the signature of a VAE mismatch or an
-    /// fp8 precision overflow (NaN latents) — the diffusion ran but the decode is junk.
+    /// fp8 precision overflow (NaN latents): the diffusion ran but the decode is junk.
     /// </summary>
     public bool LastImageLooksBlank { get; private set; }
 
@@ -624,7 +624,7 @@ public class ImageGenService : IDisposable
     /// <summary>
     /// Translates the most recent native sd.cpp errors (captured in <see cref="RecentLog"/>)
     /// into a plain-English explanation of what's actually wrong and what file the model
-    /// needs. Returns null if nothing recognisable is in the log. Ground-truth based — it
+    /// needs. Returns null if nothing recognisable is in the log. Ground-truth based: it
     /// reports what the engine complained about, not a guess from the filename.
     /// </summary>
     public string? DiagnoseLastFailure()
@@ -643,7 +643,7 @@ public class ImageGenService : IDisposable
             return "VAE type mismatch: this model needs a Wan / temporal-style VAE; a standard Flux/SD VAE (like ae.safetensors) won't load. Check the model's page for its exact VAE.";
 
         if (Has("text_encoders.llm") && (Has("q_norm") || Has("k_norm")))
-            return "Text-encoder mismatch: this model expects a Qwen3 encoder (with QK-norm). Make sure the LLM slot is a real Qwen3 — some quant layouts aren't recognised, so try a different Qwen3 build (e.g. the safetensors encoder).";
+            return "Text-encoder mismatch: this model expects a Qwen3 encoder (with QK-norm). Make sure the LLM slot is a real Qwen3. Some quant layouts aren't recognised, so try a different Qwen3 build (e.g. the safetensors encoder).";
 
         if (Has("text_encoders.llm") && Has("embed_tokens"))
             return "No compatible LLM text encoder loaded. Set the LLM slot to this model's Qwen3 encoder.";

@@ -1,0 +1,35 @@
+<Window x:Class="TalkBuddy.Views.DeleteConversationDialog"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Delete conversation"
+        Width="440" SizeToContent="Height"
+        CanResize="False"
+        Classes="hearth dialog"
+        WindowStartupLocation="CenterOwner"
+        ShowInTaskbar="False">
+    <Window.Resources>
+        <StreamGeometry x:Key="IconTrash">M4.5 7h15 M9.5 7v-2.5h5v2.5 M6.5 7l1 12.5h9l1 -12.5 M10.5 10.5v6 M13.5 10.5v6</StreamGeometry>
+    </Window.Resources>
+    <!-- Deleting a conversation can't be undone (it doesn't go to the Recycle Bin), so it asks first -->
+    <StackPanel>
+        <controls:HearthTitleBar Icon="{StaticResource IconJournal}"/>
+        <StackPanel Margin="24,2,24,22" Spacing="10">
+            <TextBlock Text="Delete this conversation?" FontFamily="{StaticResource SerifFont}" FontSize="18"
+                       Foreground="{DynamicResource TextPrimary}"/>
+            <TextBlock x:Name="TitleText" FontSize="14" FontStyle="Italic" TextWrapping="Wrap" MaxLines="2"
+                       TextTrimming="CharacterEllipsis" Foreground="{DynamicResource TextSecondary}"/>
+            <TextBlock TextWrapping="Wrap" FontSize="13" Foreground="{DynamicResource TextMuted}"
+                       Text="It's removed for good and can't be brought back. To keep a copy, choose Keep it, open the conversation and use &quot;Save this chat as a file&quot; in the More menu first."/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="8" Margin="0,8,0,0">
+                <Button x:Name="KeepBtn" Content="Keep it" Theme="{StaticResource HearthPill}" Click="KeepBtn_Click"/>
+                <Button x:Name="DeleteBtn" Theme="{StaticResource HearthAccent}" Click="DeleteBtn_Click">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconTrash}" Size="14" StrokeWidth="2"/>
+                        <TextBlock Text="Delete" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </StackPanel>
+        </StackPanel>
+    </StackPanel>
+</Window>

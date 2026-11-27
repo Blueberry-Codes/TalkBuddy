@@ -192,12 +192,12 @@ public partial class SetupWindow : Window
             if (!enabled)
             {
                 SetCard(ToolsCard, ToolsStatus, BrushText,
-                    "Agent Tools are disabled. Enable them in Settings → Agent Tools.");
+                    "Agent Tools are disabled. Turn on \"Allow tools\" in Settings, Tools.");
             }
             else if (!wsExists)
             {
                 SetCard(ToolsCard, ToolsStatus, BrushWarn,
-                    "Workspace folder not set or doesn't exist. Set one in Settings → Agent Tools.");
+                    "Workspace folder not set or doesn't exist. Choose one in Settings, Tools.");
             }
             else
             {

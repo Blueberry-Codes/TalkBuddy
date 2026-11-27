@@ -227,7 +227,7 @@ public partial class MainWindow : Window
         WatchModelFolders();
 
         // If the previous session hard-crashed during native model loading the flag file
-        // still exists — skip auto-load to avoid crashing again immediately.
+        // still exists: skip auto-load to avoid crashing again immediately.
         if (File.Exists(AppSettings.LoadFlagPath))
         {
             string failedName = "";
@@ -311,18 +311,42 @@ public partial class MainWindow : Window
         {
             BoundModelLabel.Text = "";
         }
+        RefreshPinText();
     }
 
+    /// <summary>The pin row says what clicking it will do: pin this model to the soul, or undo that pin.</summary>
+    private void RefreshPinText()
+    {
+        if (_souls.Active is not { } soul) return;
+        var name = DisplaySoulName(soul.Name);
+        PinText.Text = IsPinnedHere(soul)
+            ? $"Stop always using this model with {name}"
+            : $"Always use this model with {name}";
+    }
+
+    private bool IsPinnedHere(SoulPreset soul) =>
+        _models.Active is { } model && _settings.SoulModelBindings.TryGetValue(soul.Name, out var id) && id == model.Id;
+
+    /// <summary>Pins the model in use to the soul, or (clicked again) undoes that pin.</summary>
     private void PinModelBtn_Click(object? sender, RoutedEventArgs e)
     {
         var soul = _souls.Active;
         if (soul is null) { SetStatus("No soul selected to bind"); return; }
         if (_models.Active is null) { SetStatus("No model loaded to bind"); return; }
 
-        _settings.SoulModelBindings[soul.Name] = _models.Active.Id;
+        var name = DisplaySoulName(soul.Name);
+        if (IsPinnedHere(soul))
+        {
+            _settings.SoulModelBindings.Remove(soul.Name);
+            SetStatus($"Unpinned: choosing {name} no longer switches to {_models.Active.DisplayName}.");
+        }
+        else
+        {
+            _settings.SoulModelBindings[soul.Name] = _models.Active.Id;
+            SetStatus($"Pinned {_models.Active.DisplayName} to {name}");
+        }
         _saveSettings();
         UpdateBoundModelLabel(soul);
-        SetStatus($"Pinned {_models.Active.DisplayName} to {soul.Name}");
     }
 
     // Keeps name-keyed settings in step when Soul Manager renames (newName set) or deletes (null) a soul.
@@ -430,7 +454,7 @@ public partial class MainWindow : Window
         _modelLoaded = false;
         SendBtn.IsEnabled = false;
 
-        // Crash-flag write/delete happens inside LoadModelAsync — covers every load path.
+        // Crash-flag write/delete happens inside LoadModelAsync: covers every load path.
         using var cts = new CancellationTokenSource();
         await llm.LoadModelAsync(model.Id, cts.Token);
 
@@ -482,7 +506,7 @@ public partial class MainWindow : Window
             }
             if (choice == ModelLoadChoice.SwitchToCpu)
             {
-                // Auto mode ignores GpuMode entirely — it must be turned off too,
+                // Auto mode ignores GpuMode entirely: it must be turned off too,
                 // or the retry repeats the exact same strategy that just failed.
                 _settings.GpuModeAuto = false;
                 _settings.GpuMode = "CPU";
@@ -548,7 +572,7 @@ public partial class MainWindow : Window
         if (e.Key == Key.Enter && e.KeyModifiers == KeyModifiers.None)
         {
             e.Handled = true;
-            if (_isIdle && _modelLoaded) SendMessage();
+            if (_isIdle && (_modelLoaded || IsCommandText(InputBox.Text))) SendMessage();
         }
     }
 
@@ -556,7 +580,7 @@ public partial class MainWindow : Window
 
     // ── Inline bubble actions (Copy / Regenerate) ───────────────────────────
 
-    // The one bubble currently wired for Regenerate — always the most recent finished
+    // The one bubble currently wired for Regenerate: always the most recent finished
     // assistant reply. Tracked so its event subscription can be cleanly torn down before
     // the next bubble takes over (or when nothing should be regenerable anymore).
     private ChatBubbleVM? _regenerableBubble;
@@ -590,7 +614,7 @@ public partial class MainWindow : Window
 
         if (!CanStartTurn || _bobbles.Count == 0) return;
 
-        // Tool activity pills can end up after the reply bubble in the list — AgentRunner
+        // Tool activity pills can end up after the reply bubble in the list: AgentRunner
         // adds the reply bubble upfront (so the "thinking" cursor shows immediately) and
         // then appends a pill per tool call during that same turn, so _bobbles[^1] is often
         // a pill, not the actual reply. Walk back past any trailing pills to find it.
@@ -955,13 +979,14 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         UpdateToolsBtn();
+        RefreshPinText();
         SetChatContext(_souls.Active?.Name ?? "", _models.Active?.DisplayName ?? "");
         // _modelLoaded can flip outside the send/receive cycle (Settings save, model switch,
-        // InitAsync) — UpdateStatus already runs at every one of those points, so re-check
+        // InitAsync): UpdateStatus already runs at every one of those points, so re-check
         // here too or the ↺ icon can sit visible on a bubble after the model's gone.
         RefreshBubbleActions();
 
-        // LLM was unloaded by Image Studio (Low VRAM swap) — show paused state
+        // LLM was unloaded by Image Studio (Low VRAM swap): show paused state
         if (_modelLoaded && _backend is ILocalModelBackend { IsModelLoaded: false })
         {
             SetStatus("Chat is resting to make room for pictures. Send a message to wake it; the first reply may take a little longer.");
@@ -992,7 +1017,7 @@ public partial class MainWindow : Window
 
     private void ChatScroll_ScrollChanged(object? sender, ScrollChangedEventArgs e)
     {
-        // Ignore events caused by content growing (new tokens) — only track user-initiated scrolls
+        // Ignore events caused by content growing (new tokens): only track user-initiated scrolls
         if (e.ExtentDelta.Y != 0) return;
         var scrollableHeight = ChatScroll.Extent.Height - ChatScroll.Viewport.Height;
         var atBottom = ChatScroll.Offset.Y >= scrollableHeight - 30;

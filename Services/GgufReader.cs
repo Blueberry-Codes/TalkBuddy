@@ -52,7 +52,7 @@ public static class GgufReader
             int    expertCount   = 0;
             int    expertsUsed   = 0;
 
-            // KV metadata comes before tensor data — only reads the header section
+            // KV metadata comes before tensor data: only reads the header section
             ulong limit = Math.Min(nKv, 4096); // safety cap; real models have < 200 KV pairs
             for (ulong i = 0; i < limit; i++)
             {

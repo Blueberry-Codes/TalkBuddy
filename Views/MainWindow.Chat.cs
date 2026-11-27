@@ -10,6 +10,43 @@ namespace TalkBuddy.Views;
 
 public partial class MainWindow
 {
+    /// <summary>The "/" menu's commands that work typed in full (/picture and its aliases take a description instead).</summary>
+    private static readonly string[] TypedCommands = ["/video", "/lightbox", "/soul", "/model", "/memory", "/journal", "/new", "/export"];
+
+    /// <summary>True for text that runs a command rather than talking to the model, so it can be sent with no chat model.</summary>
+    internal static bool IsCommandText(string? text)
+    {
+        var t = text?.Trim() ?? "";
+        return TypedCommands.Contains(t, StringComparer.OrdinalIgnoreCase) || IsPictureCommand(t, out _);
+    }
+
+    /// <summary>Runs a menu command typed in full, like clicking its row in the "/" menu. True when one ran.</summary>
+    private bool RunTypedCommand(string text)
+    {
+        var none = new RoutedEventArgs();
+        Action? run = text.Trim().ToLowerInvariant() switch
+        {
+            "/video"    => () => OpenVideoStudio(),
+            "/lightbox" => OpenImageStudio,
+            "/soul"     => () => SoulPickerBtn_Click(this, none),
+            "/model"    => () => ModelPickerBtn_Click(this, none),
+            "/memory"   => () => OpenMemory(),
+            "/journal"  => () => JournalOpenBtn_Click(this, none),
+            "/new"      => () => NewChatBtn_Click(this, none),
+            "/export"   => () => ExportBtn_Click(this, none),
+            _ => null,
+        };
+        if (run is null) return false;
+        InputBox.Text = "";
+        CommandPopup.IsOpen = false;
+        run();
+        return true;
+    }
+
+    /// <summary>Send is open for a chat turn, or for a command (pictures and windows need no chat model).</summary>
+    private void RefreshSendButton() =>
+        SendBtn.IsEnabled = CanStartTurn || (ModelIsFree && IsCommandText(InputBox.Text));
+
     private async void SendMessage(string? textOverride = null, bool replaceLastExchange = false)
     {
         var text = textOverride ?? InputBox.Text?.Trim();
@@ -19,13 +56,8 @@ public partial class MainWindow
             PaintInChat(text, pictureOf, replaceLastExchange, fromComposer: textOverride is null);
             return;
         }
-        // "/video" and "/lightbox" typed in full open their windows instead of going to the model
-        if (textOverride is null && text.ToLowerInvariant() is "/video" or "/lightbox")
-        {
-            InputBox.Text = "";
-            if (text.Equals("/video", StringComparison.OrdinalIgnoreCase)) OpenVideoStudio(); else OpenImageStudio();
-            return;
-        }
+        // The "/" menu's commands typed in full ("/new", "/soul"...) run instead of going to the model
+        if (textOverride is null && RunTypedCommand(text)) return;
         if (!CanStartTurn) return;
 
         if (_backend is ILocalModelBackend llmReload && !llmReload.IsModelLoaded)
@@ -223,11 +255,11 @@ public partial class MainWindow
                 bool completed;
                 lock (gate) { final = completedText; failure = error; completed = receivedCompletion; }
                 if (!string.IsNullOrWhiteSpace(failure))
-                    failure = $"The reply failed: {failure}. Use Retry below your message to try again.";
+                    failure = $"The reply failed: {failure}. Use \"try again\" below your message.";
                 else if (!completed || string.IsNullOrWhiteSpace(final))
                     failure = stopped && string.IsNullOrWhiteSpace(partial)
                         ? "Stopped before a reply was produced. You can retry your message."
-                        : stopped ? null : "The model finished without a reply. Use Retry below your message, or try another model.";
+                        : stopped ? null : "The model finished without a reply. Use \"try again\" below your message, or try another model.";
 
                 bubble.Content = !string.IsNullOrWhiteSpace(final) ? final : partial;
                 bubble.FailureMessage = failure ?? "";

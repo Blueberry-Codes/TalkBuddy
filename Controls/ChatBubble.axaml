@@ -188,7 +188,7 @@
                 </StackPanel>
             </Border>
 
-            <!-- Inline action row — Copy always available once done streaming; Regenerate only
+            <!-- Inline action row: Copy always available once done streaming; Regenerate only
                  on the single most recent assistant reply (mirrors ChatGPT / Claude.ai / Grok). -->
             <StackPanel x:Name="ActionRow" Orientation="Horizontal"
                         Margin="4,3,0,0" IsVisible="False">

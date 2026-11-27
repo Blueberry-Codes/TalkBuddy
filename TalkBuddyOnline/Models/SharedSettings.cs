@@ -10,11 +10,12 @@ public class SharedSettings
     public string ThemeName          { get; set; } = "Hearth";   // TalkBuddy's default theme
     public bool   OfflineMode        { get; set; } = false;
 
-    // Read from TalkBuddy's settings — TalkBuddyOnline never writes these
+    // Read from TalkBuddy's settings: TalkBuddyOnline never writes these
     public string ImageModelsFolder  { get; set; } = "";
     public string TextEncodersFolder { get; set; } = "";
     public string VaeModelsFolder    { get; set; } = "";
     public string VideoModelsFolder  { get; set; } = "";
+    public string LoraModelsFolder   { get; set; } = "";   // styles (LoRA) for the Lightbox and the Video Studio
 
     /// <summary>Where TalkBuddy's Lightbox looks for VAEs (its VAE folder, else the picture models folder).</summary>
     public string VaeFolder => !string.IsNullOrWhiteSpace(VaeModelsFolder) ? VaeModelsFolder : ImageModelsFolder;
