@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Linq;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Threading;
 
 namespace TalkBuddy.Helpers;
 
@@ -54,22 +55,47 @@ internal static class ToolWindows
     /// <summary>True while the main window is closing this tool window because the app is quitting.</summary>
     public static bool IsClosingWithApp(Window window) => _closingWithApp.Contains(window);
 
+    /// <summary>The tool windows that belong to <paramref name="root"/> and are still open.</summary>
+    private static List<Window> OpenFrom(Window root) =>
+        _roots.Where(p => ReferenceEquals(p.Value, root)).Select(p => p.Key).ToList();
+
+    /// <summary>True while any tool window that belongs to <paramref name="root"/> is open.</summary>
+    public static bool HasOpenFrom(Window root) => OpenFrom(root).Count > 0;
+
     /// <summary>
-    /// Closes every tool window that belongs to <paramref name="root"/>. Returns false when one of
-    /// them stayed open (it asked about unsaved changes), so the caller can wait for the answer.
+    /// Asks every tool window that belongs to <paramref name="root"/> to close because the app is
+    /// quitting. On Windows a window finishes closing a moment after it's asked, so the answer comes
+    /// later: <paramref name="allClosed"/> runs once the last of them has closed. One that asks about
+    /// unsaved changes stays open, and <paramref name="allClosed"/> then waits for it.
     /// </summary>
-    public static bool CloseAllFrom(Window root)
+    public static void CloseAllFrom(Window root, Action allClosed)
     {
-        var mine = _roots.Where(p => ReferenceEquals(p.Value, root)).Select(p => p.Key).ToList();
+        var mine = OpenFrom(root);
+        if (mine.Count == 0) { allClosed(); return; }
+        bool done = false;
+        void Check()
+        {
+            if (done || HasOpenFrom(root)) return;
+            done = true;
+            allClosed();
+        }
         // Newest first, so a tool opened from another tool closes before the one it came from.
         mine.Reverse();
         foreach (var w in mine)
         {
             _closingWithApp.Add(w);
+            w.Closed += (_, _) => Dispatcher.UIThread.Post(Check);   // after ToolWindows' own Closed bookkeeping
             try { w.Close(); } catch { }
-            if (w.IsVisible) _closingWithApp.Remove(w);   // it said "wait": it isn't closing after all
         }
-        return mine.All(w => !w.IsVisible);
+    }
+
+    /// <summary>
+    /// The quit was given up (a window is still asking about unsaved changes): its tool windows
+    /// are no longer closing with the app, so closing one later is an ordinary close.
+    /// </summary>
+    public static void ForgetQuit(Window root)
+    {
+        foreach (var w in OpenFrom(root)) _closingWithApp.Remove(w);
     }
 
     // Centred over the window it came from, kept inside that window's screen.

@@ -25,7 +25,9 @@ public sealed record PictureModelFiles(
     string ControlNet = "",
     string LoraFolder = "",
     bool   Offload    = false,
-    bool   LowVram    = false);
+    bool   LowVram    = false,
+    string ClipVision = "",       // Wan 2.1 14B picture-to-video models
+    string HighNoiseModel = "");  // Wan 2.2 14B: the high noise half (ModelPath is the low noise half)
 
 /// <summary>
 /// The built-in picture engine: stable-diffusion.cpp's <c>sd-server</c>, started and owned by TalkBuddy,
@@ -123,6 +125,8 @@ public sealed class PictureEngineHost : IDisposable
         Opt("--t5xxl", files.T5xxl);
         Opt("--llm", files.Llm);
         Opt("--control-net", files.ControlNet);
+        Opt("--clip_vision", files.ClipVision);
+        Opt("--high-noise-diffusion-model", files.HighNoiseModel);
         if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
         // Weights live in RAM and are copied onto the graphics card as needed; the engine keeps those copies
         // while it runs, so a model that fits loses nothing. When the card is shared (a resident chat model,

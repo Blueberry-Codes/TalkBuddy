@@ -1,0 +1,266 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using SkiaSharp;
+using TalkBuddy.Controls;
+using TalkBuddy.Helpers;
+using TalkBuddy.Services;
+
+namespace TalkBuddy.Views;
+
+// The Video Studio's filming: makes room on the graphics card (the owner pauses chat and stops the
+// Lightbox's engine), starts the picture engine with the model's files, sends one video job and
+// shows its stages and steps, then saves the take (animated WebP + recipe) and plays it.
+// Keep going films from the take's last frame and joins the new part on.
+public partial class VideoStudioWindow
+{
+    private PictureEngineHost? _engine;
+    private CancellationTokenSource? _cts;
+    private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
+    private DateTime _started;
+
+    /// <summary>True while a clip is being made.</summary>
+    public bool IsWorking => _cts is not null;
+
+    /// <summary>Stops a clip in progress.</summary>
+    public void CancelWork() => _cts?.Cancel();
+
+    private async void FilmBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (IsWorking)
+        {
+            _cts!.Cancel();
+            FilmText.Text = "Stopping…";
+            FilmBtn.IsEnabled = false;
+            return;
+        }
+
+        var model = CurrentModel;
+        if (model is null) { SetStatus(NeedModelText.Text ?? "No video model can make this kind of clip yet."); return; }
+        var setup = VideoModels.SetupFor(model, _settings);
+        if (!setup.Ready) { SetStatus($"{model.Name} also needs {setup.Missing}."); return; }
+        if (PictureEngineHost.FindServer() is null) { SetStatus("Video needs the built-in picture engine. The online helper can install it (Picture engine)."); return; }
+        if (_gpuBusyReason() is { } busy) { SetStatus(busy); return; }
+
+        var prompt = (PromptBox.Text ?? "").Trim();
+        switch (_mode)
+        {
+            case "describe" when prompt.Length == 0:
+                SetStatus("Describe what happens first, for example \"a paper lantern drifts up over a lake at dusk\".");
+                PromptBox.Focus(); return;
+            case "keep" when prompt.Length == 0:
+                SetStatus("Say what happens next first, for example \"the lantern rises and the first stars come out\".");
+                PromptBox.Focus(); return;
+            case "keep" when _selected is null:
+                SetStatus("Pick a take to continue first (in Takes, choose Keep going)."); return;
+            case "picture" when _startPicture is null || !File.Exists(_startPicture):
+                SetStatus("Choose a picture first: click one in the album on the left, or open one with the + button."); return;
+            case "firstlast" when _firstPicture is null || _lastPicture is null || !File.Exists(_firstPicture) || !File.Exists(_lastPicture):
+                SetStatus("Pick both pictures first: click First, choose a picture in the album, then do the same for Last."); return;
+        }
+        if (prompt.Length == 0) prompt = "gentle, natural motion";
+
+        var (w, h) = TargetSize();
+        int addFrames = FramesForChoice();
+        int steps = Steps();
+        var fast = ActiveSpeedUp();
+        double cfg = fast is not null ? 1.0 : model.Dim == 3072 ? 6.0 : 5.0;
+        long seed = long.TryParse(SeedBox.Text?.Trim(), out var typed) && typed > 0 ? typed : Random.Shared.NextInt64(1, int.MaxValue);
+        var mode = _mode;
+        var baseTake = mode == "keep" ? _selected : null;
+        var styles = _chosen.Where(c => c.Style.Fits(model)).ToList();
+        string? startPicture = mode == "picture" ? _startPicture : mode == "firstlast" ? _firstPicture : null;
+        string? endPicture = mode == "firstlast" ? _lastPicture : null;
+        var negative = NegBox.Text?.Trim() ?? "";
+        SaveChoices();
+
+        _cts = new CancellationTokenSource();
+        var ct = _cts.Token;
+        StopPlayback();
+        SetWorking(true);
+        _busyChanged(true);
+        try
+        {
+            StageText.Text = "Making room on the graphics card…";
+            await _prepareGpu();
+            ct.ThrowIfCancellationRequested();
+
+            StageText.Text = "Starting the engine…";
+            _engine ??= new PictureEngineHost { IdleReleaseSeconds = 60 };
+            await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder), ct);
+
+            // The pictures it starts (and ends) from, cropped to the clip's shape
+            string? init = null, end = null;
+            if (baseTake is not null)
+            {
+                var png = await Task.Run(() => AnimatedFrames.LastFramePng(File.ReadAllBytes(baseTake.Path)), ct)
+                          ?? throw new InvalidOperationException("TalkBuddy couldn't read the last frame of that take.");
+                init = Convert.ToBase64String(png);
+            }
+            else if (startPicture is not null)
+                init = await Task.Run(() => FitPngBase64(startPicture, w, h), ct);
+            if (endPicture is not null)
+                end = await Task.Run(() => FitPngBase64(endPicture, w, h), ct);
+
+            var request = new JsonObject
+            {
+                ["prompt"] = prompt,
+                ["negative_prompt"] = negative,
+                ["width"] = w, ["height"] = h, ["seed"] = seed,
+                ["video_frames"] = addFrames, ["fps"] = 16,
+                ["output_format"] = "webp",
+                ["sample_params"] = new JsonObject
+                {
+                    ["sample_method"] = "euler",
+                    ["sample_steps"] = steps,
+                    ["flow_shift"] = 3.0,
+                    ["guidance"] = new JsonObject { ["txt_cfg"] = cfg },
+                },
+            };
+            if (init is not null) request["init_image"] = init;
+            if (end is not null) request["end_image"] = end;
+            if (styles.Count > 0)
+            {
+                var loras = new JsonArray();
+                foreach (var (style, strength) in styles)
+                {
+                    loras.Add(new JsonObject { ["path"] = style.File.Replace('\\', '/'), ["multiplier"] = strength });
+                    if (model.HighNoisePath.Length > 0 && style.HighNoiseFile.Length > 0)
+                        loras.Add(new JsonObject { ["path"] = style.HighNoiseFile.Replace('\\', '/'), ["multiplier"] = strength, ["is_high_noise"] = true });
+                }
+                request["lora"] = loras;
+            }
+
+            var result = await _engine.GenerateVideoAsync(request, ct,
+                progress: (step, total) => Dispatcher.UIThread.Post(() =>
+                {
+                    WorkProgress.IsIndeterminate = false;
+                    WorkProgress.Value = step / (double)Math.Max(1, total);
+                    StageText.Text = $"Filming… step {step} of {total}";
+                }),
+                stage: line => Dispatcher.UIThread.Post(() =>
+                {
+                    if (line.StartsWith("Painting", StringComparison.Ordinal)) return;   // the step counter says more
+                    StageText.Text = line switch
+                    {
+                        _ when line.StartsWith("Developing", StringComparison.Ordinal) => "Developing the frames… (the longest part)",
+                        _ when line.StartsWith("Loading", StringComparison.Ordinal) => "Loading the video model (the first clip takes longest)…",
+                        _ when line.StartsWith("Reading the photo", StringComparison.Ordinal) => "Reading the picture…",
+                        _ => line,
+                    };
+                    WorkProgress.IsIndeterminate = Motion.Enabled;
+                }));
+
+            var data = result.Data;
+            var joins = new System.Collections.Generic.List<int>();
+            if (baseTake is not null)
+            {
+                StageText.Text = "Joining it on…";
+                var first = await Task.Run(() => File.ReadAllBytes(baseTake.Path), CancellationToken.None);
+                data = await Task.Run(() => AnimatedFrames.Join(first, result.Data, (int)Math.Round(1000 / Math.Max(1, result.Fps))), CancellationToken.None);
+                joins.AddRange(baseTake.Joins);
+                joins.Add(Math.Max(1, baseTake.Frames) - 1);
+            }
+
+            int n = _nextTakeNumber++;
+            var path = await Task.Run(() => SaveClip(data, prompt), CancellationToken.None);
+            var thumb = await Task.Run(() => AnimatedFrames.FirstFrameThumb(path, 160), CancellationToken.None);
+            var styleUses = styles.Select(s => new VideoStyleUse(s.Style.File, s.Style.Name, s.Strength)).ToList();
+            int frames = baseTake is not null ? Math.Max(1, baseTake.Frames) + result.FrameCount - 1 : result.FrameCount;
+            WriteRecipe(path, new VideoRecipe(mode, prompt, negative, model.FileName, seed, w, h, frames, result.Fps, steps, cfg,
+                styleUses, startPicture, endPicture, baseTake?.Path, DateTime.Now));
+
+            var take = new Take
+            {
+                Path = path, N = n, Mode = mode, Prompt = prompt, Width = w, Height = h, Frames = frames, Fps = result.Fps > 0 ? result.Fps : 16,
+                Seed = seed, Styles = styleUses, ContinuesN = baseTake?.N ?? 0, Joins = joins, Thumb = thumb,
+            };
+            _takes.Add(take);
+            _settings.LastVideoModelName = model.FileName;
+            SaveChoices();
+            _playing = true;
+            SelectTake(take);
+            SetStatus($"Take {n} saved as {Path.GetFileName(path)}. Done in {Elapsed()}.");
+        }
+        catch (OperationCanceledException) { SetStatus("Stopped. Nothing was saved."); RestoreStage(); }
+        catch (Exception ex) { SetStatus(ex.Message); RestoreStage(); }
+        finally
+        {
+            _cts?.Dispose();
+            _cts = null;
+            SetWorking(false);
+            _busyChanged(false);
+            RefreshAlbum();
+        }
+    }
+
+    // Back to the take that was showing before a clip failed or was stopped
+    private void RestoreStage()
+    {
+        if (_selected is not null) _ = ShowTake(_selected);
+        else { StageImage.Source = null; EmptyStage.IsVisible = true; }
+    }
+
+    private void SetWorking(bool working)
+    {
+        WorkingVeil.IsVisible = working;
+        WorkingOrb.Mood = working ? OrbMood.Thinking : OrbMood.Idle;
+        WorkProgress.IsIndeterminate = working && Motion.Enabled;
+        WorkProgress.Value = 0;
+        EmptyStage.IsVisible = !working && _selected is null;
+        PromptBox.IsEnabled = !working;
+        foreach (var tab in new[] { DescribeTab, PictureTab, FirstLastTab, KeepTab }) tab.IsEnabled = !working;
+        if (working) { _started = DateTime.UtcNow; ElapsedText.Text = "0:00"; _clock.Start(); SetStatus(""); }
+        else _clock.Stop();
+        RefreshFilmButton();
+    }
+
+    private string Elapsed()
+    {
+        var t = DateTime.UtcNow - _started;
+        return $"{(int)t.TotalMinutes}:{t.Seconds:00}";
+    }
+
+    private string SaveClip(byte[] data, string prompt)
+    {
+        Directory.CreateDirectory(AlbumFolder);
+        var slug = Regex.Replace(prompt.ToLowerInvariant(), @"[^a-z0-9]+", "_").Trim('_');
+        if (slug.Length > 40) slug = slug[..40].TrimEnd('_');
+        var path = Path.Combine(AlbumFolder, $"talkbuddy_video_{DateTime.Now:yyyyMMdd_HHmmss}_{slug}.webp");
+        File.WriteAllBytes(path, data);
+        return path;
+    }
+
+    private static void WriteRecipe(string clipPath, VideoRecipe recipe)
+    {
+        try { File.WriteAllText(RecipePathFor(clipPath), JsonSerializer.Serialize(recipe, RecipeJson)); }
+        catch { /* the clip is what matters; a missing recipe only loses the words */ }
+    }
+
+    /// <summary>
+    /// A picture as a PNG of exactly <paramref name="w"/> × <paramref name="h"/>: turned upright,
+    /// cropped from the middle to the clip's shape (never squashed), then resized.
+    /// </summary>
+    internal static string FitPngBase64(string path, int w, int h)
+    {
+        using var src = ImageGenService.DecodeOriented(path) ?? throw new InvalidOperationException($"Couldn't open {Path.GetFileName(path)}.");
+        double k = Math.Max(w / (double)src.Width, h / (double)src.Height);
+        int cw = Math.Min(src.Width, (int)Math.Round(w / k)), ch = Math.Min(src.Height, (int)Math.Round(h / k));
+        var crop = new SKRectI((src.Width - cw) / 2, (src.Height - ch) / 2, (src.Width - cw) / 2 + cw, (src.Height - ch) / 2 + ch);
+        using var cropped = new SKBitmap(cw, ch);
+        if (!src.ExtractSubset(cropped, crop)) throw new InvalidOperationException("Couldn't crop the picture.");
+        using var sized = cropped.Resize(new SKImageInfo(w, h), new SKSamplingOptions(SKCubicResampler.Mitchell))
+                          ?? throw new InvalidOperationException("Couldn't resize the picture.");
+        using var image = SKImage.FromBitmap(sized);
+        using var png = image.Encode(SKEncodedImageFormat.Png, 100);
+        return Convert.ToBase64String(png.ToArray());
+    }
+}

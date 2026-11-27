@@ -141,6 +141,13 @@
             </StackPanel>
 
             <StackPanel Grid.Column="2" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Top" Spacing="8">
+                <Button x:Name="VideoStudioBtn" Theme="{StaticResource HearthPill}" Height="40" Padding="12,0"
+                        Click="VideoStudioBtn_Click" ToolTip.Tip="Open the Video Studio (short clips)">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconPlay}" Size="12"/>
+                        <TextBlock Text="Video" FontSize="13" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
                 <Button x:Name="PaintingBtn" Theme="{StaticResource HearthPill}" Height="40" Padding="12,0"
                         Click="PaintingBtn_Click" ToolTip.Tip="Which picture model, and what it needs">
                     <StackPanel Orientation="Horizontal" Spacing="8">
@@ -273,6 +280,13 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="12"/>
                                         <TextBlock Text="Bring to life" FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="PictureToVideoStudioBtn" Theme="{StaticResource HearthPill}" Margin="4" Click="PictureToVideoStudioBtn_Click"
+                                        ToolTip.Tip="Open the Video Studio with this picture: more lengths, sizes, styles and takes">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconPlay}" Size="11"/>
+                                        <TextBlock Text="Video Studio" FontSize="12" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </WrapPanel>

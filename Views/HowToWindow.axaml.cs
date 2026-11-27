@@ -28,7 +28,7 @@ public partial class HowToWindow : Window
             • Chat by typing. Replies appear as they are written.
             • Give TalkBuddy a personality, called a soul.
             • Make and change pictures in the Lightbox, or right in the chat with /picture.
-            • Turn a picture into a short moving clip with Bring to life.
+            • Turn a picture into a short moving clip with Bring to life, or make clips from words or pictures in the Video Studio.
             • Attach documents and ask about them.
             • Everything is saved automatically in your journal.
 
@@ -473,6 +473,31 @@ public partial class HowToWindow : Window
             What it needs:
             • The built-in picture engine (the online helper installs it: "Picture engine").
             • A video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder. By default that's a "Video" folder next to your picture models folder.
+            """),
+
+        ["Video Studio"] = new("Video Studio",
+            """
+            The Video Studio makes short clips, all on this computer. Open it from the More menu, by typing /video in the chat, or with "Video" in the Lightbox ("Video Studio" under a finished picture starts from that picture).
+
+            Four kinds of clip, as tabs at the top:
+            • Describe: a clip from words alone ("a paper lantern drifts up over a lake at dusk").
+            • From a picture: brings a picture to life. Click a picture in the album on the left, or open one with +.
+            • First and last: give the first and the last picture, and the model fills in the motion between. This needs a model made for it, such as Wan 2.1 FLF2V 14B; Wan 2.2 5B can't do it.
+            • Keep going: films what happens next and joins it on to a take, starting from its last frame so the join doesn't jump.
+
+            Shape and size: in Describe, pick a shape (Wide, Tall, Square, Classic or Cinema), then click it again for its sizes. Small is quickest, Standard is a good balance, HD (720p) is sharpest. With a picture, the shape follows the picture and you only pick the size. Length is 2, 3 or 5 seconds; Quality is Quick, Balanced or Best.
+
+            Each time you press Film it, a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), show the file, or delete it (it goes to the Recycle Bin). Every take is saved in your album folder as an animated picture, with its description beside it.
+
+            The player: play and pause, a frame back or forward, drag along the bar, loop, and 0.5×, 1× or 2× speed. Marks on the bar show where Keep going joined clips.
+
+            Styles: video LoRAs from your styles folder. TalkBuddy reads each file and only offers the ones made for the model in use; the others are shown greyed with the model they belong to. Speed-up styles (such as lightx2v) film in a few steps instead of twenty.
+
+            More: a seed (the same seed and words give the same clip) and things to avoid.
+
+            How long it takes: the estimate under Film it was measured on a 12 GB card. A 3-second clip at Standard size takes about 2 minutes; HD and 5-second clips take much longer, and the size menu shows each one's time. While a clip is made, the chat model rests and the Lightbox waits; both come back afterwards. The studio is an ordinary window, so everything else stays usable.
+
+            What it needs: the built-in picture engine (the online helper installs it) and a Wan video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder, with its VAE and the UMT5 text encoder. If something is missing, the studio says what, right above the shapes.
             """),
 
         ["Your Album and Seeds"] = new("Your Album and Seeds",

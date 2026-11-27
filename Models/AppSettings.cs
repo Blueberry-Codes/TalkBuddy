@@ -20,6 +20,13 @@ public class AppSettings
     /// <summary>Video models (Wan...). Empty = a "Video" folder next to the picture models folder.</summary>
     public string VideoModelsFolder  { get; set; } = "";
     public string LastVideoModelName { get; set; } = "";
+    // Video Studio choices, kept between visits
+    public string VideoMode          { get; set; } = "describe";   // describe / picture / firstlast / keep
+    public string VideoShape         { get; set; } = "wide";
+    public Dictionary<string, int> VideoShapeSizes { get; set; } = new();   // shape id → 0 small, 1 standard, 2 HD/large
+    public int    VideoSeconds       { get; set; } = 3;
+    public string VideoQuality       { get; set; } = "balanced";   // quick / balanced / best
+    public string VideoNegativePrompt { get; set; } = "static, frozen, blurry, low quality, distorted, deformed, extra limbs, flickering";
     public string VaeModelsFolder        { get; set; } = ""; // folder containing .safetensors VAE files
     public string LastVaeName            { get; set; } = ""; // filename of last selected VAE; empty = built-in
     public string LoraModelsFolder       { get; set; } = ""; // folder containing .safetensors LoRA files

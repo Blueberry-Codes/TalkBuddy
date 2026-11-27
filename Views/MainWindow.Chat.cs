@@ -19,6 +19,13 @@ public partial class MainWindow
             PaintInChat(text, pictureOf, replaceLastExchange, fromComposer: textOverride is null);
             return;
         }
+        // "/video" and "/lightbox" typed in full open their windows instead of going to the model
+        if (textOverride is null && text.ToLowerInvariant() is "/video" or "/lightbox")
+        {
+            InputBox.Text = "";
+            if (text.Equals("/video", StringComparison.OrdinalIgnoreCase)) OpenVideoStudio(); else OpenImageStudio();
+            return;
+        }
         if (!CanStartTurn) return;
 
         if (_backend is ILocalModelBackend llmReload && !llmReload.IsModelLoaded)

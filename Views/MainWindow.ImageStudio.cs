@@ -10,7 +10,7 @@ public partial class MainWindow
     private bool _loadingChatModel;
     private bool StudioIsWorking => _imageStudio?.IsUsingInference == true;
     /// <summary>Nothing is using the model right now: no chat turn, chat-model load, image inference, or soul hello.</summary>
-    private bool ModelIsFree => _isIdle && !_loadingChatModel && !StudioIsWorking && !_soulSampleActive;
+    private bool ModelIsFree => _isIdle && !_loadingChatModel && !StudioIsWorking && !_soulSampleActive && !_videoBusy;
     /// <summary>A chat turn (send, retry, regenerate, edit) may start now.</summary>
     private bool CanStartTurn => ModelIsFree && _modelLoaded && !Documents.IsBusy;
 
@@ -27,6 +27,8 @@ public partial class MainWindow
             _imgGen ??= new ImageGenService(), chatBusy: () => !_isIdle || _loadingChatModel || _soulSampleActive,
             saveSettings: _saveSettings, reloadSettings: _initializeNormally ? _settings.ReloadFromDisk : () => { });
         _imageStudio = studio;
+        studio.OtherGpuWork = LightboxVideoBusyReason;
+        studio.OpenVideoStudioRequested = OpenVideoStudio;
         studio.InferenceStateChanged += () =>
         {
             if (studio.IsClosed && !studio.IsUsingInference && ReferenceEquals(_imageStudio, studio)) _imageStudio = null;

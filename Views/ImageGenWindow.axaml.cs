@@ -36,6 +36,40 @@ public partial class ImageGenWindow : Window
     private MotionWindow? _motion;
     private bool _motionBusy;
 
+    /// <summary>Why painting must wait for other work on the graphics card (the Video Studio), or null.</summary>
+    public Func<string?>? OtherGpuWork { get; set; }
+
+    /// <summary>Opens the Video Studio, optionally with a picture to start from (set by the main window).</summary>
+    public Action<string?>? OpenVideoStudioRequested { get; set; }
+
+    /// <summary>The Video Studio needs the card: let go of this Lightbox's picture engine (never mid-picture).</summary>
+    public void ReleaseEngineForVideo()
+    {
+        if (!IsUsingInference) _imgGen.ReleaseEngine();
+    }
+
+    private void VideoStudioBtn_Click(object? sender, RoutedEventArgs e) => OpenVideoStudioRequested?.Invoke(null);
+
+    /// <summary>"Video Studio" under a finished picture: the studio opens with this picture to start from.</summary>
+    private void PictureToVideoStudioBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_lastBitmap is null) { OpenVideoStudioRequested?.Invoke(null); return; }
+        try
+        {
+            string path;
+            if (_createSavedPath is { } saved && File.Exists(saved) && ReferenceEquals(_lastBitmap, _createBitmap)) path = saved;
+            else
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
+                Directory.CreateDirectory(dir);
+                path = Path.Combine(dir, $"lightbox-picture-{DateTime.Now:HHmmss}.png");
+                _lastBitmap.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            }
+            OpenVideoStudioRequested?.Invoke(path);
+        }
+        catch (Exception ex) { ImgStatus.Text = "Couldn't hand the picture over: " + ex.Message; }
+    }
+
     private void BringToLifeBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (Helpers.ToolWindows.Bring(_motion)) return;
@@ -1259,8 +1293,9 @@ public partial class ImageGenWindow : Window
     public void RefreshChatAvailability()
     {
         bool chatBusy = _chatBusy();
-        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !_motionBusy);
-        EnhanceBtn.IsEnabled = !chatBusy && !IsUsingInference;
+        bool videoBusy = OtherGpuWork?.Invoke() is not null;
+        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !_motionBusy && !videoBusy);
+        EnhanceBtn.IsEnabled = !chatBusy && !IsUsingInference && !videoBusy;
         if (chatBusy && !IsUsingInference)
             ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
         else if (ImgStatus.Text?.StartsWith("Chat is replying.", StringComparison.Ordinal) == true)
@@ -1287,6 +1322,7 @@ public partial class ImageGenWindow : Window
             ImgStatus.Text = "Bring to life is making a video with the graphics card. You can paint again when it's done.";
             return;
         }
+        if (OtherGpuWork?.Invoke() is { } videoWork) { ImgStatus.Text = videoWork; return; }
 
         if (_loadingPhoto) { ImgStatus.Text = "Wait a moment for the photo to finish opening."; return; }
         var editing   = _editMode;

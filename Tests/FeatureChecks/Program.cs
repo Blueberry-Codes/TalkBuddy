@@ -1130,6 +1130,195 @@ Check("Bring to life explains what's missing and asks for a description first", 
     Require(TalkBuddy.Helpers.AnimatedFrames.Decode([1, 2, 3]).Count == 0, "Garbage decodes to nothing, not a crash.");
 });
 
+Check("Animated WebP: TalkBuddy's own writer reads back, and Keep going joins clips without repeating the shared frame", () =>
+{
+    static SkiaSharp.SKBitmap Solid(SkiaSharp.SKColor c) { var b = new SkiaSharp.SKBitmap(64, 48); b.Erase(c); return b; }
+    var first = new[] { Solid(SkiaSharp.SKColors.Red), Solid(SkiaSharp.SKColors.Lime), Solid(SkiaSharp.SKColors.Blue) };
+    var second = new[] { Solid(SkiaSharp.SKColors.Blue), Solid(SkiaSharp.SKColors.White) };
+    var a = TalkBuddy.Helpers.AnimatedWebpWriter.Write(first, 62);
+    var b = TalkBuddy.Helpers.AnimatedWebpWriter.Write(second, 62);
+    var back = TalkBuddy.Helpers.AnimatedFrames.DecodeRaw(a);
+    Require(back.Count == 3 && back.All(f => f.Bitmap.Width == 64 && f.Bitmap.Height == 48 && f.DurationMs == 62), "Written frames, size or timing didn't come back.");
+    var blue = back[2].Bitmap.GetPixel(32, 24);
+    Require(blue.Blue > 180 && blue.Red < 80 && blue.Green < 80, $"Colours should survive (got {blue}).");
+    var joined = TalkBuddy.Helpers.AnimatedFrames.DecodeRaw(TalkBuddy.Helpers.AnimatedFrames.Join(a, b, 62));
+    Require(joined.Count == 4, $"3 + 2 frames sharing one should join into 4 (got {joined.Count}).");
+    var white = joined[3].Bitmap.GetPixel(32, 24);
+    Require(white.Red > 200 && white.Green > 200 && white.Blue > 200, "The joined clip should end on the second clip's last frame.");
+    using var last = SkiaSharp.SKBitmap.Decode(TalkBuddy.Helpers.AnimatedFrames.LastFramePng(a)!);
+    Require(last.GetPixel(32, 24).Blue > 180, "Last frame should be the last one.");
+    Require(TalkBuddy.Helpers.AnimatedFrames.Decode(a).Count == 3, "The player's decoder reads TalkBuddy's clips.");
+    foreach (var f in back.Concat(joined)) f.Bitmap.Dispose();
+    foreach (var bmp in first.Concat(second)) bmp.Dispose();
+});
+
+Check("Video Studio models: Wan files are recognised, 14B halves pair up, and the 5B isn't offered for first and last", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
+    void Touch(string dir, string name) => File.WriteAllText(System.IO.Path.Combine(dir, name), "x");
+    foreach (var name in new[] { "Wan2.2-TI2V-5B-Q8_0.gguf", "wan2.2_i2v_high_noise_14B_Q4_K_M.gguf", "wan2.2_i2v_low_noise_14B_Q4_K_M.gguf",
+                                 "wan2.1-flf2v-14b-720p-Q4_K_M.gguf", "wan2.1_t2v_1.3B_fp16.safetensors", "wan2.2_t2v_high_noise_14B.gguf", "mystery.gguf" })
+        Touch(video, name);
+    Touch(vae, "wan2.2_vae.safetensors"); Touch(te, "umt5-xxl-encoder-Q8_0.gguf");
+    var s = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te };
+    var models = VideoModels.Catalog(s);
+    Require(models.Count == 4, $"Expected 5B, the 14B pair, FLF2V and 1.3B (a lone half and an unknown file are skipped), got {models.Count}: {string.Join(", ", models.Select(m => m.Name))}.");
+    var five = models.Single(m => m.Dim == 3072);
+    Require(five.Tested && five.Can(VideoModels.Ability.Describe) && five.Can(VideoModels.Ability.FromPicture) && !five.Can(VideoModels.Ability.FirstLast),
+        "Wan 2.2 5B: words and pictures, not first and last.");
+    var pair = models.Single(m => m.HighNoisePath.Length > 0);
+    Require(pair.Path.Contains("low_noise") && pair.HighNoisePath.Contains("high_noise") && pair.Can(VideoModels.Ability.FirstLast), "The 14B halves should pair up.");
+    var flf = models.Single(m => m.Path.Contains("flf2v"));
+    Require(flf.NeedsClipVision && flf.Can(VideoModels.Ability.FirstLast), "FLF2V does first and last and needs the CLIP vision encoder.");
+    Require(VideoModels.Pick(models, VideoModels.Ability.Describe, null) == five, "Describe picks the tested 5B.");
+    Require(VideoModels.Pick(models, VideoModels.Ability.FirstLast, flf.FileName) == flf, "The model used last time wins when it can.");
+    Require(VideoModels.SetupFor(five, s).Ready, "The 5B's VAE and encoder were found.");
+    var flfSetup = VideoModels.SetupFor(flf, s);
+    Require(!flfSetup.Ready && flfSetup.Missing.Contains("Wan 2.1 VAE") && flfSetup.Missing.Contains("CLIP vision"), $"Missing files should be named: {flfSetup.Missing}");
+    var files = VideoModels.SetupFor(pair, s).Files("");
+    Require(files.HighNoiseModel == pair.HighNoisePath && files.ModelPath == pair.Path, "The engine gets both halves.");
+});
+
+Check("Video styles: Wan LoRAs are read from their headers and named plainly; picture LoRAs are left out", () =>
+{
+    using var f = new Fixture();
+    var lora = System.IO.Path.Combine(f.Root, "LoRA"); Directory.CreateDirectory(lora);
+    void Lora(string name, params (string Key, int[] Shape)[] tensors)
+    {
+        var header = new System.Text.Json.Nodes.JsonObject();
+        foreach (var (key, shape) in tensors)
+            header[key] = new System.Text.Json.Nodes.JsonObject
+            {
+                ["dtype"] = "F16", ["data_offsets"] = new System.Text.Json.Nodes.JsonArray(0, 0),
+                ["shape"] = new System.Text.Json.Nodes.JsonArray(shape.Select(x => (System.Text.Json.Nodes.JsonNode)x).ToArray()),
+            };
+        var bytes = Encoding.UTF8.GetBytes(header.ToJsonString());
+        using var fs = File.Create(System.IO.Path.Combine(lora, name));
+        fs.Write(BitConverter.GetBytes((long)bytes.Length)); fs.Write(bytes);
+    }
+    Lora("Wan2.2_5B_watercolor_style_lora_v2.safetensors", ("diffusion_model.blocks.0.self_attn.q.lora_down.weight", [16, 3072]));
+    Lora("orbit_camera_wan22_5b.safetensors", ("blocks.3.self_attn.q.lora_A.weight", [32, 3072]));
+    Lora("wan22_lightx2v_8step_lora.safetensors", ("lora_unet_blocks_0_self_attn_q.lora_down.weight", [64, 3072]));
+    Lora("anime_look_HIGH_14B.safetensors", ("diffusion_model.blocks.0.self_attn.q.lora_down.weight", [16, 5120]));
+    Lora("anime_look_LOW_14B.safetensors", ("diffusion_model.blocks.0.self_attn.q.lora_down.weight", [16, 5120]));
+    Lora("sdxl_pixel_art.safetensors", ("lora_unet_down_blocks_0_attentions_0_transformer_blocks_0_attn1_to_q.lora_down.weight", [8, 320]));
+    File.WriteAllText(System.IO.Path.Combine(lora, "broken.safetensors"), "not a model");
+    var styles = VideoStyles.Find(new AppSettings { LoraModelsFolder = lora });
+    Require(styles.Count == 4, $"Expected 3 for the 5B and one 14B pair, got {styles.Count}: {string.Join(", ", styles.Select(x => x.Name))}.");
+    var water = styles.Single(x => x.File.Contains("watercolor"));
+    Require(water.Name == "Watercolor style" && water.Kind == VideoStyles.Kind.Look && water.Dim == 3072, $"Watercolor: '{water.Name}' {water.Kind} {water.Dim}");
+    Require(styles.Single(x => x.File.Contains("orbit")).Kind == VideoStyles.Kind.CameraMove, "Orbit is a camera move.");
+    var fast = styles.Single(x => x.File.Contains("lightx2v"));
+    Require(fast.Kind == VideoStyles.Kind.SpeedUp && fast.Steps == 8, "lightx2v 8-step is an 8-step speed-up.");
+    var anime = styles.Single(x => x.Dim == 5120);
+    Require(anime.File.Contains("LOW") && anime.HighNoiseFile.Contains("HIGH") && anime.Name == "Anime look", $"14B halves pair into one style: '{anime.Name}'");
+    var fiveB = new VideoModels.Model("x.gguf", "Wan 2.2 5B", VideoModels.FiveBAbilities, 3072, "", false, true);
+    Require(water.Fits(fiveB) && !anime.Fits(fiveB), "Styles fit only their own model.");
+});
+
+Check("Video Studio shapes: pictures pick the closest shape, every size suits the engine, and estimates match the measured runs", () =>
+{
+    Require(VideoModels.ShapeFor(1024, 1024).Id == "square" && VideoModels.ShapeFor(1920, 1080).Id == "wide" && VideoModels.ShapeFor(1080, 1920).Id == "tall"
+            && VideoModels.ShapeFor(2560, 1080).Id == "cinema" && VideoModels.ShapeFor(1024, 768).Id == "classic", "Closest shapes.");
+    foreach (var shape in VideoModels.Shapes)
+        Require(shape.Sizes.Count == 3 && shape.Sizes.All(z => z.Width % 32 == 0 && z.Height % 32 == 0) && shape.Sizes[0].Width < shape.Sizes[2].Width,
+            $"{shape.Label}: three growing sizes in multiples of 32.");
+    double std3s = VideoModels.EstimateMinutes(832, 480, 49, 20, null);      // measured 106 s
+    double hd1s = VideoModels.EstimateMinutes(1280, 704, 17, 12, null);      // measured 57 s
+    Require(std3s is > 1.5 and < 2.1 && hd1s is > 0.75 and < 1.2, $"Estimates should match the runs: {std3s * 60:F0} s and {hd1s * 60:F0} s.");
+    Require(VideoModels.FormatEstimate(std3s) == "about 2 minutes" && VideoModels.FormatEstimate(0.4) == "about 20 seconds", VideoModels.FormatEstimate(std3s));
+});
+
+Check("Video Studio: tabs, shapes and sizes, pictures, styles, album clips and the player work without filming", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE"); var album = Dir("Album"); var lora = Dir("LoRA");
+    File.WriteAllText(System.IO.Path.Combine(video, "Wan2.2-TI2V-5B-Q8_0.gguf"), "x");
+    File.WriteAllText(System.IO.Path.Combine(vae, "wan2.2_vae.safetensors"), "x");
+    File.WriteAllText(System.IO.Path.Combine(te, "umt5-xxl-encoder-Q8_0.gguf"), "x");
+    var settings = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te, GenerationsFolder = album, LoraModelsFolder = lora };
+    // A clip and a picture in the album
+    var frames = Enumerable.Range(0, 5).Select(i => { var b = new SkiaSharp.SKBitmap(96, 64); b.Erase(new SkiaSharp.SKColor((byte)(i * 60), 90, 160)); return b; }).ToList();
+    var clip = System.IO.Path.Combine(album, "talkbuddy_video_20261125_120000_lantern.webp");
+    File.WriteAllBytes(clip, TalkBuddy.Helpers.AnimatedWebpWriter.Write(frames, 62));
+    foreach (var b in frames) b.Dispose();
+    var picture = WritePng(f, "talkbuddy_20261125_110000_harbour.png", 1600, 900);
+    File.Move(picture, System.IO.Path.Combine(album, System.IO.Path.GetFileName(picture)));
+    picture = System.IO.Path.Combine(album, System.IO.Path.GetFileName(picture));
+
+    string? busyWhy = null;
+    var busy = new List<bool>();
+    var win = new VideoStudioWindow(settings, () => { }, () => Task.CompletedTask, busy.Add, () => busyWhy);
+    win.Show(); Drain();
+    Until(() => Find<ItemsControl>(win, "AlbumThumbs").Items.Count == 2);
+
+    // Describe: five shapes; a shape remembers its size
+    Require(Find<WrapPanel>(win, "ShapeRow").IsVisible && Find<WrapPanel>(win, "ShapeRow").Children.OfType<AButton>().Count() == 5, "Describe offers five shapes.");
+    Require(Find<TextBlock>(win, "ModelChipText").Text == "Wan 2.2 5B", "The 5B films Describe.");
+    settings.VideoShapeSizes["wide"] = 2;
+    Invoke(win, "RefreshShapes");
+    Require(Find<TextBlock>(win, "SizeInfoText").Text!.StartsWith("1280 × 704"), "HD wide is 1280 × 704.");
+
+    // First and last: no model here can, so the dock says so and Film waits
+    Click(Find<AButton>(win, "FirstLastTab"));
+    Require(Find<Avalonia.Controls.Border>(win, "NeedModelPanel").IsVisible && Find<TextBlock>(win, "NeedModelText").Text!.Contains("First and last"), "First and last should explain it needs a model.");
+    Require(!Find<AButton>(win, "FilmBtn").IsEnabled, "Film waits for a model that can.");
+
+    // A picture from the album: From a picture, shape follows it, size still pickable
+    Click(Find<AButton>(win, "DescribeTab"));
+    win.UsePicture(picture);
+    Require(Find<StackPanel>(win, "StartPicPanel").IsVisible && Find<Image>(win, "StartPicImage").Source is not null, "The picture should become the start picture.");
+    Require(Find<TextBlock>(win, "ShapeNoteText").Text!.Contains("wide") && Find<AButton>(win, "SizePickBtn").IsVisible, "Shape follows the picture; size stays pickable.");
+
+    // The busy contract: Film refuses while chat or pictures have the card
+    busyWhy = "Chat is replying.";
+    Click(Find<AButton>(win, "FilmBtn")); Drain();
+    var status = Find<TextBlock>(win, "StatusText").Text ?? "";
+    Require(!win.IsWorking && busy.Count == 0 && (status == busyWhy || status.Contains("picture engine")), $"Film should wait: {status}");
+    busyWhy = null;
+
+    // A clip from the album opens as a take and plays
+    Pump((Task)Invoke(win, "OpenClipAsync", clip)!);
+    Until(() => (Find<TextBlock>(win, "FrameText").Text ?? "").Contains("of 5"));
+    Click(Find<AButton>(win, "PlayBtn"));   // pause
+    var at = Find<TextBlock>(win, "FrameText").Text;
+    Click(Find<AButton>(win, "StepFwdBtn"));
+    Require(Find<TextBlock>(win, "FrameText").Text != at && Find<TextBlock>(win, "TakeCountText").Text == "1 take", "Stepping moves one frame; the clip is a take.");
+    Click(Find<AButton>(win, "KeepTab"));
+    Require(Find<TextBlock>(win, "KeepTitle").Text!.StartsWith("Continuing Take") && Find<TextBlock>(win, "ShapeNoteText").Text!.Contains("96 × 64"), "Keep going continues the take at its own size.");
+
+    // Styles: none yet, and the panel says where they come from
+    Click(Find<AButton>(win, "DescribeTab"));
+    Click(Find<AButton>(win, "StylesBtn"));
+    Require(Find<Avalonia.Controls.Border>(win, "StylesSheet").IsVisible && Find<StackPanel>(win, "StyleGroups").Children.OfType<TextBlock>().Any(t => t.Text!.Contains("No video styles")), "An empty LoRA folder is explained.");
+    if (args.Contains("--previews")) { win.Width = 1280; win.Height = 900; Click(Find<AButton>(win, "StylesBtn")); SavePreview(win, "video-studio.png"); }
+    win.Close();
+    Require(busy.Count == 0, "Nothing was reported busy.");
+});
+
+Check("While the Video Studio films, chat and the Lightbox wait for the graphics card", () =>
+{
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    Invoke(main, "VideoStudioBtn_Click", null, new RoutedEventArgs()); Drain();
+    var studio = (Window)GetField(main, "_videoStudio")!;
+    Require(studio.IsVisible && studio.Owner is null && studio.ShowInTaskbar, "The Video Studio is an ordinary window.");
+    var report = (Action<bool>)GetField(studio, "_busyChanged")!;
+    bool Free() => (bool)typeof(MainWindow).GetProperty("ModelIsFree", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
+    Require(Free(), "Nothing busy yet.");
+    report(true);
+    Require(!Free() && !Find<AButton>(main, "SendBtn").IsEnabled, "Chat should wait while a clip is made.");
+    Require(Invoke(main, "LightboxVideoBusyReason") is string, "The Lightbox should be told why it waits.");
+    report(false);
+    Require(Free(), "Chat is free again after the clip.");
+    main.Close(); Drain();
+    Require(!studio.IsVisible, "The Video Studio closes with TalkBuddy.");
+});
+
 Check("/picture is recognised, and chat pictures save with the conversation (old chats still load)", () =>
 {
     var isPicture = typeof(MainWindow).GetMethod("IsPictureCommand", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)!;

@@ -34,6 +34,7 @@ public partial class MainWindow : Window
     private readonly bool _initializeNormally;
     private ILLMBackend _backend;
     private HowToWindow? _howToWin;
+    private bool _quitPending;   // closing: waiting for the tool windows to finish closing first
     private readonly ToolExecutor    _toolExecutor;
     private readonly AgentRunner     _agentRunner;
     private readonly GbnfAgentRunner _gbnfRunner;
@@ -106,10 +107,22 @@ public partial class MainWindow : Window
 
         Closing += (_, e) =>
         {
-            if (!Helpers.ToolWindows.CloseAllFrom(this))
+            // Tool windows close first. Windows finishes closing a window a moment after it's asked,
+            // so this close waits and then happens by itself once they're gone. If one is still open
+            // after a moment, it's asking about unsaved changes: give up the quit and say so.
+            if (Helpers.ToolWindows.HasOpenFrom(this))
             {
                 e.Cancel = true;
-                SetStatus("A window is asking about unsaved changes. Answer it, then close TalkBuddy again.");
+                if (_quitPending) return;
+                _quitPending = true;
+                Helpers.ToolWindows.CloseAllFrom(this, () => { if (_quitPending) Close(); });
+                DispatcherTimer.RunOnce(() =>
+                {
+                    if (!_quitPending || !Helpers.ToolWindows.HasOpenFrom(this)) return;
+                    _quitPending = false;
+                    Helpers.ToolWindows.ForgetQuit(this);
+                    SetStatus("A window is asking about unsaved changes. Answer it, then close TalkBuddy again.");
+                }, TimeSpan.FromSeconds(1.5));
                 return;
             }
             _cts?.Cancel();

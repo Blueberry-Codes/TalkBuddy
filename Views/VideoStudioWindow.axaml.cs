@@ -1,0 +1,522 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Documents;
+using Avalonia.Interactivity;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using Avalonia.Threading;
+using TalkBuddy.Controls;
+using TalkBuddy.Helpers;
+using TalkBuddy.Models;
+using TalkBuddy.Services;
+
+namespace TalkBuddy.Views;
+
+/// <summary>
+/// The Video Studio: short clips made on this computer with a video model (Wan), run by the
+/// built-in picture engine in its own process. Four kinds of clip: Describe (words only), From a
+/// picture, First and last, and Keep going (a take continued from its last frame and joined on).
+/// Every take is saved as an animated WebP with a recipe beside it, and plays in the studio's own
+/// player. It's an ordinary window (Helpers/ToolWindows): the chat and the Lightbox stay usable,
+/// and while it films the owner reports it busy so nothing else grabs the graphics card.
+/// This file: setup, the tabs, the model, shapes and sizes, length and quality, the estimate.
+/// The player, takes, styles and filming live in the other VideoStudioWindow.*.cs files.
+/// </summary>
+public partial class VideoStudioWindow : Window
+{
+    private readonly AppSettings _settings;
+    private readonly Action _saveSettings;
+    private readonly Func<Task> _prepareGpu;
+    private readonly Action<bool> _busyChanged;
+    private readonly Func<string?> _gpuBusyReason;
+
+    private string _mode = "describe";
+    private IReadOnlyList<VideoModels.Model> _models = [];
+    private bool _loadingChoices;
+
+    /// <summary>Opens the Lightbox (set by the main window).</summary>
+    public Action? OpenLightboxRequested { get; set; }
+
+    /// <summary>Opens the online helper on its downloads (set by the main window; null when offline).</summary>
+    public Action? GetModelsRequested { get; set; }
+
+    public VideoStudioWindow() : this(new AppSettings(), () => { }, () => Task.CompletedTask, _ => { }, () => null) { }
+
+    public VideoStudioWindow(AppSettings settings, Action saveSettings, Func<Task> prepareGpu,
+        Action<bool> busyChanged, Func<string?> gpuBusyReason)
+    {
+        InitializeComponent();
+        _settings = settings;
+        _saveSettings = saveSettings;
+        _prepareGpu = prepareGpu;
+        _busyChanged = busyChanged;
+        _gpuBusyReason = gpuBusyReason;
+        WorkingOrb.Animate = Motion.Enabled;
+
+        _player.Tick += (_, _) => NextFrame();
+        _clock.Tick += (_, _) => ElapsedText.Text = Elapsed();
+        ScrubSlider.PropertyChanged += (_, e) => { if (e.Property == BoundsProperty) DrawJoinMarks(); };
+        PromptBox.TextChanged += (_, _) => { if (!_loadingChoices) _prompts[_mode] = PromptBox.Text ?? ""; };
+
+        LoadChoices();
+        Opened += (_, _) =>
+        {
+            Rescan();
+            RefreshAlbum();
+            RefreshTakes();
+            RefreshPlayerButtons();
+            PromptBox.Focus();
+        };
+        Closing += (_, _) => _cts?.Cancel();
+        Closed += (_, _) => Cleanup();
+    }
+
+    /// <summary>The folder clips and pictures are saved in (the Lightbox's album).</summary>
+    private string AlbumFolder => string.IsNullOrEmpty(_settings.GenerationsFolder)
+        ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "Generations")
+        : _settings.GenerationsFolder;
+
+    // ── Remembered choices ──────────────────────────────────────────────────
+
+    private string _shapeId = "wide";
+    private int _seconds = 3;
+    private string _quality = "balanced";
+    private readonly Dictionary<string, string> _prompts = new()
+    {
+        ["describe"] = "", ["picture"] = "", ["firstlast"] = "", ["keep"] = "",
+    };
+
+    private void LoadChoices()
+    {
+        _loadingChoices = true;
+        _mode = _settings.VideoMode is "describe" or "picture" or "firstlast" or "keep" ? _settings.VideoMode : "describe";
+        _shapeId = VideoModels.ShapeById(_settings.VideoShape).Id;
+        _seconds = _settings.VideoSeconds is 2 or 3 or 5 ? _settings.VideoSeconds : 3;
+        _quality = _settings.VideoQuality is "quick" or "balanced" or "best" ? _settings.VideoQuality : "balanced";
+        NegBox.Text = _settings.VideoNegativePrompt;
+        _loadingChoices = false;
+        RefreshMode();
+    }
+
+    private void SaveChoices()
+    {
+        _settings.VideoMode = _mode;
+        _settings.VideoShape = _shapeId;
+        _settings.VideoSeconds = _seconds;
+        _settings.VideoQuality = _quality;
+        _settings.VideoNegativePrompt = NegBox.Text?.Trim() ?? "";
+        try { _saveSettings(); } catch { }
+    }
+
+    private int SizeIndex(string shapeId) =>
+        _settings.VideoShapeSizes.TryGetValue(shapeId, out var i) && i is >= 0 and <= 2 ? i : 1;
+
+    // ── The tabs ────────────────────────────────────────────────────────────
+
+    private void ModeTab_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string mode } || IsWorking) return;
+        SetMode(mode);
+    }
+
+    private void SetMode(string mode)
+    {
+        _mode = mode;
+        RefreshMode();
+        SaveChoices();
+    }
+
+    private void RefreshMode()
+    {
+        foreach (var (tab, mode) in new[] { (DescribeTab, "describe"), (PictureTab, "picture"), (FirstLastTab, "firstlast"), (KeepTab, "keep") })
+            tab.Theme = (Avalonia.Styling.ControlTheme?)this.FindResource(mode == _mode ? "HearthTabOn" : "HearthTab");
+
+        StartPicPanel.IsVisible = _mode == "picture";
+        FirstLastPanel.IsVisible = _mode == "firstlast";
+        KeepPanel.IsVisible = _mode == "keep";
+        (PromptLabel.Text, PromptBox.PlaceholderText) = _mode switch
+        {
+            "picture"   => ("What should move?", "For example: the waves roll in and the clouds drift"),
+            "firstlast" => ("How does it get from the first picture to the last? (optional)", "For example: the sun sets and night falls"),
+            "keep"      => ("What happens next?", "For example: the lantern rises and the first stars come out"),
+            _           => ("What happens?", "For example: a paper lantern drifts up over a lake at dusk"),
+        };
+        _loadingChoices = true;
+        PromptBox.Text = _prompts[_mode];
+        _loadingChoices = false;
+        LengthLabel.Text = _mode == "keep" ? "Add" : "Length";
+        RefreshStartPictures();
+        RefreshKeep();
+        RefreshModel();
+        RefreshShapes();
+        RefreshChoices();
+        RefreshStylesUi();
+    }
+
+    // ── The model ───────────────────────────────────────────────────────────
+
+    private static VideoModels.Ability NeedFor(string mode) => mode switch
+    {
+        "picture" or "keep" => VideoModels.Ability.FromPicture,
+        "firstlast" => VideoModels.Ability.FirstLast,
+        _ => VideoModels.Ability.Describe,
+    };
+
+    /// <summary>The model this tab films with (picked by itself), or null when none can.</summary>
+    private VideoModels.Model? CurrentModel => VideoModels.Pick(_models, NeedFor(_mode), _settings.LastVideoModelName);
+
+    private void Rescan()
+    {
+        _models = VideoModels.Catalog(_settings);
+        _styles = VideoStyles.Find(_settings);
+        RefreshModel();
+        RefreshStylesUi();
+        RefreshChoices();
+    }
+
+    private void RefreshModel()
+    {
+        var model = CurrentModel;
+        ModelChipText.Text = model?.Name ?? (_models.Count == 0 ? "no video model yet" : "none for this tab");
+
+        // The model list in the chip's menu
+        ModelsPanel.Children.Clear();
+        ModelsPanel.Children.Add(new TextBlock { Text = "Video models", Classes = { "label" } });
+        if (_models.Count == 0)
+        {
+            ModelsPanel.Children.Add(new TextBlock
+            {
+                Classes = { "hint" },
+                Text = $"None yet. Put a Wan model (for example Wan2.2-TI2V-5B, about 5 GB) in {VideoModels.Folder(_settings)}.",
+            });
+        }
+        foreach (var m in _models)
+        {
+            var setup = VideoModels.SetupFor(m, _settings);
+            bool current = ReferenceEquals(m, model) || m.Path == model?.Path;
+            var can = new List<string>();
+            if (m.Can(VideoModels.Ability.Describe)) can.Add("Describe");
+            if (m.Can(VideoModels.Ability.FromPicture)) can.Add("From a picture, Keep going");
+            if (m.Can(VideoModels.Ability.FirstLast)) can.Add("First and last");
+            var note = string.Join(" · ", can);
+            if (!m.Tested) note += " · not tried with TalkBuddy yet";
+            var box = new StackPanel { Spacing = 3 };
+            var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
+            top.Children.Add(new TextBlock { Text = m.Name, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = Res("TextPrimary") });
+            var chip = new TextBlock
+            {
+                Text = setup.Ready ? "Ready" : "Needs files", FontSize = 10.5, FontWeight = FontWeight.SemiBold,
+                Foreground = new SolidColorBrush(Color.Parse(setup.Ready ? "#7FC88C" : "#E8B54A")), VerticalAlignment = VerticalAlignment.Center,
+            };
+            Grid.SetColumn(chip, 1);
+            top.Children.Add(chip);
+            box.Children.Add(top);
+            box.Children.Add(new TextBlock { Text = note, Classes = { "hint" } });
+            if (!setup.Ready) box.Children.Add(new TextBlock { Text = "Also needs " + setup.Missing + ".", Classes = { "hint" }, Foreground = new SolidColorBrush(Color.Parse("#E8B54A")) });
+            ModelsPanel.Children.Add(new Border
+            {
+                Child = box, Padding = new Thickness(12, 9), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
+                Background = current ? Res("AccentSoftBg") : Brushes.Transparent,
+                BorderBrush = current ? Res("AccentBorder") : Res("GlassEdge"),
+            });
+        }
+        ModelsPanel.Children.Add(new TextBlock { Text = "TalkBuddy picks the right model for each tab by itself.", Classes = { "hint" } });
+        if (GetModelsRequested is not null)
+        {
+            var get = new Button { Theme = ThemeOf("HearthPill"), Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Left };
+            get.Content = IconText("IconDownload", "Get video models in the online helper");
+            get.Click += GetModelsBtn_Click;
+            ModelsPanel.Children.Add(get);
+        }
+
+        // A tab whose kind of clip no model here can make says so, in the dock
+        string? need = null;
+        if (_models.Count == 0)
+            need = $"No video model yet. Put a Wan model (for example Wan2.2-TI2V-5B, about 5 GB) in {VideoModels.Folder(_settings)}.";
+        else if (model is null)
+            need = _mode switch
+            {
+                "firstlast" => "First and last needs a model that can do it. None of the video models here can.",
+                "describe" => "None of the video models here can film from words alone.",
+                _ => "None of the video models here can start from a picture.",
+            };
+        else if (VideoModels.SetupFor(model, _settings) is { Ready: false } setupNeeded)
+            need = $"{model.Name} also needs {setupNeeded.Missing}.";
+        NeedModelPanel.IsVisible = need is not null;
+        NeedModelText.Text = need ?? "";
+        GetModelsBtn.IsVisible = GetModelsRequested is not null;
+    }
+
+    private void GetModelsBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        ModelChip.Flyout?.Hide();
+        GetModelsRequested?.Invoke();
+    }
+
+    private void LightboxBtn_Click(object? sender, RoutedEventArgs e) => OpenLightboxRequested?.Invoke();
+
+    // ── Shapes and sizes ────────────────────────────────────────────────────
+
+    /// <summary>The shape a new clip gets: Describe chooses; pictures and takes decide it elsewhere.</summary>
+    private VideoModels.Shape TargetShape()
+    {
+        switch (_mode)
+        {
+            case "picture" when PictureSize(_startPicture) is { } s1: return VideoModels.ShapeFor(s1.W, s1.H);
+            case "firstlast" when PictureSize(_firstPicture) is { } s2: return VideoModels.ShapeFor(s2.W, s2.H);
+            case "keep" when _selected is not null: return VideoModels.ShapeFor(_selected.Width, _selected.Height);
+            default: return VideoModels.ShapeById(_shapeId);
+        }
+    }
+
+    /// <summary>The size a new clip gets (Keep going always keeps its take's own size).</summary>
+    private (int W, int H) TargetSize()
+    {
+        if (_mode == "keep" && _selected is not null) return (_selected.Width, _selected.Height);
+        var shape = TargetShape();
+        var size = shape.Sizes[SizeIndex(shape.Id)];
+        return (size.Width, size.Height);
+    }
+
+    private void RefreshShapes()
+    {
+        bool describe = _mode == "describe";
+        ShapeRow.IsVisible = describe;
+        SizeRow.IsVisible = !describe;
+
+        if (describe)
+        {
+            ShapeRow.Children.Clear();
+            ShapeRow.Children.Add(new TextBlock { Text = "Shape", Classes = { "hint" }, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 8, 0) });
+            foreach (var shape in VideoModels.Shapes)
+            {
+                bool on = shape.Id == _shapeId;
+                var size = shape.Sizes[SizeIndex(shape.Id)];
+                var content = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 7 };
+                double k = 14.0 / Math.Max(shape.Aspect, 1 / shape.Aspect);
+                content.Children.Add(new Border
+                {
+                    Width = Math.Round(shape.Aspect >= 1 ? 14 * Math.Min(1.3, shape.Aspect / 1.6) + 4 : k * shape.Aspect + 2),
+                    Height = Math.Round(shape.Aspect >= 1 ? (14 * Math.Min(1.3, shape.Aspect / 1.6) + 4) / shape.Aspect : 14),
+                    BorderThickness = new Thickness(1.5), BorderBrush = Res(on ? "TextAccent" : "TextSecondary"),
+                    CornerRadius = new CornerRadius(2), VerticalAlignment = VerticalAlignment.Center,
+                });
+                content.Children.Add(new TextBlock { Text = shape.Label, VerticalAlignment = VerticalAlignment.Center });
+                if (on)
+                {
+                    content.Children.Add(new TextBlock { Text = $"{size.Width} × {size.Height}", Foreground = Res("TextSecondary"), VerticalAlignment = VerticalAlignment.Center });
+                    content.Children.Add(new HearthIcon { Data = Geometry("IconChevronUp"), Size = 11, StrokeWidth = 2.4, VerticalAlignment = VerticalAlignment.Center });
+                }
+                var btn = new Button
+                {
+                    Theme = ThemeOf("HearthPill"), Classes = { "small" }, Margin = new Thickness(0, 0, 6, 0), Content = content, Tag = shape.Id,
+                };
+                btn.Classes.Set("on", on);
+                ToolTip.SetTip(btn, $"{shape.Label} ({shape.Ratio}). Click for sizes.");
+                btn.Flyout = SizeFlyout(shape);
+                btn.Click += (_, _) =>
+                {
+                    if (IsWorking || _shapeId == shape.Id) return;
+                    _shapeId = shape.Id;
+                    SaveChoices();
+                    // the flyout opens on this same click; the pills are rebuilt once it closes
+                };
+                ShapeRow.Children.Add(btn);
+            }
+        }
+        else
+        {
+            var shape = TargetShape();
+            var (w, h) = TargetSize();
+            var size = shape.Sizes[SizeIndex(shape.Id)];
+            ShapeNoteText.Text = _mode switch
+            {
+                "picture" => $"Shape follows the picture: {shape.Label.ToLowerInvariant()} ({shape.Ratio})",
+                "firstlast" => $"Shape follows the first picture: {shape.Label.ToLowerInvariant()} ({shape.Ratio})",
+                _ => _selected is null ? "Pick a take to continue" : $"Same shape and size as Take {_selected.N}: {w} × {h}",
+            };
+            SizePickBtn.IsVisible = _mode != "keep";
+            SizePickText.Text = $"{size.Width} × {size.Height} · {size.Name}";
+            FillSizeOptions(SizePickPanel, shape, () => SizePickBtn.Flyout?.Hide());
+        }
+        SizeInfoText.Text = SizeInfo();
+    }
+
+    private Flyout SizeFlyout(VideoModels.Shape shape)
+    {
+        var panel = new StackPanel { Width = 290, Spacing = 2, Margin = new Thickness(2) };
+        var flyout = new Flyout { Placement = PlacementMode.TopEdgeAlignedLeft, Content = panel };
+        flyout.Opening += (_, _) => FillSizeOptions(panel, shape, flyout.Hide);
+        flyout.Closed += (_, _) => Dispatcher.UIThread.Post(RefreshShapesAndChoices);
+        return flyout;
+    }
+
+    private void RefreshShapesAndChoices() { RefreshShapes(); RefreshChoices(); }
+
+    /// <summary>A shape's three sizes, each with what it's good for and roughly how long it takes.</summary>
+    private void FillSizeOptions(StackPanel panel, VideoModels.Shape shape, Action close)
+    {
+        panel.Children.Clear();
+        panel.Children.Add(new TextBlock { Text = $"{shape.Label} · {shape.Ratio}", Classes = { "label" }, Margin = new Thickness(10, 6, 10, 4) });
+        int chosen = SizeIndex(shape.Id);
+        int frames = FramesForChoice();
+        var model = CurrentModel;
+        for (int i = 0; i < shape.Sizes.Count; i++)
+        {
+            var size = shape.Sizes[i];
+            int index = i;
+            var minutes = VideoModels.EstimateMinutes(size.Width, size.Height, frames, Steps(), model);
+            var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
+            row.Children.Add(new HearthIcon
+            {
+                Data = Geometry("IconCheck"), Size = 14, StrokeWidth = 2.6, Opacity = i == chosen ? 1 : 0,
+                Margin = new Thickness(0, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center,
+                [TextElement.ForegroundProperty] = Res("TextAccent"),
+            });
+            var words = new StackPanel { Spacing = 1 };
+            words.Children.Add(new TextBlock { Text = size.Name, FontWeight = FontWeight.SemiBold, FontSize = 13 });
+            words.Children.Add(new TextBlock { Text = $"{size.Note} · {VideoModels.FormatEstimate(minutes)}", Classes = { "hint" }, FontSize = 11.5 });
+            Grid.SetColumn(words, 1);
+            row.Children.Add(words);
+            var px = new TextBlock { Text = $"{size.Width} × {size.Height}", FontSize = 12, Foreground = Res("TextSecondary"), VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(10, 0, 0, 0) };
+            Grid.SetColumn(px, 2);
+            row.Children.Add(px);
+            var btn = new Button
+            {
+                Theme = ThemeOf("HearthRow"), Content = row, HorizontalAlignment = HorizontalAlignment.Stretch,
+                HorizontalContentAlignment = HorizontalAlignment.Stretch, Padding = new Thickness(10, 8),
+                Background = i == chosen ? Res("AccentSoftBg") : Brushes.Transparent,
+            };
+            btn.Click += (_, _) =>
+            {
+                _settings.VideoShapeSizes[shape.Id] = index;
+                SaveChoices();
+                close();
+                RefreshShapesAndChoices();
+            };
+            panel.Children.Add(btn);
+        }
+    }
+
+    private string SizeInfo()
+    {
+        var (w, h) = TargetSize();
+        int frames = _mode == "keep" && _selected is not null ? _selected.Frames + FramesForChoice() - 1 : FramesForChoice();
+        return $"{w} × {h}, {frames} frames";
+    }
+
+    // ── Length, quality, the estimate ───────────────────────────────────────
+
+    private int FramesForChoice() => VideoModels.FramesFor(_seconds);
+
+    private int Steps()
+    {
+        if (ActiveSpeedUp() is { } fast) return fast.Steps;
+        return _quality switch { "quick" => 12, "best" => 30, _ => 20 };
+    }
+
+    private void LenBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string t } || IsWorking) return;
+        _seconds = int.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
+        SaveChoices();
+        RefreshChoices();
+    }
+
+    private void QualityBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string q } || IsWorking) return;
+        _quality = q;
+        SaveChoices();
+        RefreshChoices();
+    }
+
+    private void RefreshChoices()
+    {
+        foreach (var (btn, s) in new[] { (Len2Btn, 2), (Len3Btn, 3), (Len5Btn, 5) }) btn.Classes.Set("on", s == _seconds);
+        foreach (var (btn, q) in new[] { (QuickBtn, "quick"), (BalancedBtn, "balanced"), (BestBtn, "best") }) btn.Classes.Set("on", q == _quality);
+
+        var fast = ActiveSpeedUp();
+        QualityPanel.IsVisible = fast is null;
+        SpeedUpText.IsVisible = fast is not null;
+        if (fast is not null) SpeedUpText.Text = $"{fast.Name} speeds it up: {fast.Steps} steps";
+
+        RefreshKeep();
+        SizeInfoText.Text = SizeInfo();
+        RefreshFilmButton();
+    }
+
+    private void RefreshFilmButton()
+    {
+        var model = CurrentModel;
+        bool ready = model is not null && VideoModels.SetupFor(model, _settings).Ready && PictureEngineHost.FindServer() is not null;
+        bool needsTake = _mode == "keep" && _selected is null;
+        FilmBtn.IsEnabled = IsWorking || (ready && !needsTake);
+        FilmText.Text = IsWorking ? "Stop" : "Film it";
+        FilmIcon.Data = Geometry(IsWorking ? "IconStop" : "IconFilm");
+
+        if (PictureEngineHost.FindServer() is null)
+            EstimateText.Text = "Needs the built-in picture engine (the online helper installs it)";
+        else if (!ready)
+            EstimateText.Text = "";
+        else if (needsTake)
+            EstimateText.Text = "Pick a take to continue";
+        else
+        {
+            var (w, h) = TargetSize();
+            int frames = FramesForChoice();
+            EstimateText.Text = VideoModels.FormatEstimate(VideoModels.EstimateMinutes(w, h, frames, Steps(), model))
+                .Replace("about", "About") + " on an RTX 5070-class card"
+                + (VideoModels.IsHeavy(w, h, frames) ? ". Big clip: shorter or smaller is much quicker" : "");
+        }
+    }
+
+    // ── Small helpers ───────────────────────────────────────────────────────
+
+    private IBrush? Res(string key) => this.FindResource(key) as IBrush;
+    private Avalonia.Styling.ControlTheme? ThemeOf(string key) => this.FindResource(key) as Avalonia.Styling.ControlTheme;
+    private Geometry? Geometry(string key) => this.FindResource(key) as Geometry;
+
+    private StackPanel IconText(string icon, string text)
+    {
+        var sp = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6 };
+        sp.Children.Add(new HearthIcon { Data = Geometry(icon), Size = 13, VerticalAlignment = VerticalAlignment.Center });
+        sp.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        return sp;
+    }
+
+    private void SetStatus(string text) => StatusText.Text = text;
+
+    private void AlbumFolderBtn_Click(object? sender, RoutedEventArgs e) => OpenFolder(AlbumFolder, null);
+
+    private static void OpenFolder(string folder, string? select)
+    {
+        try
+        {
+            Directory.CreateDirectory(folder);
+            var args = select is not null && File.Exists(select) ? $"/select,\"{select}\"" : $"\"{folder}\"";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
+        }
+        catch { }
+    }
+
+    private void Cleanup()
+    {
+        IsClosedWindow = true;
+        _clock.Stop();
+        StopPlayback();
+        _engine?.Dispose();
+        _engine = null;
+        StageImage.Source = null;
+        foreach (var t in _takes) t.Thumb?.Dispose();
+        ClearAlbumThumbs();
+        DisposePictureThumbs();
+    }
+}

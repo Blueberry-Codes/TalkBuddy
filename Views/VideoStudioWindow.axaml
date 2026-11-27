@@ -1,0 +1,459 @@
+<Window x:Class="TalkBuddy.Views.VideoStudioWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        Title="Video Studio" Width="1200" Height="880" MinWidth="940" MinHeight="720"
+        Classes="hearth"
+        WindowStartupLocation="CenterScreen">
+
+    <!-- The Video Studio: short clips made on this computer with a video model (Wan), run by the
+         built-in picture engine. Album rail (shared with the Lightbox) on the left; the player and
+         this idea's takes in the middle; a floating dock with the words and choices below.
+         Four kinds of clip: Describe, From a picture, First and last, Keep going. -->
+
+    <Window.Resources>
+        <StreamGeometry x:Key="IconFilm">M4 6h11a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-11a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z M17 10l5 -3v10l-5 -3</StreamGeometry>
+        <StreamGeometry x:Key="IconAlbum">M7 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z M3 7v12a2 2 0 0 0 2 2h12 M21 13l-4 -4l-6 6</StreamGeometry>
+        <StreamGeometry x:Key="IconOpen">M12 5v14 M5 12h14</StreamGeometry>
+        <StreamGeometry x:Key="IconChevron">M6 9l6 6l6 -6</StreamGeometry>
+        <StreamGeometry x:Key="IconChevronUp">M6 15l6 -6l6 6</StreamGeometry>
+        <StreamGeometry x:Key="IconPause">M8.5 5v14 M15.5 5v14</StreamGeometry>
+        <StreamGeometry x:Key="IconStepBack">M18 6l-8 6l8 6z M6 6v12</StreamGeometry>
+        <StreamGeometry x:Key="IconStepFwd">M6 6l8 6l-8 6z M18 6v12</StreamGeometry>
+        <StreamGeometry x:Key="IconLoop">M17 2l3 3l-3 3 M4 11v-1a5 5 0 0 1 5 -5h11 M7 22l-3 -3l3 -3 M20 13v1a5 5 0 0 1 -5 5h-11</StreamGeometry>
+        <StreamGeometry x:Key="IconArrow">M5 12h14 M13 6l6 6l-6 6</StreamGeometry>
+        <StreamGeometry x:Key="IconTrash">M4 7h16 M10 11v6 M14 11v6 M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12 M9 7v-3h6v3</StreamGeometry>
+        <StreamGeometry x:Key="IconSliders">M4 6h10 M18 6h2 M4 12h4 M12 12h8 M4 18h12 M14 6a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M8 12a2 2 0 1 0 4 0a2 2 0 1 0 -4 0 M16 18a2 2 0 1 0 4 0a2 2 0 1 0 -4 0</StreamGeometry>
+        <StreamGeometry x:Key="IconDice">M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1 -1 1h-14a1 1 0 0 1 -1 -1v-14a1 1 0 0 1 1 -1z M8.5 8.5h.01 M15.5 15.5h.01 M15.5 8.5h.01 M8.5 15.5h.01 M12 12h.01</StreamGeometry>
+    </Window.Resources>
+
+    <Window.Styles>
+        <Style Selector="TextBlock.label">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+        </Style>
+        <Style Selector="TextBlock.hint">
+            <Setter Property="FontSize" Value="12"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextMuted}"/>
+            <Setter Property="TextWrapping" Value="Wrap"/>
+        </Style>
+        <Style Selector="Border.glass">
+            <Setter Property="Background" Value="{DynamicResource GlassBg}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="CornerRadius" Value="20"/>
+        </Style>
+        <Style Selector="TextBox.bare">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextAccent}"/>
+        </Style>
+        <Style Selector="TextBox.bare /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.bare:pointerover /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+        </Style>
+        <Style Selector="TextBox.bare:focus /template/ Border#PART_BorderElement">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+        </Style>
+        <Style Selector="TextBox.field">
+            <Setter Property="Background" Value="{DynamicResource InputBg}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimary}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource GlassEdge}"/>
+            <Setter Property="CornerRadius" Value="10"/>
+            <Setter Property="CaretBrush" Value="{DynamicResource TextAccent}"/>
+            <Setter Property="FontSize" Value="13"/>
+        </Style>
+        <Style Selector="Button.small">
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="FontSize" Value="12"/>
+        </Style>
+        <Style Selector="Slider">
+            <Setter Property="Foreground" Value="{DynamicResource AccentBg}"/>
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <!-- The window's drag strip sits behind the content -->
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+
+        <Grid ColumnDefinitions="76,*">
+
+            <!-- ══ Album rail (shared with the Lightbox) ══ -->
+            <Border Grid.Column="0" Background="{DynamicResource SidebarGlass}"
+                    BorderBrush="{DynamicResource GlassEdge}" BorderThickness="0,0,1,0">
+                <ScrollViewer VerticalScrollBarVisibility="Hidden" HorizontalScrollBarVisibility="Disabled">
+                    <StackPanel Margin="0,18,0,18" Spacing="10" HorizontalAlignment="Center">
+                        <Button x:Name="AlbumFolderBtn" Theme="{StaticResource HearthGhost}" BorderThickness="0"
+                                Width="44" Height="44" CornerRadius="12" HorizontalAlignment="Center"
+                                Click="AlbumFolderBtn_Click" ToolTip.Tip="Open your album folder (every clip and picture is saved there)">
+                            <controls:HearthIcon Data="{StaticResource IconAlbum}" Size="21"/>
+                        </Button>
+                        <Button x:Name="OpenPictureBtn" Theme="{StaticResource HearthPill}" Classes="on" Width="38" Height="38" Padding="0" CornerRadius="19"
+                                HorizontalAlignment="Center" HorizontalContentAlignment="Center"
+                                Click="OpenPictureBtn_Click" ToolTip.Tip="Open a picture from your computer">
+                            <controls:HearthIcon Data="{StaticResource IconOpen}" Size="16" StrokeWidth="2.2"/>
+                        </Button>
+                        <Rectangle Width="32" Height="1" Fill="{DynamicResource GlassEdge}" Margin="0,2,0,4"/>
+                        <ItemsControl x:Name="AlbumThumbs">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate><StackPanel Spacing="8"/></ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                        </ItemsControl>
+                    </StackPanel>
+                </ScrollViewer>
+            </Border>
+
+            <Grid Grid.Column="1" RowDefinitions="Auto,*,Auto,Auto,Auto" Margin="24,8,24,10">
+
+                <!-- ══ Header: back to the Lightbox, title and tabs, the model ══ -->
+                <!-- The last column keeps the chip clear of the window's minimise / maximise / close buttons -->
+                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,*,130" Margin="0,0,0,8">
+                    <Button x:Name="LightboxBtn" Grid.Column="0" Theme="{StaticResource HearthPill}" Classes="small" HorizontalAlignment="Left"
+                            VerticalAlignment="Top" Margin="0,8,0,0" Click="LightboxBtn_Click" ToolTip.Tip="Open the Lightbox (pictures)">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:HearthIcon Data="{StaticResource IconPicture}" Size="14"/>
+                            <TextBlock Text="Lightbox" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                    <StackPanel Grid.Column="1" HorizontalAlignment="Center" Spacing="6">
+                        <TextBlock Text="Video Studio" FontFamily="{StaticResource DisplayFont}" FontSize="26"
+                                   Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
+                        <StackPanel Orientation="Horizontal" Spacing="4" HorizontalAlignment="Center">
+                            <Button x:Name="DescribeTab" Theme="{StaticResource HearthTabOn}" Content="Describe" Tag="describe"
+                                    Click="ModeTab_Click" ToolTip.Tip="Film something new from words alone"/>
+                            <Button x:Name="PictureTab" Theme="{StaticResource HearthTab}" Content="From a picture" Tag="picture"
+                                    Click="ModeTab_Click" ToolTip.Tip="Bring a picture to life"/>
+                            <Button x:Name="FirstLastTab" Theme="{StaticResource HearthTab}" Content="First and last" Tag="firstlast"
+                                    Click="ModeTab_Click" ToolTip.Tip="Give the first and the last picture; the model fills in the motion between"/>
+                            <Button x:Name="KeepTab" Theme="{StaticResource HearthTab}" Content="Keep going" Tag="keep"
+                                    Click="ModeTab_Click" ToolTip.Tip="Film what happens next, joined on to a take"/>
+                        </StackPanel>
+                    </StackPanel>
+                    <Button x:Name="ModelChip" Grid.Column="2" Theme="{StaticResource HearthPill}" Height="40" Padding="12,0"
+                            HorizontalAlignment="Right" VerticalAlignment="Top" Margin="0,4,0,0" ToolTip.Tip="Which video model, and what it can do">
+                        <StackPanel Orientation="Horizontal" Spacing="8">
+                            <Border Width="22" Height="22" CornerRadius="6">
+                                <Border.Background>
+                                    <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,100%">
+                                        <GradientStop Color="#FF9F45" Offset="0"/>
+                                        <GradientStop Color="#7A4A6E" Offset="0.6"/>
+                                        <GradientStop Color="#2B2147" Offset="1"/>
+                                    </LinearGradientBrush>
+                                </Border.Background>
+                            </Border>
+                            <TextBlock Text="Filming with" Foreground="{DynamicResource TextMuted}" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="ModelChipText" Text="no video model yet" FontSize="13" FontWeight="SemiBold"
+                                       Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis"/>
+                            <controls:HearthIcon Data="{StaticResource IconChevron}" Size="12" StrokeWidth="2.4" VerticalAlignment="Center"/>
+                        </StackPanel>
+                        <Button.Flyout>
+                            <Flyout Placement="BottomEdgeAlignedRight">
+                                <StackPanel x:Name="ModelsPanel" Width="340" Spacing="8" Margin="4"/>
+                            </Flyout>
+                        </Button.Flyout>
+                    </Button>
+                </Grid>
+
+                <!-- ══ Player and takes ══ -->
+                <Grid Grid.Row="1" ColumnDefinitions="*,Auto">
+                    <Grid Grid.Column="0" RowDefinitions="*,Auto" Margin="0,0,18,0">
+                        <!-- The print frame -->
+                        <Border Grid.Row="0" Classes="glass" CornerRadius="22" Padding="10" BoxShadow="0 24 70 0 #A0000000">
+                            <Grid>
+                                <Border CornerRadius="14" ClipToBounds="True" Background="#0B0A12">
+                                    <Grid>
+                                        <Image x:Name="StageImage" Stretch="Uniform"/>
+                                        <StackPanel x:Name="EmptyStage" VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="10" MaxWidth="480">
+                                            <controls:HearthIcon Data="{StaticResource IconFilm}" Size="30" HorizontalAlignment="Center"
+                                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                            <TextBlock x:Name="EmptyStageText" Classes="hint" FontSize="13.5" TextAlignment="Center"
+                                                       Text="No takes yet. Describe what happens below and press Film it."/>
+                                        </StackPanel>
+                                    </Grid>
+                                </Border>
+                                <Border x:Name="PlayBadge" IsVisible="False" HorizontalAlignment="Left" VerticalAlignment="Top" Margin="12"
+                                        CornerRadius="10" Padding="10,4" Background="#B80E0D16">
+                                    <TextBlock x:Name="PlayBadgeText" FontSize="11.5" Foreground="{DynamicResource TextSecondary}"/>
+                                </Border>
+                                <Border x:Name="WorkingVeil" IsVisible="False" CornerRadius="14" Background="#BC0E0D16">
+                                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" Spacing="12" Width="380">
+                                        <controls:PresenceOrb x:Name="WorkingOrb" Width="62" Height="62" HorizontalAlignment="Center"/>
+                                        <TextBlock x:Name="StageText" Text="Getting ready…" HorizontalAlignment="Center" TextAlignment="Center"
+                                                   FontFamily="{StaticResource SerifFont}" FontSize="17" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
+                                        <ProgressBar x:Name="WorkProgress" Height="5" Minimum="0" Maximum="1" CornerRadius="3"/>
+                                        <TextBlock x:Name="ElapsedText" HorizontalAlignment="Center" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                                    </StackPanel>
+                                </Border>
+                            </Grid>
+                        </Border>
+
+                        <!-- Player controls -->
+                        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="2,10,2,0">
+                            <Button x:Name="StepBackBtn" Grid.Column="0" Theme="{StaticResource HearthGhost}" Click="StepBackBtn_Click" ToolTip.Tip="Back one frame">
+                                <controls:HearthIcon Data="{StaticResource IconStepBack}" Size="17"/>
+                            </Button>
+                            <Button x:Name="PlayBtn" Grid.Column="1" Theme="{StaticResource HearthAccent}" Width="46" Height="46" Padding="0"
+                                    CornerRadius="23" HorizontalContentAlignment="Center" Margin="4,0" Click="PlayBtn_Click" ToolTip.Tip="Play or pause">
+                                <controls:HearthIcon x:Name="PlayIcon" Data="{StaticResource IconPause}" Size="17" StrokeWidth="2.6"/>
+                            </Button>
+                            <Button x:Name="StepFwdBtn" Grid.Column="2" Theme="{StaticResource HearthGhost}" Click="StepFwdBtn_Click" ToolTip.Tip="Forward one frame">
+                                <controls:HearthIcon Data="{StaticResource IconStepFwd}" Size="17"/>
+                            </Button>
+                            <TextBlock x:Name="TimeText" Grid.Column="3" Text="0.0 s / 0.0 s" FontSize="12" MinWidth="92" Margin="8,0"
+                                       Foreground="{DynamicResource TextSecondary}" VerticalAlignment="Center"/>
+                            <Panel Grid.Column="4" VerticalAlignment="Center">
+                                <Slider x:Name="ScrubSlider" Minimum="0" Maximum="1" Value="0" IsSnapToTickEnabled="True" TickFrequency="1"
+                                        ValueChanged="ScrubSlider_ValueChanged" ToolTip.Tip="Position in the clip"/>
+                                <Canvas x:Name="JoinMarks" IsHitTestVisible="False"/>
+                            </Panel>
+                            <TextBlock x:Name="FrameText" Grid.Column="5" Text="" FontSize="12" MinWidth="96" Margin="8,0" TextAlignment="Right"
+                                       Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                            <Button x:Name="LoopBtn" Grid.Column="6" Theme="{StaticResource HearthGhost}" Classes="on" Click="LoopBtn_Click" ToolTip.Tip="Play in a loop">
+                                <controls:HearthIcon Data="{StaticResource IconLoop}" Size="17"/>
+                            </Button>
+                            <Border Grid.Column="7" CornerRadius="17" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Padding="3" Margin="6,0,0,0"
+                                    VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" Spacing="2">
+                                    <Button x:Name="Speed05Btn" Theme="{StaticResource HearthRow}" Content="0.5×" Tag="0.5" FontSize="12" Padding="9,4" Click="SpeedBtn_Click"/>
+                                    <Button x:Name="Speed1Btn" Theme="{StaticResource HearthRow}" Content="1×" Tag="1" FontSize="12" Padding="9,4" Click="SpeedBtn_Click"/>
+                                    <Button x:Name="Speed2Btn" Theme="{StaticResource HearthRow}" Content="2×" Tag="2" FontSize="12" Padding="9,4" Click="SpeedBtn_Click"/>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Grid>
+
+                    <!-- Takes: every try at this idea -->
+                    <Border Grid.Column="1" Classes="glass" Width="270" Padding="10,14,10,12">
+                        <Grid RowDefinitions="Auto,*,Auto">
+                            <Grid ColumnDefinitions="*,Auto" Margin="6,0,6,6">
+                                <TextBlock Text="Takes" FontFamily="{StaticResource DisplayFont}" FontSize="20" Foreground="{DynamicResource TextPrimary}"/>
+                                <TextBlock x:Name="TakeCountText" Grid.Column="1" Classes="hint" VerticalAlignment="Bottom" Text=""/>
+                            </Grid>
+                            <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                <StackPanel x:Name="TakesList" Spacing="6"/>
+                            </ScrollViewer>
+                            <TextBlock Grid.Row="2" Classes="hint" FontSize="11.5" Margin="6,8,6,0"
+                                       Text="Every take is saved in your album as an animated picture."/>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ══ Sheets above the dock: More, Styles ══ -->
+                <StackPanel Grid.Row="2" Margin="0,12,0,0" Spacing="10">
+                    <Border x:Name="MoreSheet" Classes="glass" Padding="18,14" IsVisible="False">
+                        <Grid ColumnDefinitions="220,24,*,24,220">
+                            <StackPanel Spacing="6">
+                                <TextBlock Classes="label" Text="Seed"/>
+                                <Grid ColumnDefinitions="*,Auto">
+                                    <TextBox x:Name="SeedBox" Classes="field" PlaceholderText="Random every time"/>
+                                    <Button x:Name="DiceBtn" Grid.Column="1" Theme="{StaticResource HearthGhost}" Margin="6,0,0,0"
+                                            Click="DiceBtn_Click" ToolTip.Tip="Roll a seed">
+                                        <controls:HearthIcon Data="{StaticResource IconDice}" Size="17"/>
+                                    </Button>
+                                </Grid>
+                                <TextBlock Classes="hint" FontSize="11.5" Text="The same seed and words give the same clip."/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2" Spacing="6">
+                                <TextBlock Classes="label" Text="Things to avoid"/>
+                                <TextBox x:Name="NegBox" Classes="field" AcceptsReturn="False" TextWrapping="Wrap" MinHeight="58"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="4" Spacing="6">
+                                <TextBlock Classes="label" Text="Size"/>
+                                <TextBlock x:Name="SizeInfoText" FontSize="13" Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap"/>
+                                <TextBlock Classes="hint" FontSize="11.5" Text="16 frames a second, the model's own speed."/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <Border x:Name="StylesSheet" Classes="glass" Padding="18,14" IsVisible="False">
+                        <StackPanel Spacing="12">
+                            <Grid ColumnDefinitions="*,Auto">
+                                <StackPanel Spacing="3">
+                                    <TextBlock Text="Blend in styles" FontFamily="{StaticResource DisplayFont}" FontSize="20" Foreground="{DynamicResource TextPrimary}"/>
+                                    <TextBlock x:Name="StylesIntroText" Classes="hint" Text=""/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                                    <Button x:Name="LoraFolderBtn" Theme="{StaticResource HearthPill}" Classes="small" Click="LoraFolderBtn_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:HearthIcon Data="{StaticResource IconFolder}" Size="13"/>
+                                            <TextBlock Text="Open the LoRA folder" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </StackPanel>
+                            </Grid>
+                            <StackPanel x:Name="StyleGroups" Spacing="12"/>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+
+                <!-- ══ The dock ══ -->
+                <Border Grid.Row="3" Classes="glass" CornerRadius="22" Margin="0,12,0,0" Padding="18,14" BoxShadow="0 18 50 0 #73000000">
+                    <Grid ColumnDefinitions="Auto,*,Auto">
+
+                        <!-- What this kind of clip starts from -->
+                        <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                            <!-- From a picture -->
+                            <StackPanel x:Name="StartPicPanel" IsVisible="False" Spacing="7" Margin="0,0,18,0" HorizontalAlignment="Center">
+                                <Border Width="104" Height="70" CornerRadius="12" ClipToBounds="True" Background="{DynamicResource InputBg}"
+                                        BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+                                    <Image x:Name="StartPicImage" Stretch="UniformToFill"/>
+                                </Border>
+                                <TextBlock x:Name="StartPicText" Classes="hint" FontSize="11.5" MaxWidth="124" TextAlignment="Center"
+                                           TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" Text="No picture yet"/>
+                                <Button x:Name="ChoosePictureBtn" Theme="{StaticResource HearthPill}" Classes="small" HorizontalAlignment="Center"
+                                        Content="Choose a picture" Click="OpenPictureBtn_Click"/>
+                            </StackPanel>
+                            <!-- First and last -->
+                            <StackPanel x:Name="FirstLastPanel" IsVisible="False" Orientation="Horizontal" Spacing="10" Margin="0,0,18,0">
+                                <Button x:Name="FirstSlotBtn" Theme="{StaticResource HearthRow}" Padding="4" Click="SlotBtn_Click" Tag="first"
+                                        ToolTip.Tip="Click, then pick a picture in the album (or open one)">
+                                    <StackPanel Spacing="5">
+                                        <Border x:Name="FirstSlotFrame" Width="96" Height="64" CornerRadius="12" ClipToBounds="True"
+                                                Background="{DynamicResource InputBg}" BorderThickness="2">
+                                            <Image x:Name="FirstSlotImage" Stretch="UniformToFill"/>
+                                        </Border>
+                                        <TextBlock x:Name="FirstSlotText" FontSize="11.5" HorizontalAlignment="Center" MaxWidth="104"
+                                                   TextTrimming="CharacterEllipsis" Text="First"/>
+                                    </StackPanel>
+                                </Button>
+                                <controls:HearthIcon Data="{StaticResource IconArrow}" Size="18" VerticalAlignment="Center" Margin="0,0,0,18"
+                                                     TextElement.Foreground="{DynamicResource TextAccent}"/>
+                                <Button x:Name="LastSlotBtn" Theme="{StaticResource HearthRow}" Padding="4" Click="SlotBtn_Click" Tag="last"
+                                        ToolTip.Tip="Click, then pick a picture in the album (or open one)">
+                                    <StackPanel Spacing="5">
+                                        <Border x:Name="LastSlotFrame" Width="96" Height="64" CornerRadius="12" ClipToBounds="True"
+                                                Background="{DynamicResource InputBg}" BorderThickness="2">
+                                            <Image x:Name="LastSlotImage" Stretch="UniformToFill"/>
+                                        </Border>
+                                        <TextBlock x:Name="LastSlotText" FontSize="11.5" HorizontalAlignment="Center" MaxWidth="104"
+                                                   TextTrimming="CharacterEllipsis" Text="Last"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <!-- Keep going -->
+                            <StackPanel x:Name="KeepPanel" IsVisible="False" Width="230" Spacing="8" Margin="0,0,18,0" VerticalAlignment="Center">
+                                <TextBlock x:Name="KeepTitle" Classes="label" Text="Continuing a take"/>
+                                <Border Height="30" CornerRadius="8" ClipToBounds="True" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1">
+                                    <Grid x:Name="KeepBar" ColumnDefinitions="3*,3*">
+                                        <Border x:Name="KeepBaseBar" Grid.Column="0">
+                                            <Grid>
+                                                <Image x:Name="KeepBaseImage" Stretch="UniformToFill" Opacity="0.8"/>
+                                                <TextBlock x:Name="KeepBaseText" FontSize="11" Foreground="White" Margin="8,0" VerticalAlignment="Center"/>
+                                            </Grid>
+                                        </Border>
+                                        <Border Grid.Column="1" Background="{DynamicResource AccentSoftBg}" BorderBrush="{DynamicResource TextAccent}" BorderThickness="2,0,0,0">
+                                            <TextBlock x:Name="KeepAddText" FontSize="11" Foreground="{DynamicResource TextAccent}"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </Grid>
+                                </Border>
+                                <TextBlock Classes="hint" FontSize="11.5" Text="It starts from the last frame, so the join doesn't jump."/>
+                            </StackPanel>
+                        </StackPanel>
+
+                        <!-- Words and choices -->
+                        <StackPanel Grid.Column="1" Spacing="8">
+                            <TextBlock x:Name="PromptLabel" Classes="label" Text="What happens?"/>
+                            <TextBox x:Name="PromptBox" Classes="bare" AcceptsReturn="False" TextWrapping="Wrap" MaxHeight="72" MinHeight="34"
+                                     FontFamily="{StaticResource SerifFont}" FontSize="17" Padding="2,4"
+                                     PlaceholderText="For example: a paper lantern drifts up over a lake at dusk"/>
+                            <WrapPanel x:Name="ChosenStyles" IsVisible="False"/>
+                            <Border x:Name="NeedModelPanel" IsVisible="False" CornerRadius="12" Padding="12,8"
+                                    Background="#1AE8B54A" BorderBrush="#66E8B54A" BorderThickness="1">
+                                <Grid ColumnDefinitions="Auto,*,Auto">
+                                    <controls:HearthIcon Data="{StaticResource IconInfo}" Size="15" VerticalAlignment="Center" Margin="0,0,10,0"
+                                                         TextElement.Foreground="#E8B54A"/>
+                                    <TextBlock x:Name="NeedModelText" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextPrimary}"/>
+                                    <Button x:Name="GetModelsBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" Classes="small" Margin="10,0,0,0"
+                                            Click="GetModelsBtn_Click">
+                                        <StackPanel Orientation="Horizontal" Spacing="6">
+                                            <controls:HearthIcon Data="{StaticResource IconDownload}" Size="13"/>
+                                            <TextBlock Text="Get video models" VerticalAlignment="Center"/>
+                                        </StackPanel>
+                                    </Button>
+                                </Grid>
+                            </Border>
+                            <!-- Shapes (Describe) or the picture's shape with a size menu (the other tabs) -->
+                            <WrapPanel x:Name="ShapeRow"/>
+                            <WrapPanel x:Name="SizeRow" IsVisible="False">
+                                <TextBlock x:Name="ShapeNoteText" Classes="hint" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                <Button x:Name="SizePickBtn" Theme="{StaticResource HearthPill}" Classes="small" ToolTip.Tip="Pick a size">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <TextBlock Text="Size" Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
+                                        <TextBlock x:Name="SizePickText" VerticalAlignment="Center"/>
+                                        <controls:HearthIcon Data="{StaticResource IconChevronUp}" Size="11" StrokeWidth="2.4" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                    <Button.Flyout>
+                                        <Flyout Placement="TopEdgeAlignedLeft">
+                                            <StackPanel x:Name="SizePickPanel" Width="290" Spacing="2" Margin="2"/>
+                                        </Flyout>
+                                    </Button.Flyout>
+                                </Button>
+                            </WrapPanel>
+                            <WrapPanel>
+                                <StackPanel Orientation="Horizontal" Spacing="4" Margin="0,0,18,0">
+                                    <TextBlock x:Name="LengthLabel" Classes="hint" Text="Length" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <Button x:Name="Len2Btn" Theme="{StaticResource HearthPill}" Classes="small" Content="2 s" Tag="2" Click="LenBtn_Click"/>
+                                    <Button x:Name="Len3Btn" Theme="{StaticResource HearthPill}" Classes="small" Content="3 s" Tag="3" Click="LenBtn_Click"/>
+                                    <Button x:Name="Len5Btn" Theme="{StaticResource HearthPill}" Classes="small" Content="5 s" Tag="5" Click="LenBtn_Click"/>
+                                </StackPanel>
+                                <StackPanel x:Name="QualityPanel" Orientation="Horizontal" Spacing="4">
+                                    <TextBlock Classes="hint" Text="Quality" VerticalAlignment="Center" Margin="0,0,4,0"/>
+                                    <Button x:Name="QuickBtn" Theme="{StaticResource HearthPill}" Classes="small" Content="Quick" Tag="quick" Click="QualityBtn_Click"
+                                            ToolTip.Tip="12 steps: rough but fast"/>
+                                    <Button x:Name="BalancedBtn" Theme="{StaticResource HearthPill}" Classes="small" Content="Balanced" Tag="balanced" Click="QualityBtn_Click"
+                                            ToolTip.Tip="20 steps"/>
+                                    <Button x:Name="BestBtn" Theme="{StaticResource HearthPill}" Classes="small" Content="Best" Tag="best" Click="QualityBtn_Click"
+                                            ToolTip.Tip="30 steps: slower, cleaner motion"/>
+                                </StackPanel>
+                                <TextBlock x:Name="SpeedUpText" Classes="hint" IsVisible="False" VerticalAlignment="Center" Foreground="{DynamicResource TextAccent}"/>
+                            </WrapPanel>
+                        </StackPanel>
+
+                        <!-- Film it -->
+                        <StackPanel Grid.Column="2" Spacing="8" Margin="18,0,0,0" VerticalAlignment="Bottom" HorizontalAlignment="Right">
+                            <StackPanel Orientation="Horizontal" Spacing="6" HorizontalAlignment="Right">
+                                <Button x:Name="StylesBtn" Theme="{StaticResource HearthPill}" Classes="small" Click="StylesBtn_Click"
+                                        ToolTip.Tip="Blend in styles (LoRAs)">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconSparkle}" Size="13"/>
+                                        <TextBlock x:Name="StylesBtnText" Text="Styles" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="MoreBtn" Theme="{StaticResource HearthPill}" Classes="small" Click="MoreBtn_Click"
+                                        ToolTip.Tip="Seed and things to avoid">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconSliders}" Size="13"/>
+                                        <TextBlock Text="More" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                            </StackPanel>
+                            <Button x:Name="FilmBtn" Theme="{StaticResource HearthAccent}" Height="46" Padding="24,0" HorizontalAlignment="Right"
+                                    Click="FilmBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="9">
+                                    <controls:HearthIcon x:Name="FilmIcon" Data="{StaticResource IconFilm}" Size="16"/>
+                                    <TextBlock x:Name="FilmText" Text="Film it" FontSize="14.5" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
+                            <TextBlock x:Name="EstimateText" Classes="hint" FontSize="11.5" HorizontalAlignment="Right" TextAlignment="Right" MaxWidth="220"/>
+                        </StackPanel>
+                    </Grid>
+                </Border>
+
+                <!-- ══ Status ══ -->
+                <Grid Grid.Row="4" ColumnDefinitions="*,Auto" Margin="4,8,4,0">
+                    <TextBlock x:Name="StatusText" Classes="hint" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap"/>
+                    <TextBlock Grid.Column="1" Classes="hint" Margin="12,0,0,0" Text="Runs on this computer. Nothing leaves it."/>
+                </Grid>
+            </Grid>
+        </Grid>
+    </Panel>
+</Window>

@@ -126,6 +126,7 @@
                         <TreeViewItem Header="Pictures in Chat"/>
                         <TreeViewItem Header="Prompt Enhancement"/>
                         <TreeViewItem Header="Bring to Life"/>
+                        <TreeViewItem Header="Video Studio"/>
                         <TreeViewItem Header="Your Album and Seeds"/>
                         <TreeViewItem Header="Styles and VAEs"/>
                         <TreeViewItem Header="Pictures and Chat Together"/>
