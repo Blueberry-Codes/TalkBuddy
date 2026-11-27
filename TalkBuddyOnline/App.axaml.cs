@@ -5,6 +5,7 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Media;
 using Avalonia.Styling;
 using TalkBuddyOnline.Models;
+using TalkBuddyOnline.Services;
 using TalkBuddyOnline.Views;
 
 namespace TalkBuddyOnline;
@@ -22,7 +23,20 @@ public class App : Application
         {
             // TalkBuddy's "Get a model for me" opens straight to the starter steps.
             bool starter = desktop.Args?.Any(a => a.Equals("--starter", StringComparison.OrdinalIgnoreCase)) == true;
-            desktop.MainWindow = starter ? new StarterWindow() : new MainWindow();
+            // Its Lightbox and Video Studio "Get it" buttons open a downloader per helper file, ready to go.
+            var (helpers, forModel) = HelperFiles.FromArgs(desktop.Args);
+            if (helpers.Count > 0)
+            {
+                // The app stays open while any of these windows is (it closes with the last one)
+                desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
+                for (int i = 0; i < helpers.Count; i++)
+                {
+                    var win = ModelDownloaderWindow.OpenHelper(helpers[i], forModel, cascade: i);
+                    if (i == 0) desktop.MainWindow = win;
+                }
+            }
+            else
+                desktop.MainWindow = starter ? new StarterWindow() : new MainWindow();
             // llama-server was started by this app, so stop it when the app exits
             desktop.Exit += (_, _) => LlamaCppSetupWindow.StopServerOnExit();
         }

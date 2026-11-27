@@ -29,6 +29,8 @@ public partial class MainWindow
         _imageStudio = studio;
         studio.OtherGpuWork = LightboxVideoBusyReason;
         studio.OpenVideoStudioRequested = OpenVideoStudio;
+        studio.GetHelperFilesRequested = GetHelperFiles;
+        studio.CanGetHelperFiles = () => CompanionAvailable;   // asked each time, so Settings changes count
         studio.InferenceStateChanged += () =>
         {
             if (studio.IsClosed && !studio.IsUsingInference && ReferenceEquals(_imageStudio, studio)) _imageStudio = null;

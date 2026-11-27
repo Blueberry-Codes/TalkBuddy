@@ -195,6 +195,8 @@
                                 <TextBlock Classes="label" Text="WHAT IT NEEDS"/>
                                 <TextBlock x:Name="ModelReqLabel" Text="" TextWrapping="Wrap" FontSize="12"
                                            Foreground="{DynamicResource TextSecondary}"/>
+                                <!-- One row per helper file: found, missing or the wrong kind (built in code) -->
+                                <StackPanel x:Name="ModelReqRows" Spacing="6" Margin="0,4,0,0"/>
                             </StackPanel>
                         </Border>
 

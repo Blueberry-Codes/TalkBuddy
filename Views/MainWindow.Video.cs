@@ -33,6 +33,7 @@ public partial class MainWindow
         {
             OpenLightboxRequested = OpenImageStudio,
             GetModelsRequested = CompanionAvailable ? () => LaunchCompanion() : null,
+            GetHelperFilesRequested = CompanionAvailable ? GetHelperFiles : null,
         };
         if (picture is not null) win.UsePicture(picture);
         _videoStudio = win;

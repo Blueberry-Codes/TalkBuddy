@@ -372,13 +372,23 @@
                                                          TextElement.Foreground="#E8B54A"/>
                                     <TextBlock x:Name="NeedModelText" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap" VerticalAlignment="Center"
                                                Foreground="{DynamicResource TextPrimary}"/>
-                                    <Button x:Name="GetModelsBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" Classes="small" Margin="10,0,0,0"
-                                            Click="GetModelsBtn_Click">
-                                        <StackPanel Orientation="Horizontal" Spacing="6">
-                                            <controls:HearthIcon Data="{StaticResource IconDownload}" Size="13"/>
-                                            <TextBlock Text="Get video models" VerticalAlignment="Center"/>
-                                        </StackPanel>
-                                    </Button>
+                                    <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" Margin="10,0,0,0">
+                                        <Button x:Name="GetModelsBtn" Theme="{StaticResource HearthPill}" Classes="small"
+                                                Click="GetModelsBtn_Click">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:HearthIcon Data="{StaticResource IconDownload}" Size="13"/>
+                                                <TextBlock Text="Get video models" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <!-- The model is here but a helper file isn't: the online helper opens with it ready -->
+                                        <Button x:Name="GetFilesBtn" Theme="{StaticResource HearthPill}" Classes="small" IsVisible="False"
+                                                Click="GetFilesBtn_Click" ToolTip.Tip="Opens the online helper with the missing files ready to download">
+                                            <StackPanel Orientation="Horizontal" Spacing="6">
+                                                <controls:HearthIcon Data="{StaticResource IconDownload}" Size="13"/>
+                                                <TextBlock x:Name="GetFilesText" Text="Get the missing files" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
                                 </Grid>
                             </Border>
                             <!-- Shapes (Describe) or the picture's shape with a size menu (the other tabs) -->

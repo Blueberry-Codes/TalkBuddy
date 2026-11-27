@@ -45,6 +45,7 @@ public partial class ModelDownloaderWindow : Window
 
     private readonly SharedSettings     _settings;
     private readonly string?            _prefilledUrl;
+    private readonly HelperFile?        _helper;     // a helper file TalkBuddy asked for: its kind is known, not guessed
     private bool                        _isDownloading;
     private CancellationTokenSource?    _dlCts;
 
@@ -61,11 +62,38 @@ public partial class ModelDownloaderWindow : Window
         return win;
     }
 
-    public ModelDownloaderWindow(string? prefilledUrl)
+    /// <summary>
+    /// Opens a downloader for a helper file TalkBuddy asked for (its Get it buttons): link, kind and folder
+    /// filled in, with a line saying what it's for. Nothing starts until the person presses Download.
+    /// <paramref name="cascade"/> nudges each further window down and right so they don't hide each other.
+    /// </summary>
+    public static ModelDownloaderWindow OpenHelper(HelperFile file, string forModel, int cascade = 0)
+    {
+        var win = new ModelDownloaderWindow(file.Url, file, forModel) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        if (cascade > 0)
+            win.Opened += (_, _) => win.Position = new PixelPoint(win.Position.X + 40 * cascade, win.Position.Y + 40 * cascade);
+        win.Show();
+        return win;
+    }
+
+    public ModelDownloaderWindow(string? prefilledUrl) : this(prefilledUrl, null, "") { }
+
+    private ModelDownloaderWindow(string? prefilledUrl, HelperFile? helper, string forModel)
     {
         InitializeComponent();
         _settings     = SharedSettings.Load();
         _prefilledUrl = prefilledUrl;
+        _helper       = helper;
+        if (helper is not null)
+        {
+            Title = $"Download {helper.Title}";
+            HeadingText.Text = "Download a helper file";
+            HelperNote.Text = (forModel.Length > 0 ? $"For {forModel}: " : "") +
+                $"the {helper.Title}, which {helper.Purpose}. It's {helper.SizeText}. Press Download to get it; " +
+                "TalkBuddy picks it up by itself when it's done.";
+            HelperNoteBorder.IsVisible = true;
+            StatusLabel.Text = "Everything is filled in. Press Download when you're ready.";
+        }
         Opened  += (_, _) =>
         {
             UpdateDestination();
@@ -123,6 +151,12 @@ public partial class ModelDownloaderWindow : Window
     private void AutoSelectTypeFromUrl(string url)
     {
         if (string.IsNullOrWhiteSpace(url)) return;
+        if (_helper is not null && url == _helper.Url)
+        {
+            // TalkBuddy said what this file is; don't guess from its name (Qwen3-4B-Q4_K_M.gguf isn't a chat model here)
+            (_helper.Kind == HelperKind.Vae ? RbVae : RbEncoder).IsChecked = true;
+            return;
+        }
         string ext;
         try { ext = Path.GetExtension(new Uri(url).AbsolutePath).ToLowerInvariant(); }
         catch { return; }

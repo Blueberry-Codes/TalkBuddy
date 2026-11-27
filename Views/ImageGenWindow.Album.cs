@@ -154,5 +154,10 @@ public partial class ImageGenWindow
         return false;
     }
 
-    private void PaintingBtn_Click(object? sender, RoutedEventArgs e) => PaintingPopup.IsOpen = !PaintingPopup.IsOpen;
+    private void PaintingBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        // Fresh rows each time the card opens (online features may have been switched since)
+        if (!PaintingPopup.IsOpen) UpdateModelRequirements();
+        PaintingPopup.IsOpen = !PaintingPopup.IsOpen;
+    }
 }

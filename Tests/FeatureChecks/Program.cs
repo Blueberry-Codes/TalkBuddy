@@ -1045,6 +1045,187 @@ Check("Picking a picture model matches its VAE and text encoder and clears encod
     Require(Find<ComboBox>(studio, "LlmCombo").SelectedItem as string == "Qwen3-4B-Q4_K_M.gguf", "Z-Image keeps Qwen3 4B.");
     studio.Close();
 });
+Check("The helper-file detective tells VAEs and text encoders apart by their insides, whatever their names", () =>
+{
+    using var f = new Fixture();
+    string P(string name) => System.IO.Path.Combine(f.Root, name);
+    var flux2 = WriteSafetensors(P("vae-one.safetensors"), ("decoder.conv_in.weight", [512, 32, 3, 3]), ("decoder.up_blocks.0.resnets.0.conv1.weight", [512, 512, 3, 3]));
+    var flux1 = WriteSafetensors(P("vae-two.safetensors"), ("decoder.conv_in.weight", [512, 16, 3, 3]), ("decoder.up.0.block.0.conv1.weight", [128, 256, 3, 3]));
+    var sd = WriteSafetensors(P("vae-three.safetensors"), ("decoder.conv_in.weight", [512, 4, 3, 3]));
+    var wan22 = WriteSafetensors(P("vae-four.safetensors"), ("decoder.conv1.weight", [1024, 48, 3, 3, 3]), ("decoder.upsamples.0.upsamples.3.time_conv.weight", [2048, 1024, 3, 1, 1]));
+    var qwenVae = WriteSafetensors(P("qwen_image_vae.safetensors"), ("decoder.conv1.weight", [384, 16, 3, 3, 3]));
+    var qwen3 = WriteGguf(P("encoder-a.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 2560u), ("tokenizer.ggml.tokens", new[] { "a", "bb", "ccc" })],
+        ("token_embd.weight", [151936, 2560]), ("blk.0.attn_q_norm.weight", [128]));
+    var umt5 = WriteGguf(P("encoder-b.gguf"), [("general.architecture", "t5encoder"), ("t5encoder.embedding_length", 4096u)], ("token_embd.weight", [256384, 4096]));
+    var clipL = WriteSafetensors(P("te-1.safetensors"), ("text_model.embeddings.token_embedding.weight", [49408, 768]), ("text_model.encoder.layers.0.mlp.fc1.weight", [3072, 768]));
+    var clipG = WriteSafetensors(P("te-2.safetensors"), ("text_model.embeddings.token_embedding.weight", [49408, 1280]));
+    var t5 = WriteSafetensors(P("te-3.safetensors"), ("shared.weight", [32128, 4096]), ("encoder.block.0.layer.0.SelfAttention.q.weight", [4096, 4096]));
+    var qwenVl = WriteSafetensors(P("te-4.safetensors"), ("model.embed_tokens.weight", [152064, 3584]), ("model.layers.0.self_attn.q_proj.weight", [3584, 3584]), ("visual.blocks.0.attn.qkv.weight", [3840, 1280]));
+    var vision = WriteSafetensors(P("te-5.safetensors"), ("vision_model.embeddings.patch_embedding.weight", [1280, 3, 14, 14]));
+    var lora = WriteSafetensors(P("look.safetensors"), ("lora_unet_double_blocks_0.lora_down.weight", [16, 3072]));
+
+    Require(PartDetective.Identify(flux2) is { Role: PartRole.Vae, Vae: VaeFamily.Flux2, Width: 32 }, "32 channels is the FLUX.2 VAE.");
+    Require(PartDetective.Identify(flux1) is { Role: PartRole.Vae, Vae: VaeFamily.Flux }, "16 channels is the FLUX.1 VAE.");
+    Require(PartDetective.Identify(sd) is { Vae: VaeFamily.Sd }, "4 channels is an SD VAE.");
+    Require(PartDetective.Identify(wan22) is { Vae: VaeFamily.Wan22 }, "48 channels with time layers is the Wan 2.2 VAE.");
+    Require(PartDetective.Identify(qwenVae) is { Vae: VaeFamily.Wan21, Name: "the Qwen-Image VAE" }, "The Wan 2.1 VAE's twin is named by its file name.");
+    Require(PartDetective.Identify(qwen3) is { Role: PartRole.TextEncoder, Text: TextFamily.Qwen3, Width: 2560, Name: "Qwen3 4B" }, "GGUF metadata (past a string array) names Qwen3 4B.");
+    Require(PartDetective.Identify(umt5) is { Text: TextFamily.Umt5 }, "A 256k vocabulary is UMT5.");
+    Require(PartDetective.Identify(clipL) is { Text: TextFamily.ClipL } && PartDetective.Identify(clipG) is { Text: TextFamily.ClipG }, "CLIP-L and CLIP-G by width.");
+    Require(PartDetective.Identify(t5) is { Text: TextFamily.T5 }, "A 32k vocabulary is T5-XXL.");
+    Require(PartDetective.Identify(qwenVl) is { Text: TextFamily.Qwen25Vl, HasVision: true }, "Qwen2.5-VL with its vision layers.");
+    Require(PartDetective.Identify(vision) is { Role: PartRole.ClipVision }, "CLIP vision H.");
+    Require(PartDetective.Identify(lora) is { Role: PartRole.Style }, "A LoRA is a style.");
+    Require(PartDetective.Identify(flux2).Sentence == "This is the FLUX.2 VAE. It goes with FLUX.2 klein and FLUX.2 dev models.", PartDetective.Identify(flux2).Sentence);
+    Require(!PartDetective.Identify(P("not-there.gguf")).Known && !PartDetective.Identify(f.Write("junk.safetensors", "nonsense")).Known,
+        "Missing or junk files are simply unknown.");
+    File.WriteAllBytes(P("cut.gguf"), File.ReadAllBytes(qwen3)[..40]);
+    Require(!PartDetective.Identify(P("cut.gguf")).Known, "A cut-off GGUF is unknown, not a crash.");
+});
+Check("A picture model's own input layers say exactly which VAE and text encoder it needs", () =>
+{
+    using var f = new Fixture();
+    string P(string name) => System.IO.Path.Combine(f.Root, name);
+    (string, long[])[] Flux2Parts(long txtIn) =>
+    [
+        ("double_blocks.0.img_attn.qkv.weight", [9216, 3072]), ("single_blocks.0.linear1.weight", [27648, 3072]),
+        ("double_stream_modulation_img.lin.weight", [18432, 3072]), ("img_in.weight", [3072, 128]), ("txt_in.weight", [3072, txtIn]),
+    ];
+    var klein4 = ModelInspector.Inspect(WriteGguf(P("painter-1.gguf"), [], Flux2Parts(7680)));
+    var klein9 = ModelInspector.Inspect(WriteGguf(P("painter-2.gguf"), [], Flux2Parts(12288)));
+    var dev = ModelInspector.Inspect(WriteGguf(P("painter-3.gguf"), [], Flux2Parts(15360)));
+    Require(klein4 is { Arch: ModelArch.Flux2, NeedVae: VaeFamily.Flux2, NeedLlm: { Family: TextFamily.Qwen3, Width: 2560 } }, $"klein 4B: {klein4}");
+    Require(klein9.NeedLlm is { Family: TextFamily.Qwen3, Width: 4096 }, "klein 9B reads with Qwen3 8B.");
+    Require(dev.NeedLlm is { Family: TextFamily.Mistral, Width: 5120 } && PartDetective.TextId(dev.NeedLlm) == "mistral-small", "FLUX.2 dev reads with Mistral Small.");
+    var chroma = ModelInspector.Inspect(WriteSafetensors(P("painter-4.safetensors"), ("double_blocks.0.img_attn.qkv.weight", [9216, 3072]),
+        ("single_blocks.0.linear1.weight", [21504, 3072]), ("img_in.weight", [3072, 64]), ("txt_in.weight", [3072, 4096])));
+    var flux1 = ModelInspector.Inspect(WriteSafetensors(P("painter-5.safetensors"), ("double_blocks.0.img_attn.qkv.weight", [9216, 3072]),
+        ("single_blocks.0.linear1.weight", [21504, 3072]), ("img_in.weight", [3072, 64]), ("vector_in.in_layer.weight", [3072, 768])));
+    Require(chroma is { Arch: ModelArch.Flux, NeedsClipL: false, NeedsT5: true, NeedVae: VaeFamily.Flux }, "Chroma has no CLIP-L input.");
+    Require(flux1 is { NeedsClipL: true, NeedsT5: true }, "FLUX.1 keeps CLIP-L.");
+    var zimage = ModelInspector.Inspect(WriteGguf(P("painter-6.gguf"), [], ("layers.0.adaLN_modulation.0.weight", [15360, 256]),
+        ("x_embedder.weight", [3840, 64]), ("cap_embedder.1.weight", [3840, 2560])));
+    Require(zimage is { Arch: ModelArch.ZImage, NeedVae: VaeFamily.Flux, NeedLlm: { Family: TextFamily.Qwen3, Width: 2560 } }, $"Z-Image: {zimage}");
+
+    var aeVae = WriteSafetensors(P("vae-a.safetensors"), ("decoder.conv_in.weight", [512, 16, 3, 3]));
+    var kleinVae = WriteSafetensors(P("vae-b.safetensors"), ("decoder.conv_in.weight", [512, 32, 3, 3]));
+    var qwen4 = WriteGguf(P("enc-a.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    var qwen8 = WriteGguf(P("enc-b.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 4096u)], ("token_embd.weight", [151936, 4096]));
+    var rows = PartDetective.Rows(klein4, slot => slot == HelperSlot.Vae ? aeVae : "");
+    Require(rows.Count == 2 && rows[0] is { State: NeedState.Wrong, PartId: "vae-flux2" } && rows[0].Detail.Contains("the FLUX.1 VAE"), $"A FLUX.1 VAE for klein is wrong and named: {rows[0]}");
+    Require(rows[1] is { State: NeedState.Missing, PartId: "qwen3-4b", Wants: "Qwen3 4B" }, $"The missing encoder: {rows[1]}");
+    rows = PartDetective.Rows(klein4, slot => slot == HelperSlot.Vae ? kleinVae : qwen8);
+    Require(rows[0].State == NeedState.Ready && rows[1] is { State: NeedState.Wrong } && rows[1].Detail.Contains("Qwen3 8B"), "Qwen3 8B is the wrong size for klein 4B.");
+    rows = PartDetective.Rows(klein4, slot => slot == HelperSlot.Vae ? kleinVae : qwen4);
+    Require(rows.All(r => r.State == NeedState.Ready), "The right pair is ready.");
+    Require(PartDetective.Score(HelperSlot.Llm, klein4, "painter-1.gguf", qwen4) > PartDetective.NameScore(HelperSlot.Llm, klein4, "flux-2-klein-4b.gguf", "Qwen3-4B.gguf"),
+        "A file confirmed by its insides beats a name guess.");
+});
+Check("The Lightbox picks helper files by what they are, and offers Get it only when the online helper may fetch them", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var img = Dir("img"); var vae = Dir("vae"); var te = Dir("te");
+    var klein = WriteGguf(System.IO.Path.Combine(img, "my-painter.gguf"), [], ("double_blocks.0.x.weight", [9216, 3072]), ("single_blocks.0.x.weight", [9216, 3072]),
+        ("double_stream_modulation_img.lin.weight", [18432, 3072]), ("img_in.weight", [3072, 128]), ("txt_in.weight", [3072, 7680]));
+    File.WriteAllText(System.IO.Path.Combine(vae, "flux2-old.safetensors"), "x");   // unreadable, but named like the right one
+    WriteSafetensors(System.IO.Path.Combine(vae, "zzz.safetensors"), ("decoder.conv_in.weight", [512, 32, 3, 3]));
+    WriteSafetensors(System.IO.Path.Combine(vae, "ae.safetensors"), ("decoder.conv_in.weight", [512, 16, 3, 3]));
+    WriteGguf(System.IO.Path.Combine(te, "my-encoder.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    WriteGguf(System.IO.Path.Combine(te, "Qwen3-8B.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 4096u)], ("token_embd.weight", [151936, 4096]));
+    var settings = new AppSettings
+    {
+        ImageModelsFolder = img, VaeModelsFolder = vae, TextEncodersFolder = te,
+        LastImageModelName = "my-painter.gguf", LastVaeName = "ae.safetensors",
+    };
+    var studio = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { });
+    var asked = new List<string>();
+    bool online = false;
+    studio.GetHelperFilesRequested = (ids, _) => asked.AddRange(ids);
+    studio.CanGetHelperFiles = () => online;
+    studio.Show(); Drain();
+    Invoke(studio, "AutoPickCompanions", klein);
+    Require(Find<ComboBox>(studio, "VaeCombo").SelectedItem as string == "zzz.safetensors", "The renamed FLUX.2 VAE beats a name guess and the wrong VAE.");
+    Require(Find<ComboBox>(studio, "LlmCombo").SelectedItem as string == "my-encoder.gguf", "The renamed Qwen3 4B is chosen, not Qwen3 8B.");
+    var rowsPanel = Find<StackPanel>(studio, "ModelReqRows");
+    Invoke(studio, "UpdateModelRequirements");
+    Require(rowsPanel.Children.Count == 2 && Find<TextBlock>(studio, "ModelReqLabel").Text!.StartsWith("Everything it needs is here."), "Both rows ready.");
+    Find<ComboBox>(studio, "LlmCombo").SelectedItem = "None"; Drain();
+    var buttons = rowsPanel.GetVisualDescendants().OfType<AButton>().ToList();
+    Require(buttons.Count == 0, "No Get it while online features are off.");
+    online = true;
+    Invoke(studio, "UpdateModelRequirements"); Drain();
+    buttons = rowsPanel.GetVisualDescendants().OfType<AButton>().ToList();
+    Require(buttons.Count == 1 && (string?)buttons[0].Tag == "qwen3-4b", "Get it for the missing encoder.");
+    Click(buttons[0]);
+    Require(asked.SequenceEqual(["qwen3-4b"]), $"The online helper should be asked for Qwen3 4B, got {string.Join(",", asked)}.");
+    if (args.Contains("--previews"))
+    {
+        // All three states at once: a wrong VAE, a missing encoder, and the Get it buttons
+        Find<ComboBox>(studio, "VaeCombo").SelectedItem = "ae.safetensors"; Drain();
+        var popup = Find<Avalonia.Controls.Primitives.Popup>(studio, "PaintingPopup");
+        popup.IsOpen = true; Drain();
+        var root = TopLevel.GetTopLevel(Find<Avalonia.Controls.Border>(studio, "ModelReqBorder"))!;
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(3); Drain();
+        using (var frame = root.CaptureRenderedFrame() ?? throw new InvalidOperationException("No popup frame."))
+        {
+            var dir = System.IO.Path.Combine(AppContext.BaseDirectory, "previews"); Directory.CreateDirectory(dir);
+            frame.Save(System.IO.Path.Combine(dir, "lightbox-what-it-needs.png"));
+            Console.WriteLine($"Preview: {System.IO.Path.Combine(dir, "lightbox-what-it-needs.png")}");
+        }
+        popup.IsOpen = false; Drain();
+    }
+    WriteGguf(System.IO.Path.Combine(te, "downloaded.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    Invoke(studio, "PickUpDownloadedHelperFiles");
+    Require(Find<ComboBox>(studio, "LlmCombo").SelectedItem as string is "downloaded.gguf" or "my-encoder.gguf", "Back in the Lightbox, the encoder is chosen by itself.");
+    Require(!(bool)GetField(studio, "_awaitingHelperFiles")!, "Nothing is missing any more, so it stops looking.");
+    studio.Close();
+});
+Check("Video helper files are found by their insides, and the Video Studio offers the missing ones", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
+    File.WriteAllText(System.IO.Path.Combine(video, "Wan2.2-TI2V-5B-Q8_0.gguf"), "x");
+    var renamed = WriteSafetensors(System.IO.Path.Combine(vae, "renamed.safetensors"), ("decoder.conv1.weight", [1024, 48, 3, 3, 3]));
+    WriteSafetensors(System.IO.Path.Combine(vae, "wan2.2_vae.safetensors"), ("decoder.conv_in.weight", [512, 16, 3, 3]));   // misnamed FLUX.1 VAE
+    var enc = WriteGguf(System.IO.Path.Combine(te, "enc.gguf"), [("general.architecture", "t5encoder")], ("token_embd.weight", [256384, 4096]));
+    var s = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te, VideoMode = "describe" };
+    var five = VideoModels.Catalog(s).Single();
+    var setup = VideoModels.SetupFor(five, s);
+    Require(setup.Ready && setup.Vae == renamed && setup.TextEncoder == enc, $"Found by insides: {setup.Vae}, {setup.TextEncoder}");
+    File.Delete(enc);
+    setup = VideoModels.SetupFor(five, s);
+    Require(!setup.Ready && setup.MissingIds.SequenceEqual(["umt5"]), $"The missing encoder's id: {string.Join(",", setup.MissingIds)}");
+    Require(setup.MissingIds.All(PartDetective.DownloadIds.Contains), "Video ids are ones the online helper knows.");
+
+    var asked = new List<string>();
+    var win = new VideoStudioWindow(s, () => { }, () => Task.CompletedTask, _ => { }, () => null) { GetHelperFilesRequested = (ids, _) => asked.AddRange(ids) };
+    win.Show(); Drain();
+    Require(Find<AButton>(win, "GetFilesBtn").IsVisible && !Find<AButton>(win, "GetModelsBtn").IsVisible, "The studio offers the missing file, not more models.");
+    Click(Find<AButton>(win, "GetFilesBtn"));
+    Require(asked.SequenceEqual(["umt5"]), "The online helper is asked for UMT5.");
+    win.Close();
+    var offline = new VideoStudioWindow(s, () => { }, () => Task.CompletedTask, _ => { }, () => null);
+    offline.Show(); Drain();
+    Require(!Find<AButton>(offline, "GetFilesBtn").IsVisible, "Without online features there's no Get button.");
+    offline.Close();
+});
+Check("The online helper knows every helper file TalkBuddy can ask for, and reads its --get arguments", () =>
+{
+    foreach (var id in PartDetective.DownloadIds)
+        Require(TalkBuddyOnline.Services.HelperFiles.Find(id) is { } h && h.Url.StartsWith("https://huggingface.co/") && h.SizeGb > 0, $"The online helper doesn't know '{id}'.");
+    Require(TalkBuddyOnline.Services.HelperFiles.All.Count == PartDetective.DownloadIds.Count, "Both lists should hold the same files.");
+    foreach (var family in Enum.GetValues<VaeFamily>())
+        if (PartDetective.VaeId(family, false) is { } a) Require(PartDetective.DownloadIds.Contains(a), a);
+    foreach (var need in new TextNeed[] { new(TextFamily.Qwen3, 2560), new(TextFamily.Qwen3, 4096), new(TextFamily.Qwen25Vl, 3584), new(TextFamily.Mistral, 5120), new(TextFamily.Umt5) })
+        Require(PartDetective.TextId(need) is { } t && PartDetective.DownloadIds.Contains(t), $"{need}");
+    var (files, forModel) = TalkBuddyOnline.Services.HelperFiles.FromArgs(["--get", "vae-flux2, qwen3-4b,nope", "--for", "flux-2-klein-4b"]);
+    Require(files.Select(x => x.Id).SequenceEqual(["vae-flux2", "qwen3-4b"]) && forModel == "flux-2-klein-4b", "Ids and the model name come through; unknown ids are dropped.");
+    Require(TalkBuddyOnline.Services.HelperFiles.FromArgs(["--starter"]).Files.Count == 0, "No --get, no helper windows.");
+    Require(TalkBuddyOnline.Services.HelperFiles.Find("vae-flux")!.SizeText == "about 340 MB" && TalkBuddyOnline.Services.HelperFiles.Find("umt5")!.SizeText == "about 6 GB",
+        "Sizes read plainly.");
+});
 Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
 {
     var tb = new SelectableTextBlock { FontSize = 14 };
@@ -1811,6 +1992,45 @@ static void Click(AButton button)
 static object? Invoke(object target, string method, params object?[] arguments) =>
     target.GetType().GetMethod(method, BindingFlags.NonPublic | BindingFlags.Instance)!.Invoke(target, arguments);
 static object? GetField(object target, string name) => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(target);
+
+// A safetensors file with just a header: tensor names and shapes, no weights (the detective reads only that).
+static string WriteSafetensors(string path, params (string Name, long[] Shape)[] tensors)
+{
+    var header = new Dictionary<string, object>();
+    foreach (var (name, shape) in tensors) header[name] = new { dtype = "F16", shape, data_offsets = new[] { 0, 0 } };
+    var json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(header));
+    using var fs = File.Create(path);
+    fs.Write(BitConverter.GetBytes((ulong)json.Length));
+    fs.Write(json);
+    return path;
+}
+
+// A GGUF v3 file with metadata (string, uint or string array) and tensor infos, no weights. Shapes are
+// given outermost first, as the detective reports them; GGUF stores them innermost first.
+static string WriteGguf(string path, (string Key, object Value)[] meta, params (string Name, long[] Shape)[] tensors)
+{
+    using var bw = new BinaryWriter(File.Create(path));
+    void Str(string s) { var b = Encoding.UTF8.GetBytes(s); bw.Write((ulong)b.Length); bw.Write(b); }
+    bw.Write(0x46554747u); bw.Write(3u); bw.Write((ulong)tensors.Length); bw.Write((ulong)meta.Length);
+    foreach (var (key, value) in meta)
+    {
+        Str(key);
+        switch (value)
+        {
+            case string s: bw.Write(8u); Str(s); break;
+            case string[] list: bw.Write(9u); bw.Write(8u); bw.Write((ulong)list.Length); foreach (var item in list) Str(item); break;
+            default: bw.Write(4u); bw.Write(Convert.ToUInt32(value)); break;
+        }
+    }
+    foreach (var (name, shape) in tensors)
+    {
+        Str(name);
+        bw.Write((uint)shape.Length);
+        foreach (var d in shape.Reverse()) bw.Write((ulong)d);
+        bw.Write(1u); bw.Write(0ul);
+    }
+    return path;
+}
 static System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM> Bubbles(MainWindow main) =>
     (System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM>)GetField(main, "_bobbles")!;
 static ChatBubble LatestUserBubble(MainWindow main)

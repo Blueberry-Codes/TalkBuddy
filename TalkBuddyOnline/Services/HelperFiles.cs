@@ -1,0 +1,83 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+
+namespace TalkBuddyOnline.Services;
+
+/// <summary>Which TalkBuddy folder a helper file is saved in.</summary>
+public enum HelperKind { Vae, TextEncoder }
+
+/// <summary>One helper file TalkBuddy can ask for by id (its Lightbox and Video Studio "Get it" buttons).</summary>
+public sealed record HelperFile(string Id, string Title, string Purpose, string Repo, string File, double SizeGb, HelperKind Kind)
+{
+    public string Url => $"https://huggingface.co/{Repo}/resolve/main/{File}";
+
+    public string SizeText => SizeGb >= 1 ? $"about {SizeGb:0.#} GB" : $"about {Math.Round(SizeGb * 1000 / 10) * 10:0} MB";
+}
+
+/// <summary>
+/// The helper files TalkBuddy's picture and video models need, by the ids TalkBuddy's detective uses
+/// (TalkBuddy's PartDetective.DownloadIds; a feature check keeps the two lists in step). Sources are the
+/// ones stable-diffusion.cpp's model docs point to, or the official Comfy-Org repackages (their current
+/// repo names, so no redirect is needed). Every link was checked to answer with the file on 2026-11-27.
+/// Nothing here is gated: no sign-in needed.
+/// </summary>
+public static class HelperFiles
+{
+    public static readonly IReadOnlyList<HelperFile> All =
+    [
+        new("vae-flux", "FLUX.1 VAE (ae)", "turns FLUX.1, Z-Image and Chroma pictures into pixels",
+            "Comfy-Org/Z-Image-Turbo", "split_files/vae/ae.safetensors", 0.34, HelperKind.Vae),
+        new("vae-flux2", "FLUX.2 VAE", "turns FLUX.2 klein and FLUX.2 dev pictures into pixels",
+            "Comfy-Org/Flux-2-Klein-4B", "split_files/vae/flux2-vae.safetensors", 0.34, HelperKind.Vae),
+        new("vae-qwen-image", "Qwen-Image VAE", "turns Qwen-Image and Qwen-Image Edit pictures into pixels",
+            "Comfy-Org/Qwen-Image", "split_files/vae/qwen_image_vae.safetensors", 0.25, HelperKind.Vae),
+        new("vae-wan21", "Wan 2.1 VAE", "turns Wan 2.1 and Wan 2.2 14B videos into pixels",
+            "Comfy-Org/Wan-2.1", "split_files/vae/wan_2.1_vae.safetensors", 0.25, HelperKind.Vae),
+        new("vae-wan22", "Wan 2.2 VAE", "turns Wan 2.2 TI2V 5B videos into pixels",
+            "Comfy-Org/Wan-2.2", "split_files/vae/wan2.2_vae.safetensors", 1.41, HelperKind.Vae),
+        new("clip-l", "CLIP-L text encoder", "reads your description for FLUX.1 and SD 3",
+            "comfyanonymous/flux_text_encoders", "clip_l.safetensors", 0.25, HelperKind.TextEncoder),
+        new("clip-g", "CLIP-G text encoder", "reads your description for SD 3",
+            "Comfy-Org/stable-diffusion-3.5", "text_encoders/clip_g.safetensors", 1.39, HelperKind.TextEncoder),
+        new("t5xxl", "T5-XXL text encoder (Q8)", "reads your description for FLUX.1, Chroma and SD 3",
+            "city96/t5-v1_1-xxl-encoder-gguf", "t5-v1_1-xxl-encoder-Q8_0.gguf", 5.06, HelperKind.TextEncoder),
+        new("umt5", "UMT5-XXL text encoder (Q8)", "reads your description for Wan video models",
+            "city96/umt5-xxl-encoder-gguf", "umt5-xxl-encoder-Q8_0.gguf", 6.04, HelperKind.TextEncoder),
+        new("qwen3-4b", "Qwen3 4B text encoder", "reads your description for Z-Image and FLUX.2 klein 4B",
+            "unsloth/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 2.50, HelperKind.TextEncoder),
+        new("qwen3-8b", "Qwen3 8B text encoder", "reads your description for FLUX.2 klein 9B",
+            "unsloth/Qwen3-8B-GGUF", "Qwen3-8B-Q4_K_M.gguf", 5.03, HelperKind.TextEncoder),
+        new("qwen25vl-7b", "Qwen2.5-VL 7B text encoder", "reads your description for Qwen-Image and Qwen-Image Edit",
+            "mradermacher/Qwen2.5-VL-7B-Instruct-GGUF", "Qwen2.5-VL-7B-Instruct.Q8_0.gguf", 8.10, HelperKind.TextEncoder),
+        new("mistral-small", "Mistral Small 3.2 text encoder", "reads your description for FLUX.2 dev",
+            "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF", "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf", 14.33, HelperKind.TextEncoder),
+        new("clip-vision-h", "CLIP vision H", "lets Wan 2.1 picture-to-video and first-and-last models see your picture",
+            "Comfy-Org/Wan-2.1", "split_files/clip_vision/clip_vision_h.safetensors", 1.26, HelperKind.TextEncoder),
+    ];
+
+    public static HelperFile? Find(string id) =>
+        All.FirstOrDefault(f => string.Equals(f.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// Reads TalkBuddy's "--get id1,id2 [--for name]" arguments. Unknown ids are left out.
+    /// Returns an empty list when there's no --get.
+    /// </summary>
+    public static (IReadOnlyList<HelperFile> Files, string ForModel) FromArgs(IReadOnlyList<string>? args)
+    {
+        if (args is null) return ([], "");
+        var files = new List<HelperFile>();
+        var forModel = "";
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (args[i].Equals("--get", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+            {
+                foreach (var id in args[++i].Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                    if (Find(id) is { } f && !files.Contains(f)) files.Add(f);
+            }
+            else if (args[i].Equals("--for", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+                forModel = args[++i].Trim();
+        }
+        return (files, forModel.Length > 80 ? forModel[..80] : forModel);
+    }
+}

@@ -11,4 +11,9 @@
     <PackageReference Include="Avalonia.Skia" Version="12.2.0" />
     <PackageReference Include="Avalonia.HarfBuzz" Version="12.2.0" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The online helper's catalog of helper-file downloads (plain data, no network code), so a check can
+         keep its ids in step with TalkBuddy's PartDetective.DownloadIds -->
+    <Compile Include="../../TalkBuddyOnline/Services/HelperFiles.cs" Link="Linked/HelperFiles.cs" />
+  </ItemGroup>
 </Project>

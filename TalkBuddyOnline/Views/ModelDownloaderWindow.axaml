@@ -70,9 +70,19 @@
         <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
             <StackPanel Margin="28,0,28,16" Spacing="14">
                 <StackPanel Spacing="4">
-                    <TextBlock Text="Download a model" FontFamily="{DynamicResource SerifFont}" FontSize="24"
+                    <TextBlock x:Name="HeadingText" Text="Download a model" FontFamily="{DynamicResource SerifFont}" FontSize="24"
                                Foreground="{DynamicResource TextPrimary}"/>
                     <TextBlock Classes="note" Text="Paste a link from Hugging Face or Civitai. The file is checked as it arrives and saved in the folder TalkBuddy reads for that kind of model."/>
+                    <!-- When TalkBuddy's Get it opened this window: what the file is and what it's for -->
+                    <Border x:Name="HelperNoteBorder" IsVisible="False" Classes="warn"
+                            Background="{DynamicResource AccentSoftBg}" BorderBrush="{DynamicResource GlassEdge}">
+                        <Grid ColumnDefinitions="Auto,*">
+                            <controls:HearthIcon Data="{StaticResource IconInfo}" Size="14" Margin="0,1,10,0" VerticalAlignment="Top"
+                                                 TextElement.Foreground="{DynamicResource TextAccent}"/>
+                            <TextBlock x:Name="HelperNote" Grid.Column="1" FontSize="12.5" TextWrapping="Wrap"
+                                       Foreground="{DynamicResource TextPrimary}"/>
+                        </Grid>
+                    </Border>
                 </StackPanel>
 
                 <!-- Link -->

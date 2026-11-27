@@ -47,6 +47,16 @@ public partial class VideoStudioWindow : Window
     /// <summary>Opens the online helper on its downloads (set by the main window; null when offline).</summary>
     public Action? GetModelsRequested { get; set; }
 
+    /// <summary>
+    /// Asks the online helper for helper files by download id, for the named model (set by the main window;
+    /// null when offline). TalkBuddy itself never downloads.
+    /// </summary>
+    public Action<IReadOnlyList<string>, string>? GetHelperFilesRequested { get; set; }
+
+    /// <summary>Set after Get the missing files: the folders are looked at again when the studio comes back to the front.</summary>
+    private bool _awaitingHelperFiles;
+    private IReadOnlyList<string> _missingIds = [];
+
     public VideoStudioWindow() : this(new AppSettings(), () => { }, () => Task.CompletedTask, _ => { }, () => null) { }
 
     public VideoStudioWindow(AppSettings settings, Action saveSettings, Func<Task> prepareGpu,
@@ -73,6 +83,13 @@ public partial class VideoStudioWindow : Window
             RefreshTakes();
             RefreshPlayerButtons();
             PromptBox.Focus();
+        };
+        // Back from the online helper: the downloaded helper files count straight away
+        Activated += (_, _) =>
+        {
+            if (!_awaitingHelperFiles || IsWorking) return;
+            Rescan();
+            if (_missingIds.Count == 0) _awaitingHelperFiles = false;
         };
         Closing += (_, _) => _cts?.Cancel();
         Closed += (_, _) => Cleanup();
@@ -249,15 +266,28 @@ public partial class VideoStudioWindow : Window
             };
         else if (VideoModels.SetupFor(model, _settings) is { Ready: false } setupNeeded)
             need = $"{model.Name} also needs {setupNeeded.Missing}.";
+        _missingIds = model is not null && need is not null ? VideoModels.SetupFor(model, _settings).MissingIds : [];
+        bool getFiles = _missingIds.Count > 0 && GetHelperFilesRequested is not null;
         NeedModelPanel.IsVisible = need is not null;
         NeedModelText.Text = need ?? "";
-        GetModelsBtn.IsVisible = GetModelsRequested is not null;
+        GetFilesBtn.IsVisible = getFiles;
+        GetFilesText.Text = _missingIds.Count == 1 ? "Get the missing file" : "Get the missing files";
+        GetModelsBtn.IsVisible = GetModelsRequested is not null && !getFiles;
     }
 
     private void GetModelsBtn_Click(object? sender, RoutedEventArgs e)
     {
         ModelChip.Flyout?.Hide();
         GetModelsRequested?.Invoke();
+    }
+
+    private void GetFilesBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (CurrentModel is not { } model || _missingIds.Count == 0) return;
+        _awaitingHelperFiles = true;
+        GetHelperFilesRequested?.Invoke(_missingIds, model.Name);
+        SetStatus("The online helper is opening with the missing files ready. Press Download in each window there. "
+                + "When they're done, come back here and the studio picks them up by itself.");
     }
 
     private void LightboxBtn_Click(object? sender, RoutedEventArgs e) => OpenLightboxRequested?.Invoke();

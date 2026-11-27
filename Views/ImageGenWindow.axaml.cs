@@ -263,6 +263,10 @@ public partial class ImageGenWindow : Window
                 if (ev.Source is Avalonia.Visual v && (IsWithin(v, ModelPickerBtn) || IsWithin(v, AddModelBtn)))
                     PaintingPopup.IsOpen = false;
             }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
+        // Back from the online helper after a Get it: pick up the downloaded helper file
+        Activated += (_, _) => PickUpDownloadedHelperFiles();
+        // The Get it buttons depend on what the main window set after construction
+        Opened += (_, _) => UpdateModelRequirements();
         ScanModels();
         // Restore last selected image model
         if (!string.IsNullOrEmpty(_settings.LastImageModelName) &&
@@ -532,89 +536,7 @@ public partial class ImageGenWindow : Window
         UpdateModelRequirements();
     }
 
-    // ── Auto-detect: what does the selected model need? ───────────────────────
-    // Reads the model's real architecture and shows which companion files it
-    // requires, with ✓ (selected) / ✗ (missing) for each — so the user knows
-    // exactly what to pick or download. Driven by ModelInspector.
-    private void UpdateModelRequirements()
-    {
-        UpdateEditHint();   // the 💬 Describe a Change note depends on the selected model
-        var folder = _settings.ImageModelsFolder;
-        if (string.IsNullOrEmpty(_selectedModelFile) || string.IsNullOrEmpty(folder))
-        {
-            ModelReqBorder.IsVisible = false;
-            return;
-        }
-
-        var path = Path.Combine(folder, _selectedModelFile);
-        if (!File.Exists(path)) { ModelReqBorder.IsVisible = false; return; }
-
-        var info = _imgGen.InspectModel(path);
-
-        if (!info.IsDiffusionOnly)
-        {
-            ModelReqLabel.Text       = $"{info.Label}: ready to use. The VAE and text encoder are built in.";
-            ModelReqBorder.IsVisible = true;
-            return;
-        }
-
-        var parts   = new List<string>();
-        var allHave = true;
-
-        // Validate not just that a slot is filled, but that the selected file is the
-        // right TYPE — catches "picked a Flux VAE but this model needs a Wan VAE" or
-        // "this LLM isn't Qwen3" at selection time, before a long generation.
-        void AddSlot(bool needed, string path, string name, Func<string, string?> problem)
-        {
-            if (!needed) return;
-            if (string.IsNullOrEmpty(path)) { parts.Add($"{name}: missing"); allHave = false; return; }
-            var prob = problem(path);
-            if (prob != null) { parts.Add($"{name}: {prob}"); allHave = false; }
-            else               parts.Add($"{name}: found");
-        }
-
-        static string VaeName(VaeKind k) => k switch
-        {
-            VaeKind.Wan    => "Wan/temporal",
-            VaeKind.FluxSd => "Flux/SD",
-            _              => "unknown-type"
-        };
-
-        AddSlot(info.NeedsVae, _imgGen.VaePath, "VAE", p =>
-        {
-            var k = CompanionInspector.InspectVae(p);
-            if (info.RequiredVae != VaeKind.Unknown && k != VaeKind.Unknown && k != info.RequiredVae)
-                return $"this is a {VaeName(k)} VAE, it needs a {VaeName(info.RequiredVae)} VAE";
-            return null;
-        });
-        AddSlot(info.NeedsLlm, _imgGen.LlmPath, "Qwen3 LLM", p =>
-        {
-            var k = CompanionInspector.InspectEncoder(p);
-            if (k is EncoderKind.Clip or EncoderKind.T5) return $"this is a {k} file, not an LLM";
-            if (!CompanionInspector.LlmIsQwen3(p))        return "not a Qwen3 encoder (no QK-norm)";
-            return null;
-        });
-        AddSlot(info.NeedsClipL, _imgGen.ClipLPath, "CLIP-L", p =>
-            CompanionInspector.InspectEncoder(p) == EncoderKind.Clip ? null : "doesn't look like a CLIP file");
-        AddSlot(info.NeedsClipG, _imgGen.ClipGPath, "CLIP-G", p =>
-            CompanionInspector.InspectEncoder(p) == EncoderKind.Clip ? null : "doesn't look like a CLIP file");
-        AddSlot(info.NeedsT5, _imgGen.T5xxlPath, "T5-XXL", p =>
-            CompanionInspector.InspectEncoder(p) == EncoderKind.T5 ? null : "doesn't look like a T5 file");
-
-        // Generic, requirement-first wording (no brand names) — we report what the model
-        // needs, not a family name we can't always be sure of.
-        var lines = new List<string> { info.Label };
-        lines.Add(allHave ? "All required file types selected." : $"Needs: {info.Needs}");
-        lines.Add("(check the model's page to confirm the exact files)");
-        if (parts.Count > 0) lines.Add(string.Join("    ", parts));
-
-        // GGUF picture models are only experimentally supported by the classic engine.
-        if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine)
-            lines.Add("Note: the classic engine's GGUF support is experimental. If it won't load, use the model's .safetensors version, or the built-in picture engine.");
-
-        ModelReqLabel.Text       = string.Join("\n", lines);
-        ModelReqBorder.IsVisible = true;
-    }
+    // "What it needs" (UpdateModelRequirements) lives in ImageGenWindow.Recipes.cs with the helper-file matching.
 
     private void ClipLCombo_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {

@@ -43,6 +43,8 @@ public static class VideoModels
         int FrameStep, double Fps, int LongSide, int Steps, double Cfg, double FlowShift, string Missing)
     {
         public bool Ready => Missing.Length == 0;
+        /// <summary>Download ids for the missing files, for the online helper's Get it.</summary>
+        public IReadOnlyList<string> MissingIds { get; init; } = [];
     }
 
     public static bool IsWan(string path) => Path.GetFileName(path).Contains("wan", StringComparison.OrdinalIgnoreCase);
@@ -62,12 +64,13 @@ public static class VideoModels
         var te = FindTextEncoder(s);
 
         var missing = new List<string>();
-        if (vae.Length == 0) missing.Add(ti2v5b ? "the Wan 2.2 VAE (wan2.2_vae.safetensors)" : "the Wan 2.1 VAE (wan_2.1_vae.safetensors)");
-        if (te.Length == 0) missing.Add("the UMT5-XXL text encoder (for example umt5-xxl-encoder-Q8_0.gguf)");
+        var ids = new List<string>();
+        if (vae.Length == 0) { missing.Add(ti2v5b ? "the Wan 2.2 VAE (wan2.2_vae.safetensors)" : "the Wan 2.1 VAE (wan_2.1_vae.safetensors)"); ids.Add(ti2v5b ? "vae-wan22" : "vae-wan21"); }
+        if (te.Length == 0) { missing.Add("the UMT5-XXL text encoder (for example umt5-xxl-encoder-Q8_0.gguf)"); ids.Add("umt5"); }
 
         return new Plan(modelPath, ti2v5b ? "Wan 2.2 TI2V 5B" : "Wan", vae, te,
             FrameStep: 4, Fps: 16, LongSide: ti2v5b ? 704 : 832, Steps: 20, Cfg: ti2v5b ? 6.0 : 5.0, FlowShift: 3.0,
-            Missing: string.Join(" and ", missing));
+            Missing: string.Join(" and ", missing)) { MissingIds = ids };
     }
 
     /// <summary>Frames for a clip of about <paramref name="seconds"/>, aligned to the model's 4n+1 rule.</summary>
@@ -182,6 +185,8 @@ public static class VideoModels
     public sealed record Setup(Model Model, string Vae, string TextEncoder, string ClipVision, string Missing)
     {
         public bool Ready => Missing.Length == 0;
+        /// <summary>Download ids for the missing files, for the online helper's Get it.</summary>
+        public IReadOnlyList<string> MissingIds { get; init; } = [];
         public PictureModelFiles Files(string loraFolder) => new(Model.Path, DiffusionOnly: true, Vae: Vae, T5xxl: TextEncoder,
             LoraFolder: loraFolder, ClipVision: ClipVision, HighNoiseModel: Model.HighNoisePath);
     }
@@ -193,29 +198,31 @@ public static class VideoModels
         var te = FindTextEncoder(s);
         var clip = m.NeedsClipVision ? FindClipVision(s) : "";
         var missing = new List<string>();
-        if (vae.Length == 0) missing.Add(fiveB ? "the Wan 2.2 VAE (wan2.2_vae.safetensors)" : "the Wan 2.1 VAE (wan_2.1_vae.safetensors)");
-        if (te.Length == 0) missing.Add("the UMT5-XXL text encoder (for example umt5-xxl-encoder-Q8_0.gguf)");
-        if (m.NeedsClipVision && clip.Length == 0) missing.Add("the CLIP vision encoder (clip_vision_h.safetensors)");
-        return new Setup(m, vae, te, clip, string.Join(" and ", missing));
+        var ids = new List<string>();
+        if (vae.Length == 0) { missing.Add(fiveB ? "the Wan 2.2 VAE (wan2.2_vae.safetensors)" : "the Wan 2.1 VAE (wan_2.1_vae.safetensors)"); ids.Add(fiveB ? "vae-wan22" : "vae-wan21"); }
+        if (te.Length == 0) { missing.Add("the UMT5-XXL text encoder (for example umt5-xxl-encoder-Q8_0.gguf)"); ids.Add("umt5"); }
+        if (m.NeedsClipVision && clip.Length == 0) { missing.Add("the CLIP vision encoder (clip_vision_h.safetensors)"); ids.Add("clip-vision-h"); }
+        return new Setup(m, vae, te, clip, string.Join(" and ", missing)) { MissingIds = ids };
     }
 
-    private static string Pick(string folder, Func<string, bool> match)
-    {
-        try
-        {
-            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return "";
-            return Directory.GetFiles(folder).Where(f => match(Path.GetFileName(f)))
-                .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).FirstOrDefault() ?? "";
-        }
-        catch { return ""; }
-    }
-    private static string FindVae22(AppSettings s) => Pick(s.VaeModelsFolder, n => Has(n, "wan2.2", "wan_2.2", "wan22") && Has(n, "vae"));
-    private static string FindVae21(AppSettings s) => Pick(s.VaeModelsFolder, n => Has(n, "wan2.1", "wan_2.1", "wan21") && Has(n, "vae"));
-    private static string FindTextEncoder(AppSettings s) => Pick(s.TextEncodersFolder, n => Has(n, "umt5"));
+    // Helper files are found by what they are inside (PartDetective), so a renamed file still counts;
+    // files that can't be read fall back to their names. The Qwen-Image VAE is the Wan 2.1 VAE's twin,
+    // so a Wan-named one is preferred.
+    private static string FindVae22(AppSettings s) => PartDetective.BestIn(s.VaeModelsFolder,
+        (p, _) => p.Known ? (p.Role == PartRole.Vae && p.Vae == VaeFamily.Wan22 ? Fit.Right : Fit.Wrong) : Fit.Unsure,
+        n => Has(n, "wan2.2", "wan_2.2", "wan22") && Has(n, "vae"));
+    private static string FindVae21(AppSettings s) => PartDetective.BestIn(s.VaeModelsFolder,
+        (p, n) => PartDetective.VaeFit(VaeFamily.Wan21, forQwenImage: false, forSd3: false, p, n),
+        n => Has(n, "wan2.1", "wan_2.1", "wan21") && Has(n, "vae"));
+    private static string FindTextEncoder(AppSettings s) => PartDetective.BestIn(s.TextEncodersFolder,
+        (p, _) => p.Known ? (p.Text == TextFamily.Umt5 ? Fit.Right : Fit.Wrong) : Fit.Unsure,
+        n => Has(n, "umt5"));
     private static string FindClipVision(AppSettings s)
     {
-        var found = Pick(s.TextEncodersFolder, n => Has(n, "clip_vision", "clip-vision", "clipvision"));
-        return found.Length > 0 ? found : Pick(s.VaeModelsFolder, n => Has(n, "clip_vision", "clip-vision", "clipvision"));
+        static Fit IsClipVision(PartInfo p, string _) => p.Known ? (p.Role == PartRole.ClipVision ? Fit.Right : Fit.Wrong) : Fit.Unsure;
+        static bool Named(string n) => Has(n, "clip_vision", "clip-vision", "clipvision");
+        var found = PartDetective.BestIn(s.TextEncodersFolder, IsClipVision, Named);
+        return found.Length > 0 ? found : PartDetective.BestIn(s.VaeModelsFolder, IsClipVision, Named);
     }
 
     // ── Shapes and sizes ────────────────────────────────────────────────────

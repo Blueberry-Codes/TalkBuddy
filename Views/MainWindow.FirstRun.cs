@@ -38,17 +38,30 @@ public partial class MainWindow
         Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory, "TalkBuddyOnline.exe");
 
     /// <summary>Starts the online helper (optionally straight to one of its pages). No IPC, no sockets.</summary>
-    private bool LaunchCompanion(string? args = null)
+    private bool LaunchCompanion(params string[] args)
     {
         if (!File.Exists(CompanionPath))
         {
             SetStatus("The online helper isn't installed. The full TalkBuddy package includes it.");
             return false;
         }
-        var psi = new ProcessStartInfo(CompanionPath) { UseShellExecute = true };
-        if (!string.IsNullOrEmpty(args)) psi.Arguments = args;
+        var psi = new ProcessStartInfo(CompanionPath) { UseShellExecute = false };
+        foreach (var a in args) psi.ArgumentList.Add(a);   // quoted safely, whatever a model is called
         Process.Start(psi);
         return true;
+    }
+
+    /// <summary>
+    /// Opens the online helper with helper files ready to download: each id is one file its catalog knows
+    /// (<see cref="PartDetective.DownloadIds"/>), <paramref name="forModel"/> says what they're for.
+    /// The Lightbox and Video Studio only get this when online features are on.
+    /// </summary>
+    private void GetHelperFiles(IReadOnlyList<string> ids, string forModel)
+    {
+        if (!CompanionAvailable || ids.Count == 0) return;
+        var args = new List<string> { "--get", string.Join(",", ids) };
+        if (!string.IsNullOrWhiteSpace(forModel)) { args.Add("--for"); args.Add(forModel); }
+        LaunchCompanion([.. args]);
     }
 
     // ── The card ────────────────────────────────────────────────────────────
