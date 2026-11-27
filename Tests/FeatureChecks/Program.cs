@@ -1699,7 +1699,50 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
     Require(Clean("  ") is null && Clean(null) is null && Clean("ok") is null, "Nothing useful gives null, so the person's own words are used.");
     Require(Clean(new string('a', 2000))!.Length == 1200, "Very long replies are capped.");
 
-    var dir = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-helpers-" + Guid.NewGuid().ToString("N"));
+    // The length suits the picture model: CLIP-only SD 1.5 / SDXL read about 50 words, the rest far more
+    var limit = typeof(MainWindow).GetMethod("PictureWordLimit", BindingFlags.NonPublic | BindingFlags.Static)!;
+    var brief = typeof(MainWindow).GetMethod("PictureInstruction", BindingFlags.NonPublic | BindingFlags.Static)!;
+    int Limit(ModelArch a, bool sdxl = false) =>
+        (int)limit.Invoke(null, [new ModelArchInfo(a, a != ModelArch.AllInOne, false, false, false, false, false, "x", "y") { IsSdxl = sdxl }])!;
+    string Brief(bool bySoul, int words) => (string)brief.Invoke(null, [bySoul, "You are Pip, a cheerful otter.", words])!;
+    Require(Limit(ModelArch.AllInOne) == 50 && Limit(ModelArch.AllInOne, sdxl: true) == 50, "SD 1.5 and SDXL get about 50 words.");
+    Require(new[] { ModelArch.Flux, ModelArch.Sd3, ModelArch.ZImage, ModelArch.QwenImage, ModelArch.Flux2, ModelArch.CrossAttnDiT, ModelArch.Unknown }
+        .All(a => Limit(a) == 80), "Models with big text readers keep up to 80 words.");
+    Require(Brief(false, 50).Contains("at most 50 words") && Brief(false, 50).Contains("most important things first"), Brief(false, 50));
+    Require(Brief(true, 50).StartsWith("You are Pip, a cheerful otter.") && Brief(true, 50).Contains("at most 50 words") && Brief(true, 50).Contains("most important things first"), Brief(true, 50));
+    Require(Brief(false, 80).Contains("at most 80 words") && !Brief(false, 80).Contains("most important things first")
+        && Brief(true, 80).Contains("at most 80 words"), "The long brief is as before.");
+
+    // And /picture really asks for it: a fake SDXL and a fake FLUX file, stopped once the brief has gone out
+    using (var pf = new Fixture())
+    {
+        var backend = new ControlledBackend { Hold = true };
+        var main = OpenMain(pf, backend);
+        var settings = (AppSettings)GetField(main, "_settings")!;
+        settings.PictureEnhancement = "Professional";
+        string BriefSentFor(string file, params (string, long[])[] tensors)
+        {
+            settings.LastImageModelName = WriteSafetensors(System.IO.Path.Combine(pf.Root, file), tensors);
+            int before = backend.SendCount;
+            Invoke(main, "PaintInChat", "/picture a fox asleep in the snow", "a fox asleep in the snow", false, false);
+            Until(() => backend.SendCount == before + 1);
+            var sent = backend.LastHistory[0].Content;
+            ((CancellationTokenSource)GetField(main, "_cts")!).Cancel();
+            Until(() => !(bool)GetField(main, "_chatPainting")!);
+            return sent;
+        }
+        var sdxl = BriefSentFor("juggernautXL.safetensors",
+            ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3]),
+            ("conditioner.embedders.0.transformer.text_model.embeddings.token_embedding.weight", [49408, 768]));
+        Require(sdxl.Contains("at most 50 words"), $"An SDXL model should get the short brief: {sdxl}");
+        var flux = BriefSentFor("flux1-dev.safetensors",
+            ("double_blocks.0.img_attn.qkv.weight", [9216, 3072]),
+            ("single_blocks.0.linear1.weight", [21504, 3072]));
+        Require(flux.Contains("at most 80 words"), $"A FLUX model keeps the long brief: {flux}");
+        main.Close(); Drain();
+    }
+
+    var dir =System.IO.Path.Combine(System.IO.Path.GetTempPath(), "tb-helpers-" + Guid.NewGuid().ToString("N"));
     Directory.CreateDirectory(dir);
     try
     {

@@ -112,6 +112,7 @@ public partial class MainWindow
             // The Lightbox's own engine steps aside (it isn't busy: ModelIsFree says so).
             _imgGen?.ReleaseEngine();
             service.ConfigureFromSettings(_settings, modelPath);
+            var arch = service.InspectModel(modelPath);
 
             // 1. Prompt enhancement (Settings > Pictures). It needs the chat model, so it runs before any pause.
             if (_settings.PictureEnhancement is "Soul" or "Professional" && _modelLoaded && _backend is { } chatBackend)
@@ -119,7 +120,7 @@ public partial class MainWindow
                 bool bySoul = _settings.PictureEnhancement == "Soul";
                 var soulName = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
                 bubble.ProgressText = bySoul ? $"{soulName} is describing the picture…" : "Writing a detailed description…";
-                var better = await EnhancePictureDescriptionAsync(chatBackend, description, bySoul, ct);
+                var better = await EnhancePictureDescriptionAsync(chatBackend, description, bySoul, PictureWordLimit(arch), ct);
                 if (!string.IsNullOrWhiteSpace(better))
                 {
                     paintWith = better;
@@ -140,7 +141,6 @@ public partial class MainWindow
                 pausedChat = true;
             }
 
-            var arch = service.InspectModel(modelPath);
             var recipe = ImageRecipes.For(arch, Path.GetFileName(modelPath));
             int side = recipe?.LongSide ?? Math.Max(_settings.ImageWidth, _settings.ImageHeight);
             var p = new ImageGenParams(paintWith,
@@ -223,26 +223,40 @@ public partial class MainWindow
         await LoadModelAsync(model, preserveConversation: true);
     }
 
-    private const string SoulPictureInstruction =
-        "Someone asked you to paint a picture. Write the description you would give an artist, in your own voice and taste, " +
-        "so the picture feels like yours. Describe the subject, setting, light, colours and mood in one paragraph of at most 80 words. " +
-        "Keep everything they asked for. Reply with the description only: no greeting, no explanation, no lists.";
+    private const int ShortPictureWords = 50, LongPictureWords = 80;
 
-    private const string ProfessionalPictureInstruction =
-        "You write descriptions for an image generation model. Rewrite the person's request as one clear, detailed description: " +
-        "main subject, setting, composition, lighting, colours, style and mood. Keep everything they asked for and add nothing that " +
-        "contradicts it. One paragraph of at most 80 words, no lists. Reply with the description only.";
+    /// <summary>
+    /// How long a picture's description may be. Classic Stable Diffusion 1.5 and SDXL checkpoints read words with CLIP,
+    /// which takes about 75 word pieces (roughly 50 words) at a time; the engine reads longer prompts in chunks, but
+    /// words past the first chunk count for less. FLUX, SD3, Z-Image, Qwen-Image and FLUX.2 read with T5 or a language
+    /// model and take far more. (A rare all-in-one SD3 file with T5 inside also gets the short brief; it still paints well.)
+    /// </summary>
+    internal static int PictureWordLimit(ModelArchInfo arch) =>
+        arch.Arch == ModelArch.AllInOne ? ShortPictureWords : LongPictureWords;
+
+    /// <summary>The /picture brief: the soul's own prompt with an artist's brief after it, or a neutral writer.</summary>
+    internal static string PictureInstruction(bool bySoul, string? soulPrompt, int words)
+    {
+        // CLIP weighs the first words most, so the short brief puts what matters at the front
+        var first = words < LongPictureWords ? " Put the most important things first." : "";
+        return bySoul
+            ? ((soulPrompt ?? "").Trim() + "\n\n" +
+               "Someone asked you to paint a picture. Write the description you would give an artist, in your own voice and taste, " +
+               $"so the picture feels like yours. Describe the subject, setting, light, colours and mood in one paragraph of at most {words} words." +
+               first + " Keep everything they asked for. Reply with the description only: no greeting, no explanation, no lists.").Trim()
+            : "You write descriptions for an image generation model. Rewrite the person's request as one clear, detailed description: " +
+              "main subject, setting, composition, lighting, colours, style and mood. Keep everything they asked for and add nothing that " +
+              $"contradicts it. One paragraph of at most {words} words, no lists." + first + " Reply with the description only.";
+    }
 
     /// <summary>
     /// Prompt enhancement for /picture: the soul (its own system prompt plus a short brief, so results vary with
-    /// its personality) or a neutral prompt writer (the same for every soul). Null when it fails or takes too
-    /// long; the picture then uses the person's own words.
+    /// its personality) or a neutral prompt writer (the same for every soul), at the length the picture model
+    /// reads well (<see cref="PictureWordLimit"/>). Null when it fails or takes too long; the picture then uses
+    /// the person's own words.
     /// </summary>
-    private Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, CancellationToken ct)
-    {
-        var system = bySoul ? (_souls.Active?.SystemPrompt ?? "") + "\n\n" + SoulPictureInstruction : ProfessionalPictureInstruction;
-        return WriteDescriptionAsync(backend, system, $"Picture to paint: {description}", ct);
-    }
+    private Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, int words, CancellationToken ct) =>
+        WriteDescriptionAsync(backend, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, words), $"Picture to paint: {description}", ct);
 
     /// <summary>
     /// One description from the chat model, for pictures and the Video Studio. Null when it fails or takes longer than

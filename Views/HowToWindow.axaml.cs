@@ -459,6 +459,8 @@ public partial class HowToWindow : Window
 
             The expanded description is shown under the picture. If the chat model isn't loaded or takes too long, TalkBuddy simply uses your own words.
 
+            The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models (they read only about that many, so the most important things go first), up to 80 for newer ones like FLUX, Z-Image and Qwen-Image.
+
             Video models gain the most from it: they follow a detailed description, told in order, far better than a short idea. In the Video Studio each take shows the description it was filmed from, and "Reuse words" puts it back in the box so you can change it. Descriptions of 60 words or more are filmed as written. If the chat model is resting to make room for a video, it wakes for a moment to write the description (the same words again reuse the last description).
 
             In the Lightbox, the "enhance" button does the same for the prompt box, using the loaded chat model. Check the result, edit if you like, then Develop.
