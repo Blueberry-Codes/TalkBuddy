@@ -1698,6 +1698,37 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
     Require(Clean("\"A quiet lighthouse at dawn\"") == "A quiet lighthouse at dawn", "Quotes are trimmed.");
     Require(Clean("  ") is null && Clean(null) is null && Clean("ok") is null, "Nothing useful gives null, so the person's own words are used.");
     Require(Clean(new string('a', 2000))!.Length == 1200, "Very long replies are capped.");
+    string em = ((char)0x2014).ToString(), en = ((char)0x2013).ToString();
+    Require(Clean($"An old robot{em}dented, frayed{em}leans into the wind") == "An old robot, dented, frayed, leans into the wind"
+        && Clean($"A fox asleep {en} snow falling.") == "A fox asleep, snow falling." && Clean($"Hours 2{en}3 of a {em}, long day") == $"Hours 2{en}3 of a, long day",
+        "A dash between clauses becomes a comma; one between numbers stays: " + Clean($"An old robot{em}dented, frayed{em}leans into the wind"));
+
+    // Too long for a 50-word model: whole sentences while they fit (two real answers from a talkative soul, 2026-11-27)
+    var fit = typeof(MainWindow).GetMethod("FitWords", BindingFlags.NonPublic | BindingFlags.Static)!;
+    string Fit(string t, int n) => (string)fit.Invoke(null, [t, n])!;
+    int Words(string t) => t.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+    var robot = "A small, battered robot with exposed gears stands beside a laughing child in a wind-swept grassy ridge where the sky bleeds violet into burning orange below them. " +
+                "A tattered kite yaws erratically against a gale that lifts their clothes and bends the dunes; light cuts hard across metal and skin alike. The mood is fierce, fragile, entirely alive.";
+    var fitted = Fit(robot, 50);
+    Require(Words(robot) == 58 && Words(fitted) == 51 && fitted.Contains("kite") && fitted.EndsWith("alike."), $"{Words(fitted)}: {fitted}");
+    var fox = "A russet fox curled tight on a drift of wind-scoured white, fur damp and matted at the tips. Pale moonlight cuts through a thin veil of clouds, catching the curve " +
+              "of its spine while deep shadows swallow the hollows of its body. The air feels cold enough to freeze breath; the only movement is the slow, rhythmic rise and fall of its chest against the stillness.";
+    Require(Words(fox) == 66 && Words(Fit(fox, 50)) == 42 && Fit(fox, 50).EndsWith("its body."), Fit(fox, 50));
+    var oneLong = string.Join(" ", Enumerable.Range(1, 70).Select(i => i == 40 ? "word," : "word"));
+    Require(Fit(oneLong, 50) == string.Join(" ", Enumerable.Repeat("word", 40)) + ".", "One long sentence is cut at a comma near the limit: " + Fit(oneLong, 50));
+    Require(Fit("A fox in the snow.", 50) == "A fox in the snow.", "Short enough stays as it is.");
+
+    // A description asks the engine to skip the model's private thinking (seconds instead of a minute), with switches
+    // that every model family tried reads, and never reasoning_effort (some templates raise an error on it)
+    var body = typeof(EngineBackend).GetMethod("RequestBody", BindingFlags.NonPublic | BindingFlags.Static)!;
+    System.Text.Json.Nodes.JsonObject Body(bool think) =>
+        (System.Text.Json.Nodes.JsonObject)body.Invoke(null, [new List<ConversationMessage> { new(MessageRole.User, "hi") }, 1.1f, think])!;
+    var quick = Body(false);
+    Require(quick["chat_template_kwargs"]?["enable_thinking"]?.GetValue<bool>() == false && quick["thinking_budget_tokens"]?.GetValue<int>() == 0
+        && !quick.ContainsKey("reasoning_effort") && quick["messages"]![0]!["content"]!.GetValue<string>() == "hi", quick.ToJsonString());
+    var chat = Body(true);
+    Require(!chat.ContainsKey("chat_template_kwargs") && !chat.ContainsKey("thinking_budget_tokens") && chat["stream"]!.GetValue<bool>(),
+        "Chat keeps thinking: " + chat.ToJsonString());
 
     // The length suits the picture model: CLIP-only SD 1.5 / SDXL read about 50 words, the rest far more
     var limit = typeof(MainWindow).GetMethod("PictureWordLimit", BindingFlags.NonPublic | BindingFlags.Static)!;
@@ -1869,6 +1900,7 @@ Check("The Lightbox's enhance follows Settings and the picture model: soul or ne
     prompt.Text = "a fox asleep in the snow";
     Enhance();
     Require(backend.SendCount == 1 && prompt.Text == "Final response", "Clicking enhance asks for it, even with the automatic setting Off.");
+    Require(backend.QuickSendCount == 1, "The description is asked for without the model's private thinking.");
     Require(backend.LastHistory[0].Content.StartsWith("You write descriptions for an image generation model")
         && backend.LastHistory[0].Content.Contains("at most 50 words") && backend.LastHistory[1].Content == "Picture to paint: a fox asleep in the snow",
         "An SDXL model gets the neutral writer's short brief: " + backend.LastHistory[0].Content);
@@ -1925,7 +1957,7 @@ Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, wr
     Require(Describe("a cat meows").Text is null && backend.SendCount == 0, "Off films the words as typed, without asking the chat model.");
     settings.PictureEnhancement = "Professional";
     var written = Describe("a cat meows");
-    Require(written.Text == "Final response" && written.By == "Detailed description" && backend.SendCount == 1, $"{written}");
+    Require(written.Text == "Final response" && written.By == "Detailed description" && backend.SendCount == 1 && backend.QuickSendCount == 1, $"{written}");
     Require(backend.LastHistory[0].Content.Contains("video generation model") && backend.LastHistory[1].Content.EndsWith("Video to film: a cat meows"),
         "The chat model gets the video brief and the words.");
     Require(Describe("a cat meows").Text == "Final response" && backend.SendCount == 1, "The same words again reuse the description (no second wake-up).");
@@ -2509,7 +2541,9 @@ sealed class ControlledBackend : ILLMBackend
     private readonly TaskCompletionSource _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public void Release() => _release.TrySetResult();
     public int SendCount { get; private set; }
+    public int QuickSendCount { get; private set; }   // asked without the model's private thinking (descriptions)
     public IReadOnlyList<ConversationMessage> LastHistory { get; private set; } = [];
+    public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) { QuickSendCount++; return SendAsync(history, ct); }
     public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([new("test", "Test model", "4 GB", BackendType.LLamaSharp, 4L << 30)]);
     public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
     {

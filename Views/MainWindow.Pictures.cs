@@ -259,8 +259,36 @@ public partial class MainWindow
     /// reads well (<see cref="PictureWordLimit"/>). Null when it fails or takes too long; the picture then uses
     /// the person's own words.
     /// </summary>
-    private Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, int words, CancellationToken ct) =>
-        WriteDescriptionAsync(backend, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, words), $"Picture to paint: {description}", ct);
+    private async Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, int words, CancellationToken ct)
+    {
+        var text = await WriteDescriptionAsync(backend, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, words), $"Picture to paint: {description}", ct);
+        // Without thinking first, models count words loosely (a talkative soul wrote 66 for 50); only the short limit
+        // matters to the picture model, so only it is enforced
+        return text is not null && words < LongPictureWords ? FitWords(text, words) : text;
+    }
+
+    /// <summary>
+    /// Shortens a description to about <paramref name="words"/> words: whole sentences while they fit (a tenth over is
+    /// fine, models and readers both count roughly), or one long sentence cut at a comma near the limit.
+    /// </summary>
+    internal static string FitWords(string text, int words)
+    {
+        static int Count(string s) => s.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+        if (Count(text) <= words) return text;
+        int allowed = words + words / 10, kept = 0;
+        var fitting = new List<string>();
+        foreach (var sentence in Regex.Split(text.Trim(), @"(?<=[.!?])\s+"))
+        {
+            var n = Count(sentence);
+            if (kept + n > allowed) break;
+            fitting.Add(sentence); kept += n;
+        }
+        if (kept >= words / 2) return string.Join(" ", fitting);
+        var cut = string.Join(" ", text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(words));
+        var pause = cut.LastIndexOfAny([',', ';', ':']);
+        if (pause > cut.Length / 2) cut = cut[..pause];
+        return cut.TrimEnd(',', ';', ':', ' ', '.') + ".";
+    }
 
     /// <summary>
     /// The Lightbox's "enhance" button: rewrites its prompt for the chosen picture model's length. The soul writes when
@@ -277,8 +305,7 @@ public partial class MainWindow
             _imgGen?.ReleaseEngine();   // the Lightbox isn't painting (it's enhancing), so its engine can step aside
         if (await ReadyToWriteAsync(stage, ct) is { } notReady) return (null, null, notReady);
         stage(bySoul ? $"{soulName} is rewriting your prompt…" : "Writing a detailed description…");
-        var text = await WriteDescriptionAsync(_backend!, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, PictureWordLimit(arch)),
-            $"Picture to paint: {prompt}", ct);
+        var text = await EnhancePictureDescriptionAsync(_backend!, prompt, bySoul, PictureWordLimit(arch), ct);
         return text is null ? (null, null, "the chat model couldn't write a description just now") : (text, bySoul ? soulName : null, null);
     }
 
@@ -327,7 +354,8 @@ public partial class MainWindow
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(TimeSpan.FromSeconds(90));
-            try { await Task.Run(() => backend.SendAsync(history, limit.Token), limit.Token); }
+            // A description needs no private reasoning first: without it, it takes seconds instead of a minute or more
+            try { await Task.Run(() => backend.SendWithoutThinkingAsync(history, limit.Token), limit.Token); }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
             catch (Exception ex) when (ex is not OperationCanceledException) { return null; }   // the person's own words will do
         }
@@ -340,13 +368,17 @@ public partial class MainWindow
         return result.Task.IsCompletedSuccessfully ? CleanDescription(result.Task.Result) : null;
     }
 
-    /// <summary>One plain paragraph: no quotes, labels, Markdown or line breaks.</summary>
+    /// <summary>One plain paragraph: no quotes, labels, Markdown, line breaks or dashes used as commas.</summary>
     internal static string? CleanDescription(string? text)
     {
         if (string.IsNullOrWhiteSpace(text)) return null;
         var t = Regex.Replace(text, @"[*_`#>]+", "");
         t = Regex.Replace(t, @"^\s*(description|prompt|picture|image)\s*:\s*", "", RegexOptions.IgnoreCase);
-        t = Regex.Replace(t, @"\s+", " ").Trim().Trim('"', '\u201C', '\u201D', '\'').Trim();
+        // The words land in the prompt box for the person to read and edit: a dash between clauses becomes a comma
+        // (an en dash between numbers stays)
+        t = Regex.Replace(t, @"\s*\u2014\s*|\s+\u2013\s+", ", ");
+        t = Regex.Replace(t, @",\s*([,.;:!?])", "$1");
+        t = Regex.Replace(t, @"\s+", " ").Trim().Trim('"', '\u201C', '\u201D', '\'', ',').Trim();
         if (t.Length > 1200) t = t[..1200];
         return t.Length < 3 ? null : t;
     }

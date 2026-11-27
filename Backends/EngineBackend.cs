@@ -86,7 +86,41 @@ public sealed class EngineBackend : ILocalModelBackend
 
     public void Dispose() => UnloadModel();
 
-    public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    public Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: true, ct);
+
+    public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
+
+    /// <summary>
+    /// The chat request llama-server gets. Without thinking it carries two switches, because models read different ones:
+    /// the chat template's <c>enable_thinking</c> (Qwen and Gemma 4 templates) and a thinking budget of 0 (the engine ends
+    /// the thinking itself; gpt-oss ignores the template switch). Never <c>reasoning_effort</c>: some templates raise an
+    /// error on a level they don't know.
+    /// </summary>
+    internal static JsonObject RequestBody(IReadOnlyList<ConversationMessage> history, float repeatPenalty, bool think)
+    {
+        var messages = new JsonArray();
+        foreach (var m in history)
+            messages.Add(new JsonObject
+            {
+                ["role"] = m.Role switch { MessageRole.System => "system", MessageRole.User => "user", _ => "assistant" },
+                ["content"] = m.Content,
+            });
+        var body = new JsonObject
+        {
+            ["messages"] = messages,
+            ["stream"] = true,
+            ["cache_prompt"] = true,
+            ["repeat_penalty"] = repeatPenalty,
+        };
+        if (!think)
+        {
+            body["chat_template_kwargs"] = new JsonObject { ["enable_thinking"] = false };
+            body["thinking_budget_tokens"] = 0;
+        }
+        return body;
+    }
+
+    private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)
     {
         var answer = new StringBuilder();
         var thinking = new StringBuilder();
@@ -95,27 +129,23 @@ public sealed class EngineBackend : ILocalModelBackend
         {
             if (!_host.IsRunning) throw new InvalidOperationException("The engine isn't running. Choose a model to start it.");
 
-            var messages = new JsonArray();
-            foreach (var m in history)
-                messages.Add(new JsonObject
+            async Task<HttpResponseMessage> PostAsync(bool withThinking)
+            {
+                using var req = new HttpRequestMessage(HttpMethod.Post, _host.BaseUrl + "/v1/chat/completions")
                 {
-                    ["role"] = m.Role switch { MessageRole.System => "system", MessageRole.User => "user", _ => "assistant" },
-                    ["content"] = m.Content,
-                });
-            var body = new JsonObject
+                    Content = new StringContent(RequestBody(history, _settings.RepeatPenalty, withThinking).ToJsonString(), Encoding.UTF8, "application/json"),
+                };
+                req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _host.ApiKey);
+                return await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+            }
+            var resp = await PostAsync(think);
+            if (!think && !resp.IsSuccessStatusCode)
             {
-                ["messages"] = messages,
-                ["stream"] = true,
-                ["cache_prompt"] = true,
-                ["repeat_penalty"] = _settings.RepeatPenalty,
-            };
-
-            using var req = new HttpRequestMessage(HttpMethod.Post, _host.BaseUrl + "/v1/chat/completions")
-            {
-                Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
-            };
-            req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _host.ApiKey);
-            using var resp = await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+                // A chat template that refuses the switches: ask again the usual way (slower, but it answers)
+                resp.Dispose();
+                resp = await PostAsync(true);
+            }
+            using var owned = resp;
             if (!resp.IsSuccessStatusCode)
             {
                 var text = await resp.Content.ReadAsStringAsync(ct);

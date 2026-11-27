@@ -41,7 +41,10 @@ public static class VideoPromptWriter
         "Describe one continuous shot, in this order: the main subject and exactly how it looks; what happens, step by step, " +
         "in the order it happens; the setting; how the camera frames and moves; the light, colours and mood. " +
         "Use plain, concrete words in the present tense. Keep everything they asked for and add nothing that contradicts it. " +
-        "Animals look and move like real animals and keep their own faces, unless the person asks otherwise. " +
+        // Said abstractly, the writer didn't act on it and LTX-2.3 still gave a cat a person's face and posture (seed 42,
+        // 2026-11-27); naming the animal's own features is what kept it a cat
+        "Animals look and move like real animals: name their own features (such as fur, whiskers, ears, eyes, paws, tail) " +
+        "and have them sit, stand and move the way that animal really does, never like a person, unless the person asks otherwise. " +
         "Keep to what can happen in the clip's few seconds.";
 
     // 80 to 120 words: comfortably past DetailedWords, so a description put back with "Reuse words" and trimmed

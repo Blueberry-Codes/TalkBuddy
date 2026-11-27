@@ -221,6 +221,8 @@ public partial class HowToWindow : Window
 
             Thinking makes answers better for tricky questions, but takes longer: a long think can take a minute before the first word of the answer.
 
+            Descriptions for pictures and videos (prompt enhancement) skip the thinking with the built-in engine, so they take seconds, not minutes. Your chats still think as usual.
+
             If a model runs out of room in the middle of a thought, its thinking so far stays in the pill and TalkBuddy says plainly that no answer came, instead of showing an empty reply. See "Memory for a Conversation" and "I Ran Out of Room."
             """),
 
@@ -500,7 +502,9 @@ public partial class HowToWindow : Window
             • The Lightbox: the "enhance" button under the prompt rewrites what's in the box when you click it. It follows the same setting: the soul when it's "By the soul," otherwise the neutral writer (even when the setting is Off, because clicking the button is asking for it). The new description goes into the box, so you can read it, change anything, then Develop. If you type in the box while it's being written, your version is kept.
             • The Video Studio: see below.
 
-            The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models, with the most important things first, and up to 80 for newer ones such as FLUX, Z-Image and Qwen-Image. "How Long Should a Description Be?" explains why.
+            The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models, with the most important things first, and up to 80 for newer ones such as FLUX, Z-Image and Qwen-Image. If a description for an older model runs long, TalkBuddy ends it at the last sentence that fits. "How Long Should a Description Be?" explains why.
+
+            Writing one takes a few seconds. Thinking models skip their thinking for it with the built-in engine, because a description doesn't need it (with thinking, the same description took up to a minute). Other chat engines may still think first, which is slower but works the same.
 
             In the Video Studio
             Video models gain the most, because they follow a detailed description, told in order, far better than a short idea. The writer describes the subject and how it looks, what happens step by step, the setting, the camera and the light, in 80 to 120 words, and keeps animals looking like real animals. A small sparkle note beside "What happens?" shows when it's on.
