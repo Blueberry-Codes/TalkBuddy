@@ -54,6 +54,24 @@ public static class HelperFiles
             "unsloth/Mistral-Small-3.2-24B-Instruct-2506-GGUF", "Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf", 14.33, HelperKind.TextEncoder),
         new("clip-vision-h", "CLIP vision H", "lets Wan 2.1 picture-to-video and first-and-last models see your picture",
             "Comfy-Org/Wan-2.1", "split_files/clip_vision/clip_vision_h.safetensors", 1.26, HelperKind.TextEncoder),
+
+        // Video families beyond Wan (TalkBuddy's VideoModels), checked 2026-11-27
+        new("vae-hunyuan15", "HunyuanVideo 1.5 VAE", "turns HunyuanVideo 1.5 clips into pixels",
+            "Comfy-Org/Hunyuan-Video-1.5", "split_files/vae/hunyuanvideo15_vae_fp16.safetensors", 2.52, HelperKind.Vae),
+        new("byt5-glyph", "byT5 glyph encoder", "reads lettering in your description for HunyuanVideo 1.5",
+            "Comfy-Org/Hunyuan-Video-1.5", "split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors", 0.44, HelperKind.TextEncoder),
+        new("gemma3-12b", "Gemma 3 12B text encoder", "reads your description for LTX-2.3",
+            "unsloth/gemma-3-12b-it-GGUF", "gemma-3-12b-it-Q4_K_M.gguf", 7.30, HelperKind.TextEncoder),
+        new("qwen3vl-4b", "Qwen3-VL 4B text encoder", "reads your description for LingBot-Video",
+            "Qwen/Qwen3-VL-4B-Instruct-GGUF", "Qwen3VL-4B-Instruct-Q4_K_M.gguf", 2.50, HelperKind.TextEncoder),
+        new("ltx23-vae-distilled", "LTX-2.3 distilled video VAE", "turns LTX-2.3 distilled clips into pixels",
+            "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-distilled_video_vae.safetensors", 1.45, HelperKind.Vae),
+        new("ltx23-vae-dev", "LTX-2.3 dev video VAE", "turns LTX-2.3 dev clips into pixels",
+            "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-dev_video_vae.safetensors", 1.45, HelperKind.Vae),
+        new("ltx23-connectors-distilled", "LTX-2.3 distilled text connectors", "connect Gemma's reading to LTX-2.3 distilled",
+            "unsloth/LTX-2.3-GGUF", "text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors", 2.31, HelperKind.TextEncoder),
+        new("ltx23-connectors-dev", "LTX-2.3 dev text connectors", "connect Gemma's reading to LTX-2.3 dev",
+            "unsloth/LTX-2.3-GGUF", "text_encoders/ltx-2.3-22b-dev_embeddings_connectors.safetensors", 2.31, HelperKind.TextEncoder),
     ];
 
     public static HelperFile? Find(string id) =>

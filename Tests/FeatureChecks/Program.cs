@@ -1211,6 +1211,99 @@ Check("Video helper files are found by their insides, and the Video Studio offer
     Require(!Find<AButton>(offline, "GetFilesBtn").IsVisible, "Without online features there's no Get button.");
     offline.Close();
 });
+Check("Video models are recognised by their insides: every Wan kind, LTX-2, HunyuanVideo 1.5 and LingBot, and files that can't film say why", () =>
+{
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
+    string V(string name) => System.IO.Path.Combine(video, name);
+    (string, long[]) Wan(long dim, long inCh) => ("blocks.0.cross_attn.q.weight", [dim, dim]);
+    (string, long[]) Patch(long dim, long inCh) => ("patch_embedding.weight", [dim, inCh, 1, 2, 2]);
+    WriteGguf(V("clip-maker.gguf"), [("general.architecture", "wan")], Patch(3072, 48), Wan(3072, 48));
+    WriteSafetensors(V("model-a.safetensors"), Patch(5120, 36), Wan(5120, 36), ("img_emb.proj.0.weight", [1280]));
+    WriteSafetensors(V("model-b.safetensors"), ("model.diffusion_model.patch_embedding.weight", [5120, 36, 1, 2, 2]), Wan(5120, 36),
+        ("model.diffusion_model.img_emb.proj.0.weight", [1280]), ("model.diffusion_model.img_emb.emb_pos", [1, 514, 1280]));
+    WriteSafetensors(V("w22_i2v_high_noise.safetensors"), Patch(5120, 36), Wan(5120, 36));
+    WriteSafetensors(V("w22_i2v_low_noise.safetensors"), Patch(5120, 36), Wan(5120, 36));
+    WriteSafetensors(V("lonely-half.safetensors"), Patch(5120, 36), Wan(5120, 36));
+    WriteSafetensors(V("guided.safetensors"), Patch(1536, 16), Wan(1536, 16), ("vace_blocks.0.x.weight", [1536, 1536]));
+    WriteSafetensors(V("talker.safetensors"), Patch(5120, 16), Wan(5120, 16), ("audio_injector.injector.0.x.weight", [5120, 5120]));
+    WriteGguf(V("ltx-2.3-22b-distilled-Q4_K_M.gguf"), [("general.architecture", "ltxv")], ("patchify_proj.weight", [4096, 128]), ("adaln_single.linear.weight", [36864, 4096]));
+    WriteSafetensorsMeta(V("hy.safetensors"), new() { ["model_type"] = "hunyuanvideo1.5_480p_i2v_step_distilled" },
+        ("byt5_in.fc1.weight", [2048, 1472]), ("double_blocks.0.img_attn_q.weight", [2048, 2048]), ("img_in.proj.weight", [2048, 65, 1, 1, 1]));
+    WriteSafetensorsMeta(V("hy-sr.safetensors"), new() { ["model_type"] = "hunyuanvideo1.5_720p_sr_distilled" },
+        ("byt5_in.fc1.weight", [2048, 1472]), ("double_blocks.0.img_attn_q.weight", [2048, 2048]));
+    WriteSafetensors(V("diffusion_pytorch_model.safetensors"), ("patch_embedder.weight", [2048, 64]), ("text_embedder.linear_1.weight", [2048, 2560]),
+        ("time_modulation.linear.weight", [12288, 2048]), ("blocks.0.attn.q.weight", [2048, 2048]));
+    WriteSafetensors(V("stray-vae.safetensors"), ("decoder.conv1.weight", [1024, 48, 3, 3, 3]));
+
+    var s = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te };
+    var look = VideoModels.Look(s);
+    VideoModels.Model M(string file) => look.Models.Single(m => m.FileName == file);
+    string Why(string file) => look.Unusable.Single(u => u.File == file).Why;
+    Require(M("clip-maker.gguf") is { Name: "Wan 2.2 5B", Tested: true, Dim: 3072 }, "A renamed 5B is still the 5B.");
+    Require(M("model-a.safetensors") is { NeedsClipVision: true, Abilities: VideoModels.Ability.FromPicture }, "Wan 2.1 I2V by its CLIP vision layers.");
+    Require(M("model-b.safetensors") is { Abilities: VideoModels.Ability.FirstLast }, "FLF2V by its first-and-last layer.");
+    var pair = look.Models.Single(m => m.HighNoisePath.Length > 0);
+    Require(pair.Path.EndsWith("low_noise.safetensors") && pair.Can(VideoModels.Ability.FromPicture) && !pair.NeedsClipVision, "Wan 2.2 14B picture halves pair up.");
+    Require(Why("lonely-half.safetensors").Contains("high_noise or low_noise"), Why("lonely-half.safetensors"));
+    Require(Why("guided.safetensors").Contains("VACE") && Why("talker.safetensors").Contains("S2V"), "VACE and S2V say they can't film yet.");
+    var ltx = M("ltx-2.3-22b-distilled-Q4_K_M.gguf");
+    Require(ltx is { Name: "LTX-2.3 distilled", FixedSteps: true, Steps: 8, Cfg: 1.0 } && ltx.Family == VideoModels.Ltx2Family && ltx.Can(VideoModels.Ability.FirstLast), $"LTX: {ltx}");
+    var hy = M("hy.safetensors");
+    Require(hy is { Abilities: VideoModels.Ability.FromPicture, FixedSteps: true } && hy.Family == VideoModels.HunyuanFamily, $"Hunyuan I2V step-distilled: {hy}");
+    Require(Why("hy-sr.safetensors").Contains("upscaler"), "The Hunyuan upscaler isn't offered.");
+    Require(M("diffusion_pytorch_model.safetensors").Family == VideoModels.LingBotFamily, "LingBot by its layers.");
+    Require(Why("stray-vae.safetensors").Contains("VAE folder"), Why("stray-vae.safetensors"));
+    Require(VideoModels.FramesFor(3, ltx.Family.Fps, ltx.Family.FrameStep) == 73, "LTX: 3 s at 24 fps is 73 frames (8n+1).");
+
+    // LTX-2.3 distilled's helper files: the distilled VAE beats the dev one, Gemma 3 12B, its connectors
+    var setup = VideoModels.SetupFor(ltx, s);
+    Require(!setup.Ready && setup.MissingIds.SequenceEqual(["ltx23-vae-distilled", "gemma3-12b", "ltx23-connectors-distilled"]), string.Join(",", setup.MissingIds));
+    Require(setup.MissingIds.All(PartDetective.DownloadIds.Contains), "Every missing id is one the online helper knows.");
+    WriteSafetensorsMeta(System.IO.Path.Combine(vae, "ltx-2.3-22b-dev_video_vae.safetensors"), new() { ["model_version"] = "2.3.0" }, ("decoder.conv_in.conv.weight", [1024, 128, 3, 3, 3]));
+    var distilledVae = WriteSafetensorsMeta(System.IO.Path.Combine(vae, "ltx-2.3-22b-distilled_video_vae.safetensors"), new() { ["model_version"] = "2.3.0" }, ("decoder.conv_in.conv.weight", [1024, 128, 3, 3, 3]));
+    var gemma = WriteGguf(System.IO.Path.Combine(te, "words.gguf"), [("general.architecture", "gemma3"), ("gemma3.embedding_length", 3840u)], ("token_embd.weight", [262208, 3840]));
+    var connectors = WriteSafetensors(System.IO.Path.Combine(te, "ltx-2.3-22b-distilled_embeddings_connectors.safetensors"),
+        ("text_embedding_projection.video_aggregate_embed.weight", [4096, 188160]), ("text_embedding_projection.audio_aggregate_embed.weight", [2048, 188160]));
+    setup = VideoModels.SetupFor(ltx, s);
+    Require(setup.Ready && setup.Vae == distilledVae && setup.Llm == gemma && setup.Connectors == connectors, $"LTX setup: {setup.Vae} {setup.Llm} {setup.Connectors}");
+    var files = setup.Files("");
+    Require(files.EmbeddingsConnectors == connectors && files.Llm == gemma && files.T5xxl == "", "The engine gets the connectors and Gemma.");
+    Require(PartDetective.Identify(connectors) is { Role: PartRole.Connectors, Width: 3840 } && PartDetective.Identify(gemma).Name == "Gemma 3 12B", "Connectors and Gemma named.");
+
+    // HunyuanVideo 1.5: its VAE, Qwen2.5-VL and byT5 (which isn't T5-XXL)
+    var byt5 = WriteSafetensors(System.IO.Path.Combine(te, "glyphs.safetensors"), ("shared.weight", [1510, 1472]), ("encoder.block.0.layer.0.SelfAttention.q.weight", [384, 1472]));
+    Require(PartDetective.Identify(byt5).Text == TextFamily.ByT5, "byT5 isn't T5-XXL.");
+    Require(VideoModels.SetupFor(hy, s).MissingIds.SequenceEqual(["vae-hunyuan15", "qwen25vl-7b"]), string.Join(",", VideoModels.SetupFor(hy, s).MissingIds));
+    var hyVae = WriteSafetensors(System.IO.Path.Combine(vae, "hv.safetensors"), ("decoder.conv_in.conv.weight", [1024, 32, 3, 3, 3]));
+    Require(PartDetective.Identify(hyVae).Vae == VaeFamily.Hunyuan15 && VideoModels.SetupFor(hy, s).Vae == hyVae, "The Hunyuan VAE is found by its 32 channels.");
+
+    // The studio films LTX at its own pace: fixed steps, 24 fps frames, a rough-guess estimate
+    File.Delete(V("clip-maker.gguf"));   // leave LTX as the only model that can film from words
+    foreach (var file in new[] { "diffusion_pytorch_model.safetensors" }) File.Delete(V(file));
+    s.VideoMode = "describe";
+    var win = new VideoStudioWindow(s, () => { }, () => Task.CompletedTask, _ => { }, () => null);
+    win.Show(); Drain();
+    Require(Find<TextBlock>(win, "ModelChipText").Text == "LTX-2.3 distilled", Find<TextBlock>(win, "ModelChipText").Text ?? "");
+    Require(!Find<Avalonia.Controls.Panel>(win, "QualityPanel").IsVisible && Find<TextBlock>(win, "SpeedUpText").Text!.Contains("8 steps"), "A distilled model shows its own steps instead of the quality choice.");
+    Require(Find<TextBlock>(win, "SizeInfoText").Text!.Contains("73 frames"), Find<TextBlock>(win, "SizeInfoText").Text ?? "");
+    if (args.Contains("--previews"))
+    {
+        var chip = Find<AButton>(win, "ModelChip");
+        chip.Flyout!.ShowAt(chip); Drain();
+        var root = TopLevel.GetTopLevel(Find<StackPanel>(win, "ModelsPanel"))!;
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick(3); Drain();
+        using (var frame = root.CaptureRenderedFrame() ?? throw new InvalidOperationException("No menu frame."))
+        {
+            var dir = System.IO.Path.Combine(AppContext.BaseDirectory, "previews"); Directory.CreateDirectory(dir);
+            frame.Save(System.IO.Path.Combine(dir, "video-models-menu.png"));
+            Console.WriteLine($"Preview: {System.IO.Path.Combine(dir, "video-models-menu.png")}");
+        }
+        chip.Flyout.Hide(); Drain();
+    }
+    win.Close();
+});
 Check("The online helper knows every helper file TalkBuddy can ask for, and reads its --get arguments", () =>
 {
     foreach (var id in PartDetective.DownloadIds)
@@ -1994,9 +2087,12 @@ static object? Invoke(object target, string method, params object?[] arguments) 
 static object? GetField(object target, string name) => target.GetType().GetField(name, BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(target);
 
 // A safetensors file with just a header: tensor names and shapes, no weights (the detective reads only that).
-static string WriteSafetensors(string path, params (string Name, long[] Shape)[] tensors)
+static string WriteSafetensors(string path, params (string Name, long[] Shape)[] tensors) => WriteSafetensorsMeta(path, null, tensors);
+
+static string WriteSafetensorsMeta(string path, Dictionary<string, string>? meta, params (string Name, long[] Shape)[] tensors)
 {
     var header = new Dictionary<string, object>();
+    if (meta is not null) header["__metadata__"] = meta;
     foreach (var (name, shape) in tensors) header[name] = new { dtype = "F16", shape, data_offsets = new[] { 0, 0 } };
     var json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(header));
     using var fs = File.Create(path);

@@ -26,7 +26,8 @@ public static class VideoStyles
     /// </summary>
     public sealed record Style(string File, string Name, Kind Kind, int Dim, string HighNoiseFile, int Steps)
     {
-        public bool Fits(VideoModels.Model model) => model.Dim == Dim;
+        /// <summary>Wan styles fit Wan models of the same width only (LTX or Hunyuan can share a width by chance).</summary>
+        public bool Fits(VideoModels.Model model) => model.IsWan && model.Dim == Dim;
     }
 
     /// <summary>Which model a width belongs to, for "Made for ..." notes.</summary>

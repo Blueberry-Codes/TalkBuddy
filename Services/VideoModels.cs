@@ -11,7 +11,8 @@ namespace TalkBuddy.Services;
 /// Video models for "Bring to life" and the Video Studio, and the helper files each one needs.
 /// Video models live in their own folder (<see cref="AppSettings.VideoModelsFolder"/>, or a "Video"
 /// folder next to the picture models); their text encoder and VAE come from the same folders the
-/// Lightbox uses. TalkBuddy knows the Wan family (2.1 and 2.2), tested with Wan 2.2 TI2V 5B on an RTX 5070.
+/// Lightbox uses. TalkBuddy knows the Wan family (2.1 and 2.2, tested with Wan 2.2 TI2V 5B on an RTX 5070), and
+/// LTX-2.3/2.5, HunyuanVideo 1.5 and LingBot-Video from their files' insides (not tried with TalkBuddy yet).
 /// </summary>
 public static class VideoModels
 {
@@ -100,64 +101,217 @@ public static class VideoModels
     public enum Ability { None = 0, Describe = 1, FromPicture = 2, FirstLast = 4 }
 
     /// <summary>
+    /// How a family of video models films: its frame rate, its frame rule (clips are n × <see cref="FrameStep"/> + 1
+    /// frames long, the VAE's time compression) and the flow shift it wants (0 lets the engine choose).
+    /// </summary>
+    public sealed record Family(string Id, string Label, double Fps, int FrameStep, double FlowShift);
+
+    public static readonly Family WanFamily = new("wan", "Wan", 16, 4, 3.0);
+    public static readonly Family Ltx2Family = new("ltx2", "LTX-2", 24, 8, 0);
+    public static readonly Family HunyuanFamily = new("hunyuan15", "HunyuanVideo 1.5", 24, 4, 0);
+    public static readonly Family LingBotFamily = new("lingbot", "LingBot-Video", 16, 4, 0);
+
+    /// <summary>The engine slot a helper file goes into.</summary>
+    public enum NeedSlot { Vae, TextEncoder, Llm, ClipVision, Connectors }
+
+    /// <summary>
+    /// One helper file a video model needs: how to tell it by its insides (<paramref name="Fits"/>, given what the
+    /// file is and its name) and, for files that can't be read, by its name; how to name it when it's missing;
+    /// and the online helper's download id (null when it can't fetch it, for example a sign-in-only file).
+    /// </summary>
+    public sealed record Need(NeedSlot Slot, string Describe, string? DownloadId, Func<PartInfo, string, Fit> Fits, Func<string, bool> NameMatch);
+
+    /// <summary>
     /// One video model as the Video Studio offers it. <see cref="Dim"/> is the model's width inside
-    /// (1536, 3072 or 5120): a style (LoRA) only fits a model of the same width.
+    /// (Wan: 1536, 3072 or 5120); a Wan style (LoRA) only fits a Wan model of the same width.
     /// Wan 2.2's 14B models come as two files (high and low noise); <see cref="HighNoisePath"/> is the first.
     /// </summary>
     public sealed record Model(string Path, string Name, Ability Abilities, int Dim, string HighNoisePath,
         bool NeedsClipVision, bool Tested)
     {
+        public Family Family { get; init; } = WanFamily;
+        /// <summary>Guidance (CFG) when no speed-up style is used.</summary>
+        public double Cfg { get; init; } = 5.0;
+        /// <summary>Steps for Balanced (Quick and Best scale it), or the steps a quick-by-design model always uses.</summary>
+        public int Steps { get; init; } = 20;
+        /// <summary>A distilled model: made for <see cref="Steps"/> steps, so the quality choice doesn't apply.</summary>
+        public bool FixedSteps { get; init; }
+        /// <summary>How many times longer than Wan 2.2 5B it paints (for the time estimate).</summary>
+        public double Speed { get; init; } = 1;
+        /// <summary>The helper files it needs.</summary>
+        public IReadOnlyList<Need> Needs { get; init; } = [];
+        /// <summary>A short extra line for the model list ("" for none).</summary>
+        public string Note { get; init; } = "";
+
         public bool Can(Ability a) => (Abilities & a) == a;
         public string FileName => System.IO.Path.GetFileName(Path);
+        public bool IsWan => Family == WanFamily;
     }
 
     private static bool Has(string name, params string[] parts) =>
         parts.Any(p => name.Contains(p, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The Wan models in the video folder, with Wan 2.2 14B high/low noise pairs joined into one.</summary>
-    public static IReadOnlyList<Model> Catalog(AppSettings s)
+    /// <summary>The video models in the folder, and the files there TalkBuddy can't film with (with why).</summary>
+    public sealed record Survey(IReadOnlyList<Model> Models, IReadOnlyList<(string File, string Why)> Unusable);
+
+    /// <summary>The video models in the video folder, with Wan 2.2 14B high/low noise pairs joined into one.</summary>
+    public static IReadOnlyList<Model> Catalog(AppSettings s) => Look(s).Models;
+
+    /// <summary>
+    /// Looks at every file in the video folder. Each is recognised by its insides (<see cref="ModelHeader"/>):
+    /// Wan by its input layer (width = size, channels = words / picture / 5B, CLIP vision and first-and-last
+    /// layers), LTX-2, HunyuanVideo 1.5 and LingBot by their own layers. Only Wan 2.2's 14B halves are told
+    /// apart by name (high and low noise are built the same). Files that can't be read keep the old name rules.
+    /// </summary>
+    public static Survey Look(AppSettings s)
     {
-        var files = Find(s).Where(IsWan).ToList();
+        var files = Find(s);
         var list = new List<Model>();
+        var unusable = new List<(string, string)>();
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var path in files)
         {
             if (used.Contains(path)) continue;
             var name = Path.GetFileName(path);
+            var header = ModelHeader.Read(path);
+            if (header is not null && !PartDetective.IsWan(header))
+            {
+                var (model, why) = OtherFamily(path, header, name);
+                if (model is not null) list.Add(model); else unusable.Add((name, why));
+                continue;
+            }
+            if (header is null && !IsWan(path)) { unusable.Add((name, "TalkBuddy couldn't read it as a video model")); continue; }
+
+            var wan = header is null ? null : WanLayout.Of(header);
             bool wan22 = Has(name, "2.2", "2_2", "wan22");
             bool high = Has(name, "high_noise", "high-noise", "highnoise", "_high", "-high", "_HN");
             bool low = Has(name, "low_noise", "low-noise", "lownoise", "_low", "-low", "_LN");
 
-            if (Has(name, "ti2v") || (wan22 && Has(name, "5b")))
+            if (wan is { Vace: true }) { unusable.Add((name, "a Wan VACE model (guided video). TalkBuddy can't film with this kind yet")); continue; }
+            if (wan is { SpeechToVideo: true }) { unusable.Add((name, "Wan 2.2 S2V (speech to video). TalkBuddy can't film with this kind yet")); continue; }
+
+            if (wan is { InChannels: 48, Dim: 3072 } || (wan is null && (Has(name, "ti2v") || (wan22 && Has(name, "5b")))))
             {
                 // Wan 2.2 TI2V 5B: words or a picture to video in one small model (tested on an RTX 5070)
-                list.Add(new Model(path, "Wan 2.2 5B", FiveBAbilities, 3072, "", false, true));
+                list.Add(WanModel(path, "Wan 2.2 5B", FiveBAbilities, 3072, "", false, true));
             }
-            else if (wan22 && (high || low))
+            else if ((high || low) && (wan is null ? wan22 : wan.Dim == 5120 && !wan.ClipVision))
             {
                 // Wan 2.2 A14B: a high noise and a low noise half that work as one model
                 var key = PairKey(name);
                 var partner = files.FirstOrDefault(f => !string.Equals(f, path, StringComparison.OrdinalIgnoreCase)
                                                         && PairKey(Path.GetFileName(f)) == key);
-                if (partner is null) continue;   // half a model can't run
+                if (partner is null)
+                {
+                    unusable.Add((name, $"half of a Wan 2.2 14B model: its {(high ? "low" : "high")} noise half isn't in the folder"));
+                    continue;
+                }
                 used.Add(partner);
                 var lowPath = low ? path : partner;
                 var highPath = low ? partner : path;
-                var abilities = Has(name, "i2v") ? Ability.FromPicture | Ability.FirstLast : Ability.Describe;
-                list.Add(new Model(lowPath, Has(name, "i2v") ? "Wan 2.2 14B (picture to video)" : "Wan 2.2 14B",
-                    abilities, 5120, highPath, false, false));
+                bool fromPicture = wan is null ? Has(name, "i2v") : wan.InChannels == 36;
+                var abilities = fromPicture ? Ability.FromPicture | Ability.FirstLast : Ability.Describe;
+                list.Add(WanModel(lowPath, fromPicture ? "Wan 2.2 14B (picture to video)" : "Wan 2.2 14B", abilities, 5120, highPath, false, false));
             }
-            else if (Has(name, "flf2v"))
-                list.Add(new Model(path, "Wan 2.1 14B first and last", Ability.FirstLast, 5120, "", true, false));
-            else if (Has(name, "i2v"))
-                list.Add(new Model(path, "Wan 2.1 14B (picture to video)", Ability.FromPicture, 5120, "", true, false));
-            else if (Has(name, "1.3b", "1_3b", "1-3b"))
-                list.Add(new Model(path, "Wan 2.1 1.3B", Ability.Describe, 1536, "", false, false));
-            else if (Has(name, "14b") || Has(name, "t2v"))
-                list.Add(new Model(path, "Wan 2.1 14B", Ability.Describe, 5120, "", false, false));
+            else if (wan is { FirstLast: true, Dim: 5120 } || (wan is null && Has(name, "flf2v")))
+                list.Add(WanModel(path, "Wan 2.1 14B first and last", Ability.FirstLast, 5120, "", true, false));
+            else if (wan is { ClipVision: true, Dim: 5120 } || (wan is null && Has(name, "i2v")))
+                list.Add(WanModel(path, "Wan 2.1 14B (picture to video)", Ability.FromPicture, 5120, "", true, false));
+            else if (wan is { InChannels: 36, Dim: 5120, ClipVision: false })
+                unusable.Add((name, "half of a Wan 2.2 14B picture model: put high_noise or low_noise in its name so TalkBuddy can pair it"));
+            else if (wan is { Dim: 1536, InChannels: 16 } || (wan is null && Has(name, "1.3b", "1_3b", "1-3b")))
+                list.Add(WanModel(path, "Wan 2.1 1.3B", Ability.Describe, 1536, "", false, false));
+            else if (wan is { Dim: 5120, InChannels: 16 } || (wan is null && (Has(name, "14b") || Has(name, "t2v"))))
+                list.Add(WanModel(path, "Wan 2.1 14B", Ability.Describe, 5120, "", false, false));
+            else
+                unusable.Add((name, "a Wan model of a kind TalkBuddy doesn't know yet"));
         }
-        return list;
+        return new Survey(list, unusable);
     }
+
+    /// <summary>What a Wan model's insides say: width, input channels and its extra layers.</summary>
+    private sealed record WanLayout(int Dim, int InChannels, bool ClipVision, bool FirstLast, bool Vace, bool SpeechToVideo)
+    {
+        public static WanLayout? Of(ModelHeader h)
+        {
+            if (h.ShapeEndingWith("patch_embedding.weight") is not { Length: 5 } p) return null;
+            return new((int)p[0], (int)p[1],
+                ClipVision: h.Has("img_emb.proj"), FirstLast: h.Has("img_emb.emb_pos"),
+                Vace: h.Has("vace_blocks"), SpeechToVideo: h.Has("audio_injector") || h.Has("casual_audio_encoder"));
+        }
+    }
+
+    private static Model WanModel(string path, string name, Ability abilities, int dim, string highNoise, bool clipVision, bool tested)
+    {
+        var needs = new List<Need> { dim == 3072 ? WanVae22 : WanVae21, Umt5 };
+        if (clipVision) needs.Add(ClipVisionH);
+        return new Model(path, name, abilities, dim, highNoise, clipVision, tested)
+        {
+            Family = WanFamily, Cfg = dim == 3072 ? 6.0 : 5.0, Steps = 20, Needs = needs,
+            Speed = dim == 5120 ? 3 : 1,   // the 14B models paint about three times slower
+        };
+    }
+
+    /// <summary>LTX-2, HunyuanVideo 1.5 and LingBot (not tried with TalkBuddy yet), or why a file can't be used.</summary>
+    private static (Model? Model, string Why) OtherFamily(string path, ModelHeader h, string name)
+    {
+        var video = PartDetective.VideoFamilyOf(h);
+        if (video is null)
+        {
+            var part = PartDetective.Identify(h, name);
+            return (null, part.Known ? $"{part.Name}, not a video model{WhereItBelongs(part)}" : "not a video model TalkBuddy knows");
+        }
+        if (video.Contains("LTX"))
+        {
+            var variant = PartDetective.LtxName(h, name);           // "LTX-2.3 distilled", "LTX-2.5 dev"...
+            bool v25 = variant.StartsWith("LTX-2.5", StringComparison.Ordinal);
+            bool distilled = variant.EndsWith("distilled", StringComparison.Ordinal);
+            var needs = new List<Need> { LtxVae(v25 ? "2.5" : "2.3", distilled) };
+            needs.Add(v25 ? Gemma4ForLtx : Gemma3);
+            if (!v25) needs.Add(LtxConnectors(distilled));
+            return (new Model(path, $"{(v25 ? "LTX-2.5" : "LTX-2.3")}{(distilled ? " distilled" : "")}",
+                Ability.Describe | Ability.FromPicture | Ability.FirstLast, 4096, "", false, false)
+            {
+                Family = Ltx2Family, Needs = needs,
+                Cfg = distilled ? 1.0 : v25 ? 3.0 : 6.0, Steps = distilled ? 8 : 30, FixedSteps = distilled,
+                Speed = distilled ? 2 : 4,
+                Note = v25 ? "Its helper files come from Lightricks on Hugging Face, which needs a free sign-in there."
+                           : "A big model (22B): on a 12 GB card it runs partly from memory, so it's slow. Makes sound too; TalkBuddy keeps the picture for now.",
+            }, "");
+        }
+        if (video.Contains("Hunyuan"))
+        {
+            var type = h.MetaText("model_type");
+            bool Is(string s) => Has(type, s) || Has(name, s);
+            if (Is("_sr") || Is("sr_distilled"))
+                return (null, "a HunyuanVideo 1.5 upscaler (it sharpens clips, it doesn't film). TalkBuddy can't use this kind yet");
+            bool i2v = Is("i2v");
+            bool stepDistilled = Is("step_distilled");
+            bool cfgDistilled = Is("cfg_distilled");
+            return (new Model(path, "HunyuanVideo 1.5" + (i2v ? " (picture to video)" : "") + (stepDistilled ? ", quick" : ""),
+                i2v ? Ability.FromPicture : Ability.Describe, 2048, "", false, false)
+            {
+                Family = HunyuanFamily, Needs = [HunyuanVae, Qwen25Vl, ByT5],
+                Cfg = stepDistilled || cfgDistilled ? 1.0 : 6.0, Steps = stepDistilled ? 8 : 30, FixedSteps = stepDistilled,
+                Speed = stepDistilled || cfgDistilled ? 2.5 : 5,
+            }, "");
+        }
+        if (video.Contains("LingBot"))
+            return (new Model(path, "LingBot-Video", Ability.Describe | Ability.FromPicture, 2048, "", false, false)
+            {
+                Family = LingBotFamily, Needs = [WanVae21, Qwen3Vl4], Cfg = 3.0, Steps = 30, Speed = 1,
+            }, "");
+        return (null, $"{video}, which TalkBuddy can't film with yet");
+    }
+
+    private static string WhereItBelongs(PartInfo part) => part.Role switch
+    {
+        PartRole.Vae or PartRole.AudioVae => ". It belongs in your VAE folder",
+        PartRole.TextEncoder or PartRole.ClipVision or PartRole.Connectors => ". It belongs in your text encoders folder",
+        PartRole.Style => ". It belongs in your styles (LoRA) folder",
+        PartRole.Painter or PartRole.AllInOne => ". It belongs in your picture models folder",
+        _ => "",
+    };
 
     /// <summary>
     /// What Wan 2.2 TI2V 5B can make. Not first and last: tried on the engine 2026-11-25, it keeps
@@ -187,43 +341,111 @@ public static class VideoModels
         public bool Ready => Missing.Length == 0;
         /// <summary>Download ids for the missing files, for the online helper's Get it.</summary>
         public IReadOnlyList<string> MissingIds { get; init; } = [];
-        public PictureModelFiles Files(string loraFolder) => new(Model.Path, DiffusionOnly: true, Vae: Vae, T5xxl: TextEncoder,
-            LoraFolder: loraFolder, ClipVision: ClipVision, HighNoiseModel: Model.HighNoisePath);
+        /// <summary>A language-model text encoder (LTX's Gemma, Hunyuan's Qwen2.5-VL, LingBot's Qwen3-VL).</summary>
+        public string Llm { get; init; } = "";
+        /// <summary>LTX-2.3's text connectors.</summary>
+        public string Connectors { get; init; } = "";
+        public PictureModelFiles Files(string loraFolder) => new(Model.Path, DiffusionOnly: true, Vae: Vae, T5xxl: TextEncoder, Llm: Llm,
+            LoraFolder: loraFolder, ClipVision: ClipVision, HighNoiseModel: Model.HighNoisePath, EmbeddingsConnectors: Connectors);
     }
 
     public static Setup SetupFor(Model m, AppSettings s)
     {
-        bool fiveB = m.Dim == 3072;
-        var vae = fiveB ? FindVae22(s) : FindVae21(s);
-        var te = FindTextEncoder(s);
-        var clip = m.NeedsClipVision ? FindClipVision(s) : "";
+        var found = new Dictionary<NeedSlot, string>();
         var missing = new List<string>();
         var ids = new List<string>();
-        if (vae.Length == 0) { missing.Add(fiveB ? "the Wan 2.2 VAE (wan2.2_vae.safetensors)" : "the Wan 2.1 VAE (wan_2.1_vae.safetensors)"); ids.Add(fiveB ? "vae-wan22" : "vae-wan21"); }
-        if (te.Length == 0) { missing.Add("the UMT5-XXL text encoder (for example umt5-xxl-encoder-Q8_0.gguf)"); ids.Add("umt5"); }
-        if (m.NeedsClipVision && clip.Length == 0) { missing.Add("the CLIP vision encoder (clip_vision_h.safetensors)"); ids.Add("clip-vision-h"); }
-        return new Setup(m, vae, te, clip, string.Join(" and ", missing)) { MissingIds = ids };
+        foreach (var need in m.Needs)
+        {
+            var path = FindFor(need, s);
+            if (path.Length > 0) found[need.Slot] = path;
+            else
+            {
+                missing.Add(need.Describe);
+                if (need.DownloadId is { } id) ids.Add(id);
+            }
+        }
+        string Get(NeedSlot slot) => found.TryGetValue(slot, out var p) ? p : "";
+        return new Setup(m, Get(NeedSlot.Vae), Get(NeedSlot.TextEncoder), Get(NeedSlot.ClipVision), string.Join(" and ", missing))
+        {
+            MissingIds = ids, Llm = Get(NeedSlot.Llm), Connectors = Get(NeedSlot.Connectors),
+        };
     }
 
-    // Helper files are found by what they are inside (PartDetective), so a renamed file still counts;
-    // files that can't be read fall back to their names. The Qwen-Image VAE is the Wan 2.1 VAE's twin,
-    // so a Wan-named one is preferred.
-    private static string FindVae22(AppSettings s) => PartDetective.BestIn(s.VaeModelsFolder,
-        (p, _) => p.Known ? (p.Role == PartRole.Vae && p.Vae == VaeFamily.Wan22 ? Fit.Right : Fit.Wrong) : Fit.Unsure,
+    // ── The helper files video models need ──────────────────────────────────
+    // Found by what they are inside (PartDetective), so a renamed file still counts; files that can't be
+    // read fall back to their names. The Qwen-Image VAE is the Wan 2.1 VAE's twin, so a Wan-named one wins.
+
+    /// <summary>The best file for a need: VAEs from the VAE folder, CLIP vision from either, the rest from the text encoders folder.</summary>
+    private static string FindFor(Need need, AppSettings s)
+    {
+        var first = need.Slot == NeedSlot.Vae ? s.VaeModelsFolder : s.TextEncodersFolder;
+        var found = PartDetective.BestIn(first, need.Fits, need.NameMatch);
+        return found.Length > 0 || need.Slot != NeedSlot.ClipVision ? found : PartDetective.BestIn(s.VaeModelsFolder, need.Fits, need.NameMatch);
+    }
+
+    private static Fit Is(PartInfo p, Func<PartInfo, bool> right) => !p.Known ? Fit.Unsure : right(p) ? Fit.Right : Fit.Wrong;
+
+    private static readonly Need WanVae22 = new(NeedSlot.Vae, "the Wan 2.2 VAE (wan2.2_vae.safetensors)", "vae-wan22",
+        (p, _) => Is(p, x => x.Role == PartRole.Vae && x.Vae == VaeFamily.Wan22),
         n => Has(n, "wan2.2", "wan_2.2", "wan22") && Has(n, "vae"));
-    private static string FindVae21(AppSettings s) => PartDetective.BestIn(s.VaeModelsFolder,
+    private static readonly Need WanVae21 = new(NeedSlot.Vae, "the Wan 2.1 VAE (wan_2.1_vae.safetensors)", "vae-wan21",
         (p, n) => PartDetective.VaeFit(VaeFamily.Wan21, forQwenImage: false, forSd3: false, p, n),
         n => Has(n, "wan2.1", "wan_2.1", "wan21") && Has(n, "vae"));
-    private static string FindTextEncoder(AppSettings s) => PartDetective.BestIn(s.TextEncodersFolder,
-        (p, _) => p.Known ? (p.Text == TextFamily.Umt5 ? Fit.Right : Fit.Wrong) : Fit.Unsure,
-        n => Has(n, "umt5"));
-    private static string FindClipVision(AppSettings s)
+    private static readonly Need Umt5 = new(NeedSlot.TextEncoder, "the UMT5-XXL text encoder (for example umt5-xxl-encoder-Q8_0.gguf)", "umt5",
+        (p, _) => Is(p, x => x.Text == TextFamily.Umt5), n => Has(n, "umt5"));
+    private static readonly Need ClipVisionH = new(NeedSlot.ClipVision, "the CLIP vision encoder (clip_vision_h.safetensors)", "clip-vision-h",
+        (p, _) => Is(p, x => x.Role == PartRole.ClipVision), n => Has(n, "clip_vision", "clip-vision", "clipvision"));
+
+    private static readonly Need HunyuanVae = new(NeedSlot.Vae, "the HunyuanVideo 1.5 VAE (hunyuanvideo15_vae_fp16.safetensors)", "vae-hunyuan15",
+        (p, _) => Is(p, x => x.Role == PartRole.Vae && x.Vae == VaeFamily.Hunyuan15), n => Has(n, "hunyuan") && Has(n, "vae"));
+    private static readonly Need ByT5 = new(NeedSlot.TextEncoder, "the byT5 glyph encoder (byt5_small_glyphxl_fp16.safetensors)", "byt5-glyph",
+        (p, _) => Is(p, x => x.Text == TextFamily.ByT5), n => Has(n, "byt5"));
+    private static readonly Need Qwen25Vl = new(NeedSlot.Llm, "the Qwen2.5-VL 7B text encoder (for example Qwen2.5-VL-7B-Instruct.Q8_0.gguf)", "qwen25vl-7b",
+        (p, _) => Is(p, x => x.Text == TextFamily.Qwen25Vl), n => Has(n, "qwen2.5-vl", "qwen2.5_vl", "qwen_2.5_vl", "qwen25vl", "qwen25_vl"));
+    private static readonly Need Qwen3Vl4 = new(NeedSlot.Llm, "the Qwen3-VL 4B text encoder (for example Qwen3VL-4B-Instruct-Q4_K_M.gguf)", "qwen3vl-4b",
+        (p, _) => Is(p, x => x.Text == TextFamily.Qwen3Vl && x.Width is 0 or 2560), n => Has(n, "qwen3vl", "qwen3-vl", "qwen3_vl") && Has(n, "4b"));
+    private static readonly Need Gemma3 = new(NeedSlot.Llm, "Gemma 3 12B (for example gemma-3-12b-it-Q4_K_M.gguf)", "gemma3-12b",
+        (p, _) => !p.Known ? Fit.Unsure
+                : p.Text == TextFamily.Gemma3 && p.Width is 0 or 3840 ? Fit.Right
+                : p.Text == TextFamily.Gemma && p.Width is 0 or 3840 ? Fit.Likely : Fit.Wrong,
+        n => Has(n, "gemma-3", "gemma3", "gemma_3") && Has(n, "12b"));
+    private static readonly Need Gemma4ForLtx = new(NeedSlot.Llm,
+        "LTX-2.5's own Gemma 4 12B (gemma4-12b-with-proj-ltx-2.5-bf16.safetensors from Lightricks/LTX-2.5, which needs a free Hugging Face sign-in)", null,
+        (p, n) => !p.Known ? Fit.Unsure
+                : p.Text == TextFamily.Gemma4 ? (Has(n, "ltx") || Has(n, "proj") ? Fit.Right : Fit.Likely)
+                : p.Text == TextFamily.Gemma ? Fit.Likely : Fit.Wrong,
+        n => Has(n, "gemma4", "gemma-4") && Has(n, "ltx"));
+
+    /// <summary>An LTX video VAE of the right version; the one made for the same kind (dev or distilled) fits best.</summary>
+    private static Need LtxVae(string version, bool distilled) => new(NeedSlot.Vae,
+        version == "2.5"
+            ? "the LTX-2.5 video VAE (ltx-2.5-video-vae-conv-bf16.safetensors from Lightricks/LTX-2.5, which needs a free Hugging Face sign-in)"
+            : $"the LTX-2.3 {(distilled ? "distilled" : "dev")} video VAE (ltx-2.3-22b-{(distilled ? "distilled" : "dev")}_video_vae.safetensors)",
+        version == "2.5" ? null : distilled ? "ltx23-vae-distilled" : "ltx23-vae-dev",
+        (p, n) => !p.Known ? Fit.Unsure : p.Role == PartRole.Vae && p.Vae == VaeFamily.Ltx2 ? LtxFit(p.Name, n, version, distilled) : Fit.Wrong,
+        n => Has(n, "ltx") && Has(n, version) && Has(n, "vae") && !Has(n, "audio"));
+
+    /// <summary>LTX-2.3's text connectors, made with the model (dev and distilled each have their own).</summary>
+    private static Need LtxConnectors(bool distilled) => new(NeedSlot.Connectors,
+        $"the LTX-2.3 {(distilled ? "distilled" : "dev")} text connectors (ltx-2.3-22b-{(distilled ? "distilled" : "dev")}_embeddings_connectors.safetensors)",
+        distilled ? "ltx23-connectors-distilled" : "ltx23-connectors-dev",
+        (p, n) => !p.Known ? Fit.Unsure : p.Role == PartRole.Connectors ? LtxFit(p.Name, n, "2.3", distilled) : Fit.Wrong,
+        n => Has(n, "ltx") && Has(n, "connector"));
+
+    /// <summary>Right when version and kind match, Likely when the kind can't be told or differs, Wrong for another version.</summary>
+    private static Fit LtxFit(string partName, string fileName, string version, bool distilled)
     {
-        static Fit IsClipVision(PartInfo p, string _) => p.Known ? (p.Role == PartRole.ClipVision ? Fit.Right : Fit.Wrong) : Fit.Unsure;
-        static bool Named(string n) => Has(n, "clip_vision", "clip-vision", "clipvision");
-        var found = PartDetective.BestIn(s.TextEncodersFolder, IsClipVision, Named);
-        return found.Length > 0 ? found : PartDetective.BestIn(s.VaeModelsFolder, IsClipVision, Named);
+        bool Mentions(string s) => partName.Contains(s, StringComparison.OrdinalIgnoreCase) || fileName.Contains(s, StringComparison.OrdinalIgnoreCase);
+        var other = version == "2.5" ? "2.3" : "2.5";
+        if (Mentions("LTX-" + other) && !Mentions("LTX-" + version)) return Fit.Wrong;
+        bool kindKnown = Mentions("distilled") || Mentions("dev");
+        bool kindMatches = distilled ? Mentions("distilled") : Mentions("dev") && !Mentions("distilled");
+        return kindKnown && kindMatches ? Fit.Right : Fit.Likely;
     }
+
+    private static string FindVae22(AppSettings s) => FindFor(WanVae22, s);
+    private static string FindVae21(AppSettings s) => FindFor(WanVae21, s);
+    private static string FindTextEncoder(AppSettings s) => FindFor(Umt5, s);
 
     // ── Shapes and sizes ────────────────────────────────────────────────────
 
@@ -267,14 +489,14 @@ public static class VideoModels
     /// Painting grows with steps and with pixels times latent frames (a bit faster than linearly);
     /// developing the frames grows with length. Past about 9 million pixel-frames the card runs
     /// short of memory and everything slows sharply (the 1280x704 3 s run took twice the trend).
-    /// The 14B models paint about three times slower.
+    /// The 14B models paint about three times slower; other families carry their own guess (<see cref="Model.Speed"/>).
     /// </summary>
     public static double EstimateMinutes(int width, int height, int frames, int steps, Model? model)
     {
-        double latentFrames = (frames - 1) / 4.0 + 1;
+        double latentFrames = (frames - 1) / (double)(model?.Family.FrameStep ?? 4) + 1;
         double tokens = width * (double)height / 1e6 * latentFrames;        // millions
         double painting = steps * 0.58 * Math.Pow(tokens / 2.0, 1.23);
-        if (model is { Dim: 5120 }) painting *= 3;
+        painting *= model?.Speed ?? 1;   // Wan 14B about 3x; other families are rough guesses until tried
         double developing = 3.1 * latentFrames + 4.4 * tokens;
         double crowded = 1 + Math.Max(0, tokens - 9) * 0.42;
         return (5 + painting + developing) * crowded / 60.0;

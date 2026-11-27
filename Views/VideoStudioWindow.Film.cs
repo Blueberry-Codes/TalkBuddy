@@ -72,7 +72,7 @@ public partial class VideoStudioWindow
         int addFrames = FramesForChoice();
         int steps = Steps();
         var fast = ActiveSpeedUp();
-        double cfg = fast is not null ? 1.0 : model.Dim == 3072 ? 6.0 : 5.0;
+        double cfg = fast is not null ? 1.0 : model.Cfg;
         long seed = long.TryParse(SeedBox.Text?.Trim(), out var typed) && typed > 0 ? typed : Random.Shared.NextInt64(1, int.MaxValue);
         var mode = _mode;
         var baseTake = mode == "keep" ? _selected : null;
@@ -110,20 +110,22 @@ public partial class VideoStudioWindow
             if (endPicture is not null)
                 end = await Task.Run(() => FitPngBase64(endPicture, w, h), ct);
 
+            // The family's own frame rate and flow shift (Wan 16 fps and 3.0; the others let the engine choose the shift)
+            var sample = new JsonObject
+            {
+                ["sample_method"] = "euler",
+                ["sample_steps"] = steps,
+                ["guidance"] = new JsonObject { ["txt_cfg"] = cfg },
+            };
+            if (model.Family.FlowShift > 0) sample["flow_shift"] = model.Family.FlowShift;
             var request = new JsonObject
             {
                 ["prompt"] = prompt,
                 ["negative_prompt"] = negative,
                 ["width"] = w, ["height"] = h, ["seed"] = seed,
-                ["video_frames"] = addFrames, ["fps"] = 16,
+                ["video_frames"] = addFrames, ["fps"] = model.Family.Fps,
                 ["output_format"] = "webp",
-                ["sample_params"] = new JsonObject
-                {
-                    ["sample_method"] = "euler",
-                    ["sample_steps"] = steps,
-                    ["flow_shift"] = 3.0,
-                    ["guidance"] = new JsonObject { ["txt_cfg"] = cfg },
-                },
+                ["sample_params"] = sample,
             };
             if (init is not null) request["init_image"] = init;
             if (end is not null) request["end_image"] = end;
@@ -180,7 +182,7 @@ public partial class VideoStudioWindow
 
             var take = new Take
             {
-                Path = path, N = n, Mode = mode, Prompt = prompt, Width = w, Height = h, Frames = frames, Fps = result.Fps > 0 ? result.Fps : 16,
+                Path = path, N = n, Mode = mode, Prompt = prompt, Width = w, Height = h, Frames = frames, Fps = result.Fps > 0 ? result.Fps : model.Family.Fps,
                 Seed = seed, Styles = styleUses, ContinuesN = baseTake?.N ?? 0, Joins = joins, Thumb = thumb,
             };
             _takes.Add(take);

@@ -189,9 +189,14 @@ public partial class VideoStudioWindow : Window
     /// <summary>The model this tab films with (picked by itself), or null when none can.</summary>
     private VideoModels.Model? CurrentModel => VideoModels.Pick(_models, NeedFor(_mode), _settings.LastVideoModelName);
 
+    /// <summary>Files in the video folder that aren't usable video models, with why (shown in the model menu).</summary>
+    private IReadOnlyList<(string File, string Why)> _unusable = [];
+
     private void Rescan()
     {
-        _models = VideoModels.Catalog(_settings);
+        var survey = VideoModels.Look(_settings);
+        _models = survey.Models;
+        _unusable = survey.Unusable;
         _styles = VideoStyles.Find(_settings);
         RefreshModel();
         RefreshStylesUi();
@@ -226,7 +231,11 @@ public partial class VideoStudioWindow : Window
             if (!m.Tested) note += " · not tried with TalkBuddy yet";
             var box = new StackPanel { Spacing = 3 };
             var top = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
-            top.Children.Add(new TextBlock { Text = m.Name, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = Res("TextPrimary") });
+            top.Children.Add(new TextBlock
+            {
+                Text = m.Name, FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = Res("TextPrimary"),
+                TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 10, 0),   // long names wrap instead of running under the chip
+            });
             var chip = new TextBlock
             {
                 Text = setup.Ready ? "Ready" : "Needs files", FontSize = 10.5, FontWeight = FontWeight.SemiBold,
@@ -236,13 +245,24 @@ public partial class VideoStudioWindow : Window
             top.Children.Add(chip);
             box.Children.Add(top);
             box.Children.Add(new TextBlock { Text = note, Classes = { "hint" } });
-            if (!setup.Ready) box.Children.Add(new TextBlock { Text = "Also needs " + setup.Missing + ".", Classes = { "hint" }, Foreground = new SolidColorBrush(Color.Parse("#E8B54A")) });
+            if (m.Note.Length > 0) box.Children.Add(new TextBlock { Text = m.Note, Classes = { "hint" }, TextWrapping = TextWrapping.Wrap });
+            if (!setup.Ready) box.Children.Add(new TextBlock { Text = "Also needs " + setup.Missing + ".", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#E8B54A")) });
             ModelsPanel.Children.Add(new Border
             {
                 Child = box, Padding = new Thickness(12, 9), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
                 Background = current ? Res("AccentSoftBg") : Brushes.Transparent,
                 BorderBrush = current ? Res("AccentBorder") : Res("GlassEdge"),
             });
+        }
+        if (_unusable.Count > 0)
+        {
+            // Files that are here but can't film: say what they are instead of leaving them out silently
+            ModelsPanel.Children.Add(new TextBlock { Text = "Also in the folder", Classes = { "label" }, Margin = new Thickness(0, 6, 0, 0) });
+            foreach (var (file, why) in _unusable)
+                ModelsPanel.Children.Add(new TextBlock
+                {
+                    Text = $"{file}: {why}.", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap,
+                });
         }
         ModelsPanel.Children.Add(new TextBlock { Text = "TalkBuddy picks the right model for each tab by itself.", Classes = { "hint" } });
         if (GetModelsRequested is not null)
@@ -444,12 +464,29 @@ public partial class VideoStudioWindow : Window
 
     // ── Length, quality, the estimate ───────────────────────────────────────
 
-    private int FramesForChoice() => VideoModels.FramesFor(_seconds);
+    /// <summary>Frames for the chosen length at the model's own speed and frame rule (Wan 16 fps 4n+1, LTX 24 fps 8n+1...).</summary>
+    private int FramesForChoice()
+    {
+        var family = CurrentModel?.Family ?? VideoModels.WanFamily;
+        return VideoModels.FramesFor(_seconds, family.Fps, family.FrameStep);
+    }
 
+    /// <summary>
+    /// Steps for this clip: a speed-up style's, a quick-by-design model's own, or the model's Balanced
+    /// count scaled for Quick and Best (Wan: 12, 20, 30).
+    /// </summary>
     private int Steps()
     {
         if (ActiveSpeedUp() is { } fast) return fast.Steps;
-        return _quality switch { "quick" => 12, "best" => 30, _ => 20 };
+        var model = CurrentModel;
+        if (model is { FixedSteps: true }) return model.Steps;
+        int balanced = model?.Steps ?? 20;
+        return _quality switch
+        {
+            "quick" => (int)Math.Round(balanced * 0.6),
+            "best" => (int)Math.Round(balanced * 1.5),
+            _ => balanced,
+        };
     }
 
     private void LenBtn_Click(object? sender, RoutedEventArgs e)
@@ -474,9 +511,11 @@ public partial class VideoStudioWindow : Window
         foreach (var (btn, q) in new[] { (QuickBtn, "quick"), (BalancedBtn, "balanced"), (BestBtn, "best") }) btn.Classes.Set("on", q == _quality);
 
         var fast = ActiveSpeedUp();
-        QualityPanel.IsVisible = fast is null;
-        SpeedUpText.IsVisible = fast is not null;
+        var quickModel = fast is null && CurrentModel is { FixedSteps: true } m ? m : null;
+        QualityPanel.IsVisible = fast is null && quickModel is null;
+        SpeedUpText.IsVisible = fast is not null || quickModel is not null;
         if (fast is not null) SpeedUpText.Text = $"{fast.Name} speeds it up: {fast.Steps} steps";
+        else if (quickModel is not null) SpeedUpText.Text = $"{quickModel.Name} is made to be quick: {quickModel.Steps} steps";
 
         RefreshKeep();
         SizeInfoText.Text = SizeInfo();
@@ -502,9 +541,11 @@ public partial class VideoStudioWindow : Window
         {
             var (w, h) = TargetSize();
             int frames = FramesForChoice();
-            EstimateText.Text = VideoModels.FormatEstimate(VideoModels.EstimateMinutes(w, h, frames, Steps(), model))
-                .Replace("about", "About") + " on an RTX 5070-class card"
-                + (VideoModels.IsHeavy(w, h, frames) ? ". Big clip: shorter or smaller is much quicker" : "");
+            var estimate = VideoModels.FormatEstimate(VideoModels.EstimateMinutes(w, h, frames, Steps(), model));
+            EstimateText.Text = model is { Tested: false } && !model.IsWan
+                ? $"A rough guess: {estimate} on an RTX 5070-class card (this model hasn't been timed with TalkBuddy yet)"
+                : estimate.Replace("about", "About") + " on an RTX 5070-class card"
+                  + (VideoModels.IsHeavy(w, h, frames) ? ". Big clip: shorter or smaller is much quicker" : "");
         }
     }
 
