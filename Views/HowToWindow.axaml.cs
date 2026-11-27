@@ -452,12 +452,14 @@ public partial class HowToWindow : Window
             """
             Short descriptions often make plain pictures. TalkBuddy can expand yours with detail about light, setting and style before painting.
 
-            For /picture in chat (Settings, Pictures, "Prompt enhancement for /picture"):
-            • Off: your words are painted exactly as typed.
+            For /picture in chat and for the Video Studio (Settings, Pictures, "Prompt enhancement for /picture and videos"):
+            • Off: your words are used exactly as typed.
             • By the soul: the soul you're talking with rewrites the description in its own way. Results vary with its personality, which can be half the fun.
-            • Professional: a neutral picture-writer expands it the same way whoever you're talking with.
+            • Professional: a neutral writer expands it the same way whoever you're talking with.
 
-            The expanded description is shown under the picture. If the chat model isn't loaded or takes too long, TalkBuddy simply paints your own words.
+            The expanded description is shown under the picture. If the chat model isn't loaded or takes too long, TalkBuddy simply uses your own words.
+
+            Video models gain the most from it: they follow a detailed description, told in order, far better than a short idea. In the Video Studio each take shows the description it was filmed from, and "Reuse words" puts it back in the box so you can change it. Descriptions of 60 words or more are filmed as written. If the chat model is resting to make room for a video, it wakes for a moment to write the description (the same words again reuse the last description).
 
             In the Lightbox, the "enhance" button does the same for the prompt box, using the loaded chat model. Check the result, edit if you like, then Develop.
             """),

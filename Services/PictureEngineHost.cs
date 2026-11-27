@@ -252,6 +252,7 @@ public sealed class PictureEngineHost : IDisposable
             jobId = JsonNode.Parse(body)?["id"]?.GetValue<string>()
                 ?? throw new InvalidOperationException("The picture engine didn't return a job.");
         }
+        AppendLog(JobMark + jobId);
 
         string lastStage = "";
         int lastPreviewStep = -1;
@@ -267,7 +268,7 @@ public sealed class PictureEngineHost : IDisposable
             {
                 Files = null;
                 WriteLogFile();
-                throw new InvalidOperationException(ExplainFailure() ?? "The picture engine stopped while painting.");
+                throw Failure(ExplainFailure() ?? "The picture engine stopped while painting.");
             }
 
             JsonNode? job;
@@ -306,7 +307,7 @@ public sealed class PictureEngineHost : IDisposable
                     var msg = job?["error"]?["message"]?.GetValue<string>() ?? "";
                     await Task.Delay(200);   // let the last log lines arrive
                     WriteLogFile();
-                    throw new InvalidOperationException(ExplainFailure() ?? ExplainError(msg) ?? $"The picture engine couldn't paint this: {msg}");
+                    throw Failure(ExplainFailure() ?? ExplainError(msg) ?? $"The picture engine couldn't paint this: {msg}");
             }
             await Task.Delay(status == "queued" ? 300 : 200);
         }
@@ -356,12 +357,39 @@ public sealed class PictureEngineHost : IDisposable
         return string.IsNullOrWhiteSpace(body) ? null : $"The picture engine said: {body.Trim()}";
     }
 
+    private const string JobMark = "[TalkBuddy] job ";
+
+    /// <summary>The log since the last job started (all of it before the first job).</summary>
+    private string LogSinceJob()
+    {
+        var log = LogTail(60_000);
+        int i = log.LastIndexOf(JobMark, StringComparison.Ordinal);
+        return i >= 0 ? log[i..] : log;
+    }
+
+    private static readonly string[] MemoryWords =
+    [
+        "out of memory", "cudaMalloc failed", "failed to allocate", "ggml_gallocr",
+        // 2026-11-27: weights the last LTX job left on the card starved Gemma on the next one
+        "cannot make enough memory available", "allocated capacity check",
+    ];
+
+    /// <summary>True when the last job failed because the graphics card ran short of memory.</summary>
+    public bool RanShortOfMemory()
+    {
+        var log = LogSinceJob();
+        return MemoryWords.Any(w => log.Contains(w, StringComparison.OrdinalIgnoreCase));
+    }
+
+    private InvalidOperationException Failure(string message) =>
+        RanShortOfMemory() ? new PictureEngineMemoryException(message) : new InvalidOperationException(message);
+
     /// <summary>Turns the engine's last words into a sentence people can act on.</summary>
     public string? ExplainFailure()
     {
-        var log = LogTail(20_000);
+        var log = LogSinceJob();
         bool Has(string s) => log.Contains(s, StringComparison.OrdinalIgnoreCase);
-        if (Has("out of memory") || Has("cudaMalloc failed") || Has("failed to allocate") || Has("ggml_gallocr"))
+        if (RanShortOfMemory())
             return "The picture didn't fit in your graphics card's memory. Try a smaller size, turn on Low VRAM in the Painting with menu, or use a smaller model.";
         if (Has("not in model file") || Has("missing tensor") || Has("tensor") && Has("not found"))
             return "This model needs different helper files (text encoder or VAE). Check the encoder and VAE in the Painting with menu.";
@@ -372,3 +400,9 @@ public sealed class PictureEngineHost : IDisposable
         return null;
     }
 }
+
+/// <summary>
+/// The engine ran short of graphics memory. Often a fresh start fixes it (weights a finished job left on
+/// the card); callers can restart the engine and try once more.
+/// </summary>
+public sealed class PictureEngineMemoryException(string message) : InvalidOperationException(message);

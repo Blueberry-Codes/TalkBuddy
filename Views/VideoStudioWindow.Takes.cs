@@ -29,6 +29,9 @@ public partial class VideoStudioWindow
         public int N { get; init; }
         public string Mode { get; init; } = "describe";
         public string Prompt { get; init; } = "";
+        /// <summary>The description it was filmed from when prompt enhancement rewrote the words, and who wrote it.</summary>
+        public string? Description { get; init; }
+        public string? DescribedBy { get; init; }
         public int Width { get; init; }
         public int Height { get; init; }
         public int Frames { get; set; }
@@ -125,7 +128,9 @@ public partial class VideoStudioWindow
                 Theme = ThemeOf("HearthRow"), Content = row, Padding = new Thickness(8),
                 HorizontalAlignment = HorizontalAlignment.Stretch, HorizontalContentAlignment = HorizontalAlignment.Stretch,
             };
-            ToolTip.SetTip(select, string.IsNullOrWhiteSpace(take.Prompt) ? Path.GetFileName(take.Path) : take.Prompt);
+            var tip = string.IsNullOrWhiteSpace(take.Prompt) ? Path.GetFileName(take.Path) : take.Prompt;
+            if (take.Description is { Length: > 0 } filmedFrom) tip += $"\n\n{take.DescribedBy ?? "Detailed description"}: {filmedFrom}";
+            ToolTip.SetTip(select, new TextBlock { Text = tip, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
             select.Click += (_, _) => { if (!ReferenceEquals(_selected, take)) SelectTake(take); };
             card.Children.Add(select);
 
@@ -140,8 +145,32 @@ public partial class VideoStudioWindow
                 show.Click += (_, _) => OpenFolder(Path.GetDirectoryName(take.Path) ?? AlbumFolder, take.Path);
                 var del = SmallIconButton("IconTrash", "Delete this take (it goes to the Recycle Bin)");
                 del.Click += (_, _) => DeleteTake(take);
-                actions.Children.Add(keep); actions.Children.Add(last); actions.Children.Add(show); actions.Children.Add(del);
+                actions.Children.Add(keep); actions.Children.Add(last);
+                if ((take.Description ?? take.Prompt) is { Length: > 0 })
+                {
+                    var reuse = SmallPill("IconCopy", "Reuse words", take.Description is null
+                        ? "Put this take's words back in the box, to change them or film again"
+                        : "Put the description this take was filmed from in the box, to change it or film it again", on: false);
+                    reuse.Click += (_, _) => ReuseWords(take);
+                    actions.Children.Add(reuse);
+                }
+                actions.Children.Add(show); actions.Children.Add(del);
                 card.Children.Add(actions);
+
+                // What prompt enhancement turned the words into: this is what the video model was given
+                if (take.Description is { Length: > 0 } description)
+                {
+                    var said = new StackPanel { Spacing = 3, Margin = new Thickness(12, 0, 12, 10) };
+                    said.Children.Add(new TextBlock { Text = take.DescribedBy ?? "Detailed description", FontSize = 11.5, Foreground = Res("TextAccent") });
+                    var body = new TextBlock
+                    {
+                        Text = description, Classes = { "hint" }, FontSize = 11.5, TextWrapping = TextWrapping.Wrap,
+                        MaxLines = 5, TextTrimming = TextTrimming.CharacterEllipsis,
+                    };
+                    ToolTip.SetTip(body, new TextBlock { Text = description, TextWrapping = TextWrapping.Wrap, MaxWidth = 420 });
+                    said.Children.Add(body);
+                    card.Children.Add(said);
+                }
             }
             TakesList.Children.Add(new Border
             {
@@ -184,6 +213,18 @@ public partial class VideoStudioWindow
         RefreshAlbum();
     }
 
+    /// <summary>"Reuse words": what the take was filmed from goes back in the box (long descriptions are then filmed as written).</summary>
+    private void ReuseWords(Take take)
+    {
+        if (IsWorking) return;
+        PromptBox.Text = take.Description ?? take.Prompt;
+        PromptBox.CaretIndex = PromptBox.Text.Length;
+        PromptBox.Focus();
+        SetStatus(take.Description is null
+            ? $"Take {take.N}'s words are in the box."
+            : $"The description Take {take.N} was filmed from is in the box. Change anything you like; long descriptions are filmed as written.");
+    }
+
     /// <summary>"Last frame": the take's last frame becomes the start picture of a new clip.</summary>
     private async Task UseLastFrameAsync(Take take)
     {
@@ -219,6 +260,7 @@ public partial class VideoStudioWindow
             Path = path, N = _nextTakeNumber++, Mode = recipe?.Mode ?? "picture", Prompt = recipe?.Prompt ?? "",
             Width = info.Value.Width, Height = info.Value.Height, Frames = info.Value.Frames, Fps = recipe?.Fps ?? 16, Seed = recipe?.Seed ?? 0,
             Styles = recipe?.Styles?.ToList() ?? [], Thumb = thumb, FromAlbum = true,
+            Description = recipe?.Description, DescribedBy = recipe?.DescribedBy,
         };
         _takes.Add(take);
         SelectTake(take);

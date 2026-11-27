@@ -46,6 +46,7 @@ public partial class ModelDownloaderWindow : Window
     private readonly SharedSettings     _settings;
     private readonly string?            _prefilledUrl;
     private readonly HelperFile?        _helper;     // a helper file TalkBuddy asked for: its kind is known, not guessed
+    private bool _helperDone;                        // that helper file is in: the button closes the window
     private bool                        _isDownloading;
     private CancellationTokenSource?    _dlCts;
 
@@ -363,6 +364,7 @@ public partial class ModelDownloaderWindow : Window
             _dlCts?.Cancel();
             return;
         }
+        if (_helperDone) { Close(); return; }
 
         var url = UrlBox.Text?.Trim() ?? "";
         var urlError = ValidateUrl(url);
@@ -397,6 +399,12 @@ public partial class ModelDownloaderWindow : Window
                             "into the same folder" + (piece.Kind == SplitParts.Kind.ByteSplit
                                 ? "; this helper joins them when you download them with it." : "; TalkBuddy lists them as one model."));
                 SetStatus($"Downloaded to {folder}");
+                if (_helper is not null)
+                {
+                    // Said where the person is looking, so a finished window doesn't still ask for Download
+                    _helperDone = true;
+                    HelperNote.Text = $"Done. The {_helper.Title} is in {folder}. You can close this window; TalkBuddy picks it up by itself.";
+                }
             }
             else
             {
@@ -470,6 +478,7 @@ public partial class ModelDownloaderWindow : Window
             _dlCts?.Dispose();
             _dlCts = null;
             SetDownloadingState(false);
+            if (_helperDone) ActionBtn.Content = "Close";
         }
     }
 

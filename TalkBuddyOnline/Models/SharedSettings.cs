@@ -19,7 +19,7 @@ public class SharedSettings
     /// <summary>Where TalkBuddy's Lightbox looks for VAEs (its VAE folder, else the picture models folder).</summary>
     public string VaeFolder => !string.IsNullOrWhiteSpace(VaeModelsFolder) ? VaeModelsFolder : ImageModelsFolder;
 
-    /// <summary>Where "Bring to life" looks for video models: its own folder, else "Video" next to the picture models.</summary>
+    /// <summary>Where the Video Studio and Bring to life look for video models: its own folder, else "Video" next to the picture models.</summary>
     public string VideoFolder
     {
         get

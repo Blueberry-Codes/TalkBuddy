@@ -140,7 +140,7 @@
                         <RadioButton x:Name="RbVideo" GroupName="ModelType" Click="TypeChanged">
                             <StackPanel>
                                 <TextBlock Classes="kind" Text="Video model"/>
-                                <TextBlock Classes="what" Text="For Bring to life: Wan models"/>
+                                <TextBlock Classes="what" Text="For the Video Studio: Wan, LTX-2, HunyuanVideo 1.5, LingBot"/>
                             </StackPanel>
                         </RadioButton>
                         <RadioButton x:Name="RbVae" GroupName="ModelType" Click="TypeChanged">

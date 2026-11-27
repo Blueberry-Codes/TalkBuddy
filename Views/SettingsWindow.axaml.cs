@@ -256,9 +256,9 @@ public partial class SettingsWindow : Window
         if (PictureEnhanceDesc is null) return;
         PictureEnhanceDesc.Text = PictureEnhanceCombo.SelectedIndex switch
         {
-            1 => "Before painting, the soul rewrites your description in its own voice and taste. Results vary with its personality, which is half the fun. Needs a chat model loaded.",
-            2 => "Before painting, your description is rewritten as a detailed, neutral prompt: the same style whichever soul you're talking with. Needs a chat model loaded.",
-            _ => "Pictures are painted from exactly what you type after /picture.",
+            1 => "Before painting a /picture or filming in the Video Studio, the soul rewrites your description in its own voice and taste. Results vary with its personality, which is half the fun. Needs a chat model loaded.",
+            2 => "Before painting a /picture or filming in the Video Studio, your description is rewritten as a detailed, neutral one (for videos: how everything looks, then what happens, in order). The same style whichever soul you're talking with. Needs a chat model loaded.",
+            _ => "Pictures and videos are made from exactly the words you type.",
         };
     }
 

@@ -2,6 +2,7 @@ using System.Threading.Tasks;
 using Avalonia.Interactivity;
 using TalkBuddy.Backends;
 using TalkBuddy.Helpers;
+using TalkBuddy.Services;
 
 namespace TalkBuddy.Views;
 
@@ -34,6 +35,7 @@ public partial class MainWindow
             OpenLightboxRequested = OpenImageStudio,
             GetModelsRequested = CompanionAvailable ? () => LaunchCompanion() : null,
             GetHelperFilesRequested = CompanionAvailable ? GetHelperFiles : null,
+            DescribeRequested = DescribeVideoAsync,
         };
         if (picture is not null) win.UsePicture(picture);
         _videoStudio = win;
@@ -64,6 +66,51 @@ public partial class MainWindow
             await Task.Run(local.UnloadModel);
             _videoPausedChat = true;
         }
+    }
+
+    /// <summary>Descriptions written this session, so another take of the same words doesn't wake the chat model again.</summary>
+    private readonly Dictionary<string, string> _videoDescriptions = new();
+
+    /// <summary>
+    /// Prompt enhancement for the Video Studio (the same setting as /picture). The studio calls this while it holds the
+    /// graphics card, so no chat turn can start meanwhile. If the studio rested the chat model for an earlier take, it
+    /// wakes for the rewrite and the take rests it again before filming. Never throws except when cancelled.
+    /// </summary>
+    internal async Task<VideoDescription> DescribeVideoAsync(VideoDescribeRequest request, Action<string> stage, CancellationToken ct)
+    {
+        var setting = _settings.PictureEnhancement;
+        if (!VideoPromptWriter.IsOn(setting)) return new(null, null);
+        bool bySoul = setting == "Soul";
+        var soulName = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
+        var by = bySoul ? $"{soulName}'s description" : "Detailed description";
+        var system = VideoPromptWriter.Instruction(bySoul, _souls.Active?.SystemPrompt);
+        var ask = VideoPromptWriter.Request(request);
+        var key = system + "\n\n" + ask;
+        if (_videoDescriptions.TryGetValue(key, out var known)) return new(known, by);
+
+        if (_backend is not { } backend || !_modelLoaded)
+            return new(null, null, "no chat model is loaded to write a detailed description");
+        if (backend is ILocalModelBackend { IsModelLoaded: false } local)
+        {
+            if (string.IsNullOrEmpty(_settings.LastModelPath))
+                return new(null, null, "no chat model is loaded to write a detailed description");
+            stage("Waking the chat model to write the description…");
+            try
+            {
+                using (BeginLoadingCard(_settings.LastModelPath))
+                    await local.LoadModelAsync(_settings.LastModelPath, ct);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException) { }
+            ct.ThrowIfCancellationRequested();
+            if (!local.IsModelLoaded) return new(null, null, "the chat model couldn't wake up to write a description");
+        }
+
+        stage(bySoul ? $"{soulName} is describing the clip…" : "Writing a detailed description…");
+        var text = await WriteDescriptionAsync(backend, system, ask, ct);
+        if (text is null) return new(null, null, "the chat model couldn't write a description just now");
+        if (_videoDescriptions.Count >= 32) _videoDescriptions.Clear();
+        _videoDescriptions[key] = text;
+        return new(text, by);
     }
 
     /// <summary>Why the Video Studio can't film right now, or null when the card is free for it.</summary>

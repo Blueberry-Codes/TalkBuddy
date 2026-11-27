@@ -309,7 +309,7 @@
                         <StackPanel>
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel>
-                                    <TextBlock Text="Prompt enhancement for /picture" Classes="title"/>
+                                    <TextBlock Text="Prompt enhancement for /picture and videos" Classes="title"/>
                                     <TextBlock x:Name="PictureEnhanceDesc" Classes="desc"/>
                                 </StackPanel>
                                 <ComboBox x:Name="PictureEnhanceCombo" Grid.Column="1" Width="200" VerticalAlignment="Center" Margin="16,0,0,0"

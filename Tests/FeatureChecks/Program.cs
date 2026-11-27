@@ -1211,6 +1211,57 @@ Check("Video helper files are found by their insides, and the Video Studio offer
     Require(!Find<AButton>(offline, "GetFilesBtn").IsVisible, "Without online features there's no Get button.");
     offline.Close();
 });
+Check("The picture engine host tells a job that ran short of graphics memory from other failures, job by job", () =>
+{
+    // The live test 2026-11-27: the third LTX take in a row failed with "prompt encoding failed" because the
+    // previous take's weights were still on the card; the Video Studio now restarts the engine once on this
+    using var host = new PictureEngineHost();
+    var append = typeof(PictureEngineHost).GetMethod("AppendLog", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    void Log(string line) => append.Invoke(host, [line]);
+    Log("[TalkBuddy] job 1");
+    Log("[I] sampling completed, taking 35.21s");
+    Require(!host.RanShortOfMemory(), "A normal job isn't a memory failure.");
+    Log("[W] execution engine cannot make enough memory available on CUDA0: need 1024.00 MB device");
+    Log("[E] gemma3_12b segment 1/1 (graph) failed during allocated capacity check");
+    Require(host.RanShortOfMemory() && host.ExplainFailure()!.Contains("memory"), "The LTX failure is a memory failure.");
+    Log("[TalkBuddy] job 2");
+    Log("[E] generate failed: cannot load component");
+    Require(!host.RanShortOfMemory(), "Only the latest job's lines count.");
+});
+Check("A video model can be picked in the model menu, and one that needs files offers them there", () =>
+{
+    // The live test 2026-11-27: with the tested Wan 5B beside a new LTX model, the studio always chose the 5B,
+    // so LTX's missing files could never be asked for
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
+    File.WriteAllText(System.IO.Path.Combine(video, "Wan2.2-TI2V-5B-Q8_0.gguf"), "x");
+    WriteSafetensors(System.IO.Path.Combine(vae, "wan2.2_vae.safetensors"), ("decoder.conv1.weight", [1024, 48, 3, 3, 3]));   // the 5B has all its files
+    WriteGguf(System.IO.Path.Combine(te, "umt5.gguf"), [("general.architecture", "t5encoder")], ("token_embd.weight", [256384, 4096]));
+    var ltxPath = WriteGguf(System.IO.Path.Combine(video, "ltx-2.3-22b-distilled-Q4_K_M.gguf"), [("general.architecture", "ltxv")],
+        ("patchify_proj.weight", [4096, 128]), ("adaln_single.linear.weight", [36864, 4096]));
+    var s = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te, VideoMode = "describe" };
+    var asked = new List<string>();
+    int saves = 0;
+    var win = new VideoStudioWindow(s, () => saves++, () => Task.CompletedTask, _ => { }, () => null) { GetHelperFilesRequested = (ids, _) => asked.AddRange(ids) };
+    win.Show(); Drain();
+    Require(Find<TextBlock>(win, "ModelChipText").Text == "Wan 2.2 5B", "A tried model with all its files comes before one still missing files.");
+
+    AButton Entry(string tagPath, bool get) => Avalonia.LogicalTree.LogicalExtensions.GetLogicalDescendants(Find<StackPanel>(win, "ModelsPanel"))
+        .OfType<AButton>().First(b => b.Tag as string == tagPath && b.Classes.Contains("small") == get);   // the Get buttons are the small pills
+    Click(Entry(ltxPath, get: false));
+    Require(Find<TextBlock>(win, "ModelChipText").Text == "LTX-2.3 distilled" && s.LastVideoModelName == System.IO.Path.GetFileName(ltxPath) && saves > 0,
+        "Clicking LTX in the menu picks it and remembers it.");
+    Require(Find<AButton>(win, "GetFilesBtn").IsVisible, "Picked, its missing files can be asked for.");
+    Click(Entry(ltxPath, get: true));
+    Require(asked.SequenceEqual(["ltx23-vae-distilled", "gemma3-12b", "ltx23-connectors-distilled"]), string.Join(",", asked));
+
+    // The 5B can't do first and last, so on that tab it can't be picked
+    Click(Find<AButton>(win, "FirstLastTab"));
+    var fivePath = System.IO.Path.Combine(video, "Wan2.2-TI2V-5B-Q8_0.gguf");
+    Require(!Entry(fivePath, get: false).IsEnabled, "A model that can't make this tab's clips can't be picked on it.");
+    win.Close();
+});
 Check("Video models are recognised by their insides: every Wan kind, LTX-2, HunyuanVideo 1.5 and LingBot, and files that can't film say why", () =>
 {
     using var f = new Fixture();
@@ -1251,7 +1302,8 @@ Check("Video models are recognised by their insides: every Wan kind, LTX-2, Huny
     var ltx = M("ltx-2.3-22b-distilled-Q4_K_M.gguf");
     Require(ltx is { Name: "LTX-2.3 distilled", FixedSteps: true, Steps: 8, Cfg: 1.0 } && ltx.Family == VideoModels.Ltx2Family && ltx.Can(VideoModels.Ability.FirstLast), $"LTX: {ltx}");
     var hy = M("hy.safetensors");
-    Require(hy is { Abilities: VideoModels.Ability.FromPicture, FixedSteps: true } && hy.Family == VideoModels.HunyuanFamily, $"Hunyuan I2V step-distilled: {hy}");
+    Require(hy is { Abilities: VideoModels.Ability.FromPicture, FixedSteps: true, FlowShift: 7 } && hy.Family == VideoModels.HunyuanFamily, $"Hunyuan I2V step-distilled: {hy}");
+    Require(ltx.FlowShift == 0 && M("clip-maker.gguf").FlowShift == 3.0, "LTX leaves the flow shift to the engine; Wan keeps its tested 3.");
     Require(Why("hy-sr.safetensors").Contains("upscaler"), "The Hunyuan upscaler isn't offered.");
     Require(M("diffusion_pytorch_model.safetensors").Family == VideoModels.LingBotFamily, "LingBot by its layers.");
     Require(Why("stray-vae.safetensors").Contains("VAE folder"), Why("stray-vae.safetensors"));
@@ -1661,6 +1713,84 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
         Require(service.T5xxlPath == "" && service.ClipLPath == "", "A leftover T5 or CLIP never reaches the engine for FLUX.2.");
     }
     finally { try { Directory.Delete(dir, true); } catch { } }
+});
+
+Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
+{
+    // The brief: what the clip starts from and how long it is reach the writer
+    Require(!VideoPromptWriter.IsOn("Off") && VideoPromptWriter.IsOn("Soul") && VideoPromptWriter.IsOn("Professional"), "Off is off; the other two rewrite.");
+    Require(!VideoPromptWriter.AlreadyDetailed("a cat meows at the camera") && VideoPromptWriter.AlreadyDetailed(string.Join(' ', Enumerable.Repeat("word", 60))),
+        "Short ideas are rewritten; 60 words or more are filmed as written.");
+    var describe = VideoPromptWriter.Request(new VideoDescribeRequest("a cat meows", "describe", 3));
+    Require(describe.Contains("about 3 seconds") && describe.EndsWith("Video to film: a cat meows"), describe);
+    var fromPicture = VideoPromptWriter.Request(new VideoDescribeRequest("the fox looks up", "picture", 2, StartPicture: "a fox by a campfire"));
+    Require(fromPicture.Contains("(it shows: a fox by a campfire)") && fromPicture.Contains("nothing contradicts the picture"), fromPicture);
+    Require(VideoPromptWriter.Request(new VideoDescribeRequest("it moves", "picture", 2)).Contains("(you can't see it)"), "A photo without words is said to be unseen.");
+    var firstLast = VideoPromptWriter.Request(new VideoDescribeRequest("night falls", "firstlast", 3, StartPicture: "a fox by a fire", EndPicture: "a cabin under the northern lights"));
+    Require(firstLast.Contains("a fox by a fire") && firstLast.Contains("ends exactly on another (it shows: a cabin"), firstLast);
+    var keep = VideoPromptWriter.Request(new VideoDescribeRequest("it jumps down", "keep", 5, Before: "An orange cat sits on a windowsill."));
+    Require(keep.Contains("The earlier part: An orange cat sits") && keep.Contains("looking the same") && keep.EndsWith("What happens next: it jumps down"), keep);
+    Require(VideoPromptWriter.Instruction(false, null).Contains("video generation model") && VideoPromptWriter.Instruction(false, null).Contains("real animals"),
+        "The neutral writer knows it writes for video, and keeps animals animal.");
+    var soul = VideoPromptWriter.Instruction(true, "You are Pip, a cheerful otter.");
+    Require(soul.StartsWith("You are Pip, a cheerful otter.") && soul.Contains("camera crew"), "The soul writes in its own voice, with the video brief after.");
+
+    // The main window writes it with the chat model: off, on, remembered, and its own words when it can't
+    using var f = new Fixture();
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    VideoDescription Describe(string words)
+    {
+        var task = (Task<VideoDescription>)Invoke(main, "DescribeVideoAsync", new VideoDescribeRequest(words, "describe", 3), (Action<string>)(_ => { }), CancellationToken.None)!;
+        Pump(task);
+        return task.Result;
+    }
+    settings.PictureEnhancement = "Off";
+    Require(Describe("a cat meows").Text is null && backend.SendCount == 0, "Off films the words as typed, without asking the chat model.");
+    settings.PictureEnhancement = "Professional";
+    var written = Describe("a cat meows");
+    Require(written.Text == "Final response" && written.By == "Detailed description" && backend.SendCount == 1, $"{written}");
+    Require(backend.LastHistory[0].Content.Contains("video generation model") && backend.LastHistory[1].Content.EndsWith("Video to film: a cat meows"),
+        "The chat model gets the video brief and the words.");
+    Require(Describe("a cat meows").Text == "Final response" && backend.SendCount == 1, "The same words again reuse the description (no second wake-up).");
+    backend.Fail = true;
+    var failed = Describe("a dog barks");
+    Require(failed.Text is null && failed.Note is { Length: > 0 } && backend.SendCount == 2, "When the writer fails, the clip uses the person's words and says why.");
+    main.Close();
+
+    // The studio: a quiet note while it's on, and a take shows what it was filmed from
+    var album = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(album);
+    var frames = Enumerable.Range(0, 3).Select(i => { var b = new SkiaSharp.SKBitmap(64, 48); b.Erase(new SkiaSharp.SKColor(200, (byte)(i * 70), 60)); return b; }).ToList();
+    var clip = System.IO.Path.Combine(album, "talkbuddy_video_20261127_120000_a_cat_meows.webp");
+    File.WriteAllBytes(clip, TalkBuddy.Helpers.AnimatedWebpWriter.Write(frames, 62));
+    foreach (var b in frames) b.Dispose();
+    const string Filmed = "A real orange tabby cat in a blue knitted sweater turns its furry face toward the camera and meows.";
+    File.WriteAllText(System.IO.Path.ChangeExtension(clip, ".recipe.json"), JsonSerializer.Serialize(new VideoRecipe("describe", "a cat meows", "", "ltx.gguf", 42,
+        64, 48, 3, 24, 8, 1, [], null, null, null, DateTime.Now, Filmed, "Detailed description")));
+    var studioSettings = new AppSettings { GenerationsFolder = album, PictureEnhancement = "Professional" };
+    var win = new VideoStudioWindow(studioSettings, () => { }, () => Task.CompletedTask, _ => { }, () => null)
+    {
+        DescribeRequested = (_, _, _) => Task.FromResult(new VideoDescription(null, null)),
+    };
+    win.Show(); Drain();
+    Require(Find<Grid>(win, "EnhanceHintPanel").IsVisible, "The studio says the words will be rewritten.");
+    studioSettings.PictureEnhancement = "Off";
+    Invoke(win, "RefreshEnhanceHint");
+    Require(!Find<Grid>(win, "EnhanceHintPanel").IsVisible, "Off hides the note.");
+    Pump((Task)Invoke(win, "OpenClipAsync", clip)!);
+    var takes = Find<StackPanel>(win, "TakesList");
+    Require(takes.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == Filmed), "The take shows the description it was filmed from.");
+    var reuse = takes.GetVisualDescendants().OfType<AButton>().First(b => b.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Reuse words"));
+    Click(reuse);
+    Require(Find<ATextBox>(win, "PromptBox").Text == Filmed, "Reuse words puts that description back in the box to change.");
+    if (args.Contains("--previews"))
+    {
+        studioSettings.PictureEnhancement = "Professional"; Invoke(win, "RefreshEnhanceHint");
+        win.Width = 1280; win.Height = 900; SavePreview(win, "video-studio-enhance.png");
+        win.Width = 900; SavePreview(win, "video-studio-enhance-narrow.png");
+    }
+    win.Close();
 });
 
 Check("Opening one saved chat reads only its own file, and odd ids are refused", () =>

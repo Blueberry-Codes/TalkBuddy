@@ -138,10 +138,16 @@ public static class VideoModels
         public bool FixedSteps { get; init; }
         /// <summary>How many times longer than Wan 2.2 5B it paints (for the time estimate).</summary>
         public double Speed { get; init; } = 1;
+        /// <summary>How long its VAE takes to develop the frames, as a share of Wan 2.2 5B's (for the time estimate).</summary>
+        public double Developing { get; init; } = 1;
         /// <summary>The helper files it needs.</summary>
         public IReadOnlyList<Need> Needs { get; init; } = [];
         /// <summary>A short extra line for the model list ("" for none).</summary>
         public string Note { get; init; } = "";
+        /// <summary>This model's own flow shift when it differs from its family's (0 = the family's).</summary>
+        public double OwnFlowShift { get; init; }
+        /// <summary>The flow shift to ask the engine for (0 lets the engine choose).</summary>
+        public double FlowShift => OwnFlowShift > 0 ? OwnFlowShift : Family.FlowShift;
 
         public bool Can(Ability a) => (Abilities & a) == a;
         public string FileName => System.IO.Path.GetFileName(Path);
@@ -269,14 +275,21 @@ public static class VideoModels
             var needs = new List<Need> { LtxVae(v25 ? "2.5" : "2.3", distilled) };
             needs.Add(v25 ? Gemma4ForLtx : Gemma3);
             if (!v25) needs.Add(LtxConnectors(distilled));
+            // LTX-2.3 distilled was tried in the Video Studio on the RTX 5070 on 2026-11-27 (Q4_K_M): Describe, Keep going
+            // and First and last (which lands on the last picture, unlike Wan 2.2 5B) all worked; peak 11.4 GB.
+            bool tried = !v25 && distilled;
             return (new Model(path, $"{(v25 ? "LTX-2.5" : "LTX-2.3")}{(distilled ? " distilled" : "")}",
-                Ability.Describe | Ability.FromPicture | Ability.FirstLast, 4096, "", false, false)
+                Ability.Describe | Ability.FromPicture | Ability.FirstLast, 4096, "", false, tried)
             {
                 Family = Ltx2Family, Needs = needs,
-                Cfg = distilled ? 1.0 : v25 ? 3.0 : 6.0, Steps = distilled ? 8 : 30, FixedSteps = distilled,
-                Speed = distilled ? 2 : 4,
+                // The engine's own recipes (ltx23-distilled, ltx23-dev, ltx25-dev): 8 steps at CFG 1, else 20 at CFG 3
+                Cfg = distilled ? 1.0 : 3.0, Steps = distilled ? 8 : 20, FixedSteps = distilled,
+                // Measured 2026-11-27 (distilled, 832x480): 3 s in 40 s with the engine warm, 2 s in 53 s from a cold start;
+                // its VAE develops 73 frames in about 3 s where Wan 2.2 5B's takes about half a minute
+                Speed = distilled ? 3 : 4, Developing = 0.15,
                 Note = v25 ? "Its helper files come from Lightricks on Hugging Face, which needs a free sign-in there."
-                           : "A big model (22B): on a 12 GB card it runs partly from memory, so it's slow. Makes sound too; TalkBuddy keeps the picture for now.",
+                     : distilled ? "A big model (22B) that runs partly from your computer's memory, yet quick: it needs only 8 steps. Makes sound too; TalkBuddy keeps the picture for now."
+                     : "A big model (22B): on a 12 GB card it runs partly from memory, so it's slow. Makes sound too; TalkBuddy keeps the picture for now.",
             }, "");
         }
         if (video.Contains("Hunyuan"))
@@ -292,14 +305,17 @@ public static class VideoModels
                 i2v ? Ability.FromPicture : Ability.Describe, 2048, "", false, false)
             {
                 Family = HunyuanFamily, Needs = [HunyuanVae, Qwen25Vl, ByT5],
-                Cfg = stepDistilled || cfgDistilled ? 1.0 : 6.0, Steps = stepDistilled ? 8 : 30, FixedSteps = stepDistilled,
+                // The engine's recipes (hunyuan-video-15-t2v / -i2v): CFG 6, 20 steps, flow shift 9 (words) or 7 (picture)
+                Cfg = stepDistilled || cfgDistilled ? 1.0 : 6.0, Steps = stepDistilled ? 8 : 20, FixedSteps = stepDistilled,
+                OwnFlowShift = i2v ? 7 : 9,
                 Speed = stepDistilled || cfgDistilled ? 2.5 : 5,
             }, "");
         }
         if (video.Contains("LingBot"))
             return (new Model(path, "LingBot-Video", Ability.Describe | Ability.FromPicture, 2048, "", false, false)
             {
-                Family = LingBotFamily, Needs = [WanVae21, Qwen3Vl4], Cfg = 3.0, Steps = 30, Speed = 1,
+                // The engine's recipes (lingbot-video-dense / -moe): CFG 3, 20 steps
+                Family = LingBotFamily, Needs = [WanVae21, Qwen3Vl4], Cfg = 3.0, Steps = 20, Speed = 1,
             }, "");
         return (null, $"{video}, which TalkBuddy can't film with yet");
     }
@@ -325,13 +341,16 @@ public static class VideoModels
         Regex.Replace(Path.GetFileNameWithoutExtension(name).ToLowerInvariant(), @"[_\-.]?(high|low)[_\-]?noise|[_\-](high|low)(?=[_\-.]|$)|[_\-](hn|ln)(?=[_\-.]|$)", "");
 
     /// <summary>
-    /// The model for a kind of clip: the one used last time if it can, else a tested one, else any.
+    /// The model for a kind of clip: the one used last time if it can, else a tested one that has all its
+    /// files (<paramref name="ready"/>), else any ready one, else a tested one, else any.
     /// Null when no model in the folder can make that kind.
     /// </summary>
-    public static Model? Pick(IReadOnlyList<Model> models, Ability need, string? lastName)
+    public static Model? Pick(IReadOnlyList<Model> models, Ability need, string? lastName, Func<Model, bool>? ready = null)
     {
         var able = models.Where(m => m.Can(need)).ToList();
+        ready ??= _ => true;
         return able.FirstOrDefault(m => string.Equals(m.FileName, lastName, StringComparison.OrdinalIgnoreCase))
+               ?? able.FirstOrDefault(m => m.Tested && ready(m)) ?? able.FirstOrDefault(ready)
                ?? able.FirstOrDefault(m => m.Tested) ?? able.FirstOrDefault();
     }
 
@@ -497,14 +516,17 @@ public static class VideoModels
         double tokens = width * (double)height / 1e6 * latentFrames;        // millions
         double painting = steps * 0.58 * Math.Pow(tokens / 2.0, 1.23);
         painting *= model?.Speed ?? 1;   // Wan 14B about 3x; other families are rough guesses until tried
-        double developing = 3.1 * latentFrames + 4.4 * tokens;
+        double developing = (3.1 * latentFrames + 4.4 * tokens) * (model?.Developing ?? 1);
         double crowded = 1 + Math.Max(0, tokens - 9) * 0.42;
         return (5 + painting + developing) * crowded / 60.0;
     }
 
-    /// <summary>True for clips big enough that the card runs short of memory (they still work, slowly).</summary>
-    public static bool IsHeavy(int width, int height, int frames) =>
-        width * (double)height / 1e6 * ((frames - 1) / 4.0 + 1) > 9;
+    /// <summary>
+    /// True for clips big enough that the card runs short of memory (they still work, slowly): past about
+    /// 9 million pixel-frames after the model's own time compression (4 frames per step for Wan, 8 for LTX).
+    /// </summary>
+    public static bool IsHeavy(int width, int height, int frames, int frameStep = 4) =>
+        width * (double)height / 1e6 * ((frames - 1) / (double)frameStep + 1) > 9;
 
     /// <summary>"about 2 minutes", "about 30 seconds".</summary>
     public static string FormatEstimate(double minutes)
@@ -515,12 +537,16 @@ public static class VideoModels
     }
 }
 
-/// <summary>What was used to make a video take. Saved as "{clip}.recipe.json" beside the clip.</summary>
+/// <summary>
+/// What was used to make a video take. Saved as "{clip}.recipe.json" beside the clip. <see cref="Prompt"/> is what
+/// the person typed; <see cref="Description"/> is what the video model was given when prompt enhancement rewrote it
+/// (null when it filmed the person's words), and <see cref="DescribedBy"/> says who wrote it. Older recipes have neither.
+/// </summary>
 public sealed record VideoRecipe(
     string Mode, string Prompt, string NegativePrompt, string Model, long Seed,
     int Width, int Height, int Frames, double Fps, int Steps, double Cfg,
     IReadOnlyList<VideoStyleUse> Styles, string? StartPicture, string? EndPicture, string? ContinuesClip,
-    DateTime Created);
+    DateTime Created, string? Description = null, string? DescribedBy = null);
 
 /// <summary>A style (LoRA) used on a take, by file name, with its strength.</summary>
 public sealed record VideoStyleUse(string File, string Name, double Strength);

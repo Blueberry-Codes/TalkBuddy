@@ -53,6 +53,12 @@ public partial class VideoStudioWindow : Window
     /// </summary>
     public Action<IReadOnlyList<string>, string>? GetHelperFilesRequested { get; set; }
 
+    /// <summary>
+    /// Prompt enhancement (set by the main window, which owns the chat model): turns the person's words into a
+    /// detailed description to film. Its answer's Text is null when the words should be filmed as typed.
+    /// </summary>
+    public Func<VideoDescribeRequest, Action<string>, CancellationToken, Task<VideoDescription>>? DescribeRequested { get; set; }
+
     /// <summary>Set after Get the missing files: the folders are looked at again when the studio comes back to the front.</summary>
     private bool _awaitingHelperFiles;
     private IReadOnlyList<string> _missingIds = [];
@@ -82,14 +88,18 @@ public partial class VideoStudioWindow : Window
             RefreshAlbum();
             RefreshTakes();
             RefreshPlayerButtons();
+            RefreshEnhanceHint();
             PromptBox.Focus();
         };
         // Back from the online helper: the downloaded helper files count straight away
         Activated += (_, _) =>
         {
+            RefreshEnhanceHint();   // Settings may have changed meanwhile
             if (!_awaitingHelperFiles || IsWorking) return;
             Rescan();
-            if (_missingIds.Count == 0) _awaitingHelperFiles = false;
+            if (_missingIds.Count > 0) return;
+            _awaitingHelperFiles = false;
+            if (CurrentModel is { } ready) SetStatus($"The files are here. {ready.Name} is ready to film.");
         };
         Closing += (_, _) => _cts?.Cancel();
         Closed += (_, _) => Cleanup();
@@ -187,7 +197,10 @@ public partial class VideoStudioWindow : Window
     };
 
     /// <summary>The model this tab films with (picked by itself), or null when none can.</summary>
-    private VideoModels.Model? CurrentModel => VideoModels.Pick(_models, NeedFor(_mode), _settings.LastVideoModelName);
+    private VideoModels.Model? CurrentModel => VideoModels.Pick(_models, NeedFor(_mode), _settings.LastVideoModelName, m => _readyPaths.Contains(m.Path));
+
+    /// <summary>The models that have all their helper files (worked out on each scan).</summary>
+    private HashSet<string> _readyPaths = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Files in the video folder that aren't usable video models, with why (shown in the model menu).</summary>
     private IReadOnlyList<(string File, string Why)> _unusable = [];
@@ -197,6 +210,7 @@ public partial class VideoStudioWindow : Window
         var survey = VideoModels.Look(_settings);
         _models = survey.Models;
         _unusable = survey.Unusable;
+        _readyPaths = new(_models.Where(m => VideoModels.SetupFor(m, _settings).Ready).Select(m => m.Path), StringComparer.OrdinalIgnoreCase);
         _styles = VideoStyles.Find(_settings);
         RefreshModel();
         RefreshStylesUi();
@@ -223,6 +237,7 @@ public partial class VideoStudioWindow : Window
         {
             var setup = VideoModels.SetupFor(m, _settings);
             bool current = ReferenceEquals(m, model) || m.Path == model?.Path;
+            bool fitsTab = m.Can(NeedFor(_mode));
             var can = new List<string>();
             if (m.Can(VideoModels.Ability.Describe)) can.Add("Describe");
             if (m.Can(VideoModels.Ability.FromPicture)) can.Add("From a picture, Keep going");
@@ -247,9 +262,33 @@ public partial class VideoStudioWindow : Window
             box.Children.Add(new TextBlock { Text = note, Classes = { "hint" } });
             if (m.Note.Length > 0) box.Children.Add(new TextBlock { Text = m.Note, Classes = { "hint" }, TextWrapping = TextWrapping.Wrap });
             if (!setup.Ready) box.Children.Add(new TextBlock { Text = "Also needs " + setup.Missing + ".", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#E8B54A")) });
+            if (!fitsTab) box.Children.Add(new TextBlock { Text = "Can't make this tab's kind of clip.", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap });
+
+            // Clicking a model picks it for this tab (and the next time); one that can't make this tab's clips can't be picked here
+            var pick = new Button
+            {
+                Theme = ThemeOf("HearthRow"), Content = box, IsEnabled = fitsTab && !IsWorking,
+                Opacity = fitsTab ? 1 : 0.55, Tag = m.Path,
+            };
+            ToolTip.SetTip(pick, current ? "Filming with this one" : fitsTab ? "Film with this one" : "Pick another tab to use this one");
+            pick.Click += PickModel_Click;
+            var entry = new StackPanel();
+            entry.Children.Add(pick);
+            if (setup.MissingIds.Count > 0 && GetHelperFilesRequested is not null)
+            {
+                var get = new Button
+                {
+                    Theme = ThemeOf("HearthPill"), Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(12, 0, 12, 10), Tag = m.Path,
+                    Content = IconText("IconDownload", setup.MissingIds.Count == 1 ? "Get the missing file" : "Get the missing files"),
+                };
+                ToolTip.SetTip(get, "Opens the online helper with the missing files ready to download");
+                get.Click += GetFilesForEntry_Click;
+                entry.Children.Add(get);
+            }
             ModelsPanel.Children.Add(new Border
             {
-                Child = box, Padding = new Thickness(12, 9), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1),
+                Child = entry, CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), ClipToBounds = true,
                 Background = current ? Res("AccentSoftBg") : Brushes.Transparent,
                 BorderBrush = current ? Res("AccentBorder") : Res("GlassEdge"),
             });
@@ -264,7 +303,11 @@ public partial class VideoStudioWindow : Window
                     Text = $"{file}: {why}.", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap,
                 });
         }
-        ModelsPanel.Children.Add(new TextBlock { Text = "TalkBuddy picks the right model for each tab by itself.", Classes = { "hint" } });
+        ModelsPanel.Children.Add(new TextBlock
+        {
+            Text = "Click a model to film with it. Otherwise TalkBuddy picks one that can make this tab's kind of clip.",
+            Classes = { "hint" }, TextWrapping = TextWrapping.Wrap,
+        });
         if (GetModelsRequested is not null)
         {
             var get = new Button { Theme = ThemeOf("HearthPill"), Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Left };
@@ -303,9 +346,39 @@ public partial class VideoStudioWindow : Window
 
     private void GetFilesBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (CurrentModel is not { } model || _missingIds.Count == 0) return;
+        if (CurrentModel is { } model) GetFilesFor(model);
+    }
+
+    /// <summary>A model in the menu picked: it films this tab (and is remembered for next time).</summary>
+    private void PickModel_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string path } || IsWorking) return;
+        if (_models.FirstOrDefault(m => m.Path == path) is not { } model || !model.Can(NeedFor(_mode))) return;
+        ModelChip.Flyout?.Hide();
+        if (model.Path == CurrentModel?.Path) return;
+        _settings.LastVideoModelName = model.FileName;
+        _saveSettings();
+        RefreshModel();
+        RefreshStylesUi();
+        RefreshChoices();
+        SetStatus(VideoModels.SetupFor(model, _settings).Ready ? $"Filming with {model.Name}." : $"{model.Name} picked. It still needs a few files.");
+    }
+
+    private void GetFilesForEntry_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is Button { Tag: string path } && _models.FirstOrDefault(m => m.Path == path) is { } model)
+        {
+            ModelChip.Flyout?.Hide();
+            GetFilesFor(model);
+        }
+    }
+
+    private void GetFilesFor(VideoModels.Model model)
+    {
+        var ids = VideoModels.SetupFor(model, _settings).MissingIds;
+        if (ids.Count == 0 || GetHelperFilesRequested is null) return;
         _awaitingHelperFiles = true;
-        GetHelperFilesRequested?.Invoke(_missingIds, model.Name);
+        GetHelperFilesRequested.Invoke(ids, model.Name);
         SetStatus("The online helper is opening with the missing files ready. Press Download in each window there. "
                 + "When they're done, come back here and the studio picks them up by itself.");
     }
@@ -522,6 +595,18 @@ public partial class VideoStudioWindow : Window
         RefreshFilmButton();
     }
 
+    /// <summary>A quiet note beside "What happens?" while prompt enhancement is on (Settings, Pictures).</summary>
+    private void RefreshEnhanceHint()
+    {
+        var setting = _settings.PictureEnhancement;
+        EnhanceHintPanel.IsVisible = DescribeRequested is not null && VideoPromptWriter.IsOn(setting);
+        EnhanceHint.Text = setting == "Soul"
+            ? "The soul writes its own description from your words before filming"
+            : "Your words become a detailed description before filming";
+        ToolTip.SetTip(EnhanceHintPanel, "Prompt enhancement is on (Settings, Pictures). It needs a chat model. Descriptions of "
+            + $"{VideoPromptWriter.DetailedWords} words or more are filmed as written, and each take shows the description it was filmed from.");
+    }
+
     private void RefreshFilmButton()
     {
         var model = CurrentModel;
@@ -545,7 +630,7 @@ public partial class VideoStudioWindow : Window
             EstimateText.Text = model is { Tested: false } && !model.IsWan
                 ? $"A rough guess: {estimate} on an RTX 5070-class card (this model hasn't been timed with TalkBuddy yet)"
                 : estimate.Replace("about", "About") + " on an RTX 5070-class card"
-                  + (VideoModels.IsHeavy(w, h, frames) ? ". Big clip: shorter or smaller is much quicker" : "");
+                  + (VideoModels.IsHeavy(w, h, frames, model?.Family.FrameStep ?? 4) ? ". Big clip: shorter or smaller is much quicker" : "");
         }
     }
 

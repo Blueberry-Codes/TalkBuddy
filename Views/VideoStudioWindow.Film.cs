@@ -66,7 +66,8 @@ public partial class VideoStudioWindow
             case "firstlast" when _firstPicture is null || _lastPicture is null || !File.Exists(_firstPicture) || !File.Exists(_lastPicture):
                 SetStatus("Pick both pictures first: click First, choose a picture in the album, then do the same for Last."); return;
         }
-        if (prompt.Length == 0) prompt = "gentle, natural motion";
+        bool typedWords = prompt.Length > 0;
+        if (!typedWords) prompt = "gentle, natural motion";
 
         var (w, h) = TargetSize();
         int addFrames = FramesForChoice();
@@ -89,12 +90,37 @@ public partial class VideoStudioWindow
         _busyChanged(true);
         try
         {
+            // Prompt enhancement (Settings, Pictures): the chat model writes a detailed description first, before the
+            // card is cleared for filming (the main window wakes the chat model if an earlier take rested it)
+            string filmWith = prompt;
+            VideoDescription? described = null;
+            string? wordsNote = null;
+            if (typedWords && VideoPromptWriter.IsOn(_settings.PictureEnhancement) && DescribeRequested is { } describe)
+            {
+                if (VideoPromptWriter.AlreadyDetailed(prompt))
+                    wordsNote = "Your description is already detailed, so it was filmed as written.";
+                else
+                {
+                    StageText.Text = "Writing a detailed description…";
+                    described = await describe(DescribeRequestFor(mode, prompt, baseTake, startPicture, endPicture), ShowStage, ct);
+                    if (described.Text is { Length: > 0 } text) filmWith = text;
+                    else
+                    {
+                        wordsNote = $"Filmed from your own words: {described.Note ?? "no description was written"}.";
+                        described = null;
+                    }
+                }
+                ct.ThrowIfCancellationRequested();
+            }
+
             StageText.Text = "Making room on the graphics card…";
             await _prepareGpu();
             ct.ThrowIfCancellationRequested();
 
             StageText.Text = "Starting the engine…";
-            _engine ??= new PictureEngineHost { IdleReleaseSeconds = 60 };
+            // The engine lets go of its card copies of the weights as soon as a take ends. Kept for a minute, the ~7 GB
+            // LTX-2.3 left there starved the next take's Gemma (2026-11-27); a model that fits copies back in a moment.
+            _engine ??= new PictureEngineHost { IdleReleaseSeconds = 0 };
             await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder), ct);
 
             // The pictures it starts (and ends) from, cropped to the clip's shape
@@ -110,17 +136,17 @@ public partial class VideoStudioWindow
             if (endPicture is not null)
                 end = await Task.Run(() => FitPngBase64(endPicture, w, h), ct);
 
-            // The family's own frame rate and flow shift (Wan 16 fps and 3.0; the others let the engine choose the shift)
+            // The family's own frame rate and the model's flow shift (Wan 16 fps and 3.0, HunyuanVideo 9 or 7; LTX and LingBot let the engine choose)
             var sample = new JsonObject
             {
                 ["sample_method"] = "euler",
                 ["sample_steps"] = steps,
                 ["guidance"] = new JsonObject { ["txt_cfg"] = cfg },
             };
-            if (model.Family.FlowShift > 0) sample["flow_shift"] = model.Family.FlowShift;
+            if (model.FlowShift > 0) sample["flow_shift"] = model.FlowShift;
             var request = new JsonObject
             {
-                ["prompt"] = prompt,
+                ["prompt"] = filmWith,
                 ["negative_prompt"] = negative,
                 ["width"] = w, ["height"] = h, ["seed"] = seed,
                 ["video_frames"] = addFrames, ["fps"] = model.Family.Fps,
@@ -141,7 +167,7 @@ public partial class VideoStudioWindow
                 request["lora"] = loras;
             }
 
-            var result = await _engine.GenerateVideoAsync(request, ct,
+            Task<PictureEngineHost.VideoResult> FilmOnce() => _engine.GenerateVideoAsync(request, ct,
                 progress: (step, total) => Dispatcher.UIThread.Post(() =>
                 {
                     WorkProgress.IsIndeterminate = false;
@@ -161,6 +187,23 @@ public partial class VideoStudioWindow
                     WorkProgress.IsIndeterminate = Motion.Enabled;
                 }));
 
+            // Ran short of graphics memory: once, start the engine fresh (an empty card) and try again
+            PictureEngineHost.VideoResult result;
+            try { result = await FilmOnce(); }
+            catch (PictureEngineMemoryException) when (!ct.IsCancellationRequested)
+            {
+                StageText.Text = "The graphics card ran short of room. Starting the engine fresh and trying again…";
+                WorkProgress.IsIndeterminate = Motion.Enabled;
+                _engine.Stop();
+                await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder), ct);
+                try { result = await FilmOnce(); }
+                catch (PictureEngineMemoryException)
+                {
+                    throw new InvalidOperationException("This clip didn't fit in your graphics card's memory, even after a fresh start. "
+                        + "Try a shorter or smaller clip, or close programs that use the graphics card (games, videos in a browser).");
+                }
+            }
+
             var data = result.Data;
             var joins = new System.Collections.Generic.List<int>();
             if (baseTake is not null)
@@ -178,19 +221,20 @@ public partial class VideoStudioWindow
             var styleUses = styles.Select(s => new VideoStyleUse(s.Style.File, s.Style.Name, s.Strength)).ToList();
             int frames = baseTake is not null ? Math.Max(1, baseTake.Frames) + result.FrameCount - 1 : result.FrameCount;
             WriteRecipe(path, new VideoRecipe(mode, prompt, negative, model.FileName, seed, w, h, frames, result.Fps, steps, cfg,
-                styleUses, startPicture, endPicture, baseTake?.Path, DateTime.Now));
+                styleUses, startPicture, endPicture, baseTake?.Path, DateTime.Now, described?.Text, described?.By));
 
             var take = new Take
             {
                 Path = path, N = n, Mode = mode, Prompt = prompt, Width = w, Height = h, Frames = frames, Fps = result.Fps > 0 ? result.Fps : model.Family.Fps,
                 Seed = seed, Styles = styleUses, ContinuesN = baseTake?.N ?? 0, Joins = joins, Thumb = thumb,
+                Description = described?.Text, DescribedBy = described?.By,
             };
             _takes.Add(take);
             _settings.LastVideoModelName = model.FileName;
             SaveChoices();
             _playing = true;
             SelectTake(take);
-            SetStatus($"Take {n} saved as {Path.GetFileName(path)}. Done in {Elapsed()}.");
+            SetStatus(wordsNote is null ? $"Take {n} saved as {Path.GetFileName(path)}. Done in {Elapsed()}." : $"Take {n} saved in {Elapsed()}. {wordsNote}");
         }
         catch (OperationCanceledException) { SetStatus("Stopped. Nothing was saved."); RestoreStage(); }
         catch (Exception ex) { SetStatus(ex.Message); RestoreStage(); }
@@ -202,6 +246,22 @@ public partial class VideoStudioWindow
             _busyChanged(false);
             RefreshAlbum();
         }
+    }
+
+    /// <summary>What the description writer is told about this clip: the words, the kind of clip and what it starts from.</summary>
+    private VideoDescribeRequest DescribeRequestFor(string mode, string words, Take? baseTake, string? startPicture, string? endPicture) => new(
+        words, mode, _seconds,
+        Before: baseTake is null ? null : baseTake.Description ?? (baseTake.Prompt.Length > 0 ? baseTake.Prompt : null),
+        StartPicture: PictureWords(startPicture), EndPicture: PictureWords(endPicture));
+
+    /// <summary>The words a Lightbox picture was painted from, or null (a photo, a last frame).</summary>
+    private static string? PictureWords(string? path) =>
+        path is not null && ImageGenWindow.ReadRecipe(path) is { Prompt.Length: > 0 } r ? r.Prompt : null;
+
+    private void ShowStage(string line)
+    {
+        if (Dispatcher.UIThread.CheckAccess()) StageText.Text = line;
+        else Dispatcher.UIThread.Post(() => StageText.Text = line);
     }
 
     // Back to the take that was showing before a clip failed or was stopped

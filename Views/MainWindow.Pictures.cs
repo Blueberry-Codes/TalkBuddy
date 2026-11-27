@@ -238,13 +238,22 @@ public partial class MainWindow
     /// its personality) or a neutral prompt writer (the same for every soul). Null when it fails or takes too
     /// long; the picture then uses the person's own words.
     /// </summary>
-    private async Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, CancellationToken ct)
+    private Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, CancellationToken ct)
     {
         var system = bySoul ? (_souls.Active?.SystemPrompt ?? "") + "\n\n" + SoulPictureInstruction : ProfessionalPictureInstruction;
+        return WriteDescriptionAsync(backend, system, $"Picture to paint: {description}", ct);
+    }
+
+    /// <summary>
+    /// One description from the chat model, for pictures and the Video Studio. Null when it fails or takes longer than
+    /// 90 seconds; the person's own words are used then. Throws only when <paramref name="ct"/> is cancelled.
+    /// </summary>
+    private static async Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request, CancellationToken ct)
+    {
         var history = new List<ConversationMessage>
         {
             new(MessageRole.System, system.Trim()),
-            new(MessageRole.User, $"Picture to paint: {description}"),
+            new(MessageRole.User, request),
         };
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
         void Done(string text) => result.TrySetResult(text);
