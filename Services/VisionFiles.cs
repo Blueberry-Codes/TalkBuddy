@@ -40,13 +40,22 @@ public static class VisionFiles
             if (!ModelFolders.IsProjector(file)) continue;
             var vision = GgufReader.Read(file);
             if (vision is not { IsVisionProjector: true } || vision.ProjectionDim != model.EmbeddingLength) continue;
-            if (Known(vision.BaseName) && Known(model.BaseName) && !Same(vision.BaseName, model.BaseName)) continue;
-            int score = (Known(vision.Name) && Same(vision.Name, model.Name) ? 4 : 0)
+            var visionStem = Path.GetFileNameWithoutExtension(file).Replace("mmproj", "", StringComparison.OrdinalIgnoreCase).Trim('-', '_', '.', ' ');
+            // Named after the model ("mmproj-MyModel-f16" beside "MyModel-Q4_K_M"): a deliberate pairing, which a custom
+            // fine-tune that renamed its family inside the file needs; the width above still has to fit
+            bool namedForIt = Same(WithoutQuant(visionStem), WithoutQuant(stem));
+            if (!namedForIt && Known(vision.BaseName) && Known(model.BaseName) && !Same(vision.BaseName, model.BaseName)) continue;
+            int score = (namedForIt ? 8 : 0)
+                      + (Known(vision.Name) && Same(vision.Name, model.Name) ? 4 : 0)
                       + (Known(vision.BaseName) && Same(vision.BaseName, model.BaseName) ? 2 : 0)
-                      + SharedStart(Path.GetFileNameWithoutExtension(file).Replace("mmproj", "", StringComparison.OrdinalIgnoreCase).Trim('-', '_', '.'), stem);
+                      + SharedStart(visionStem, stem);
             if (score > bestScore) { best = file; bestScore = score; }
         }
         return best;
+
+        // "Qwable-9B-Q6_K" and "Qwable-9B-f16" are both "Qwable-9B": the end says how the file was packed, not what it is
+        static string WithoutQuant(string name) => System.Text.RegularExpressions.Regex.Replace(name,
+            @"[-_.](?:I?Q\d[\w]*|F16|F32|BF16|MXFP4[\w]*|fp16|fp32)$", "", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
         static bool Known(string s) => !string.IsNullOrWhiteSpace(s);
         static bool Same(string a, string b) => string.Equals(a.Trim(), b.Trim(), StringComparison.OrdinalIgnoreCase);

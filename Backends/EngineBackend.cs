@@ -96,6 +96,9 @@ public sealed class EngineBackend : ILocalModelBackend
 
     public Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(VisionFile is not null);
 
+    public Task<bool> TakesToolsAsync(CancellationToken ct) =>
+        Task.FromResult(GgufReader.Read(_host.ModelPath ?? _settings.LastModelPath) is { TemplateHasTools: true });
+
     /// <summary>
     /// The engine starts without the vision file (about 1 GB of graphics memory); the first turn with a picture restarts it
     /// with the file, keeping the model and its conversation memory. If that fails, the model comes back without it.

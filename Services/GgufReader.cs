@@ -16,6 +16,9 @@ public sealed record GgufMetadata(string Architecture, int BlockCount, int Conte
     /// reasoning_effort: gpt-oss, Inkling), so it thinks before answering and can be asked not to. Templates that only
     /// mention &lt;think&gt; to tidy old replies (Qwen3 30B Instruct 2507, which never thinks) don't count.
     /// </summary>
+    /// <summary>True when the model's chat template knows about tools, so it can be offered one (the painting tool).</summary>
+    public bool TemplateHasTools { get; init; }
+
     /// <summary>The width of the model's word vectors (a vision file must hand pictures over at this width).</summary>
     public int EmbeddingLength { get; init; }
 
@@ -74,7 +77,7 @@ public static class GgufReader
             int    contextLength = 0;
             int    expertCount   = 0;
             int    expertsUsed   = 0;
-            bool   thinkingSwitch = false;
+            bool   thinkingSwitch = false, templateHasTools = false;
             int    embeddingLength = 0, projectionDim = 0;
             bool   hasVisionEncoder = false;
             string generalType = "", name = "", baseName = "";
@@ -108,7 +111,9 @@ public static class GgufReader
                 }
                 else if (key == "tokenizer.chat_template" && valueType == 8)
                 {
-                    thinkingSwitch = GgufMetadata.TemplateHasThinkingSwitch(ReadStr(br));
+                    var template = ReadStr(br);
+                    thinkingSwitch = GgufMetadata.TemplateHasThinkingSwitch(template);
+                    templateHasTools = template.Contains("tools", StringComparison.Ordinal);
                 }
                 // The vision encoder's own width is clip.vision.embedding_length; only the language model's counts here
                 else if (key.EndsWith(".embedding_length") && !key.StartsWith("clip.") && IsIntLike(valueType))
@@ -139,6 +144,7 @@ public static class GgufReader
             if (blockCount == 0) return null;
             return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed, thinkingSwitch)
             {
+                TemplateHasTools = templateHasTools,
                 EmbeddingLength = embeddingLength,
                 ProjectionDim = projectionDim,
                 IsVisionProjector = hasVisionEncoder && projectionDim > 0 && (generalType == "mmproj" || arch == "clip"),

@@ -52,7 +52,12 @@ public class OllamaBackend : ILLMBackend
     public bool CanSkipThinking => true;
 
     /// <summary>Ollama lists a model's abilities on /api/show; "vision" means it can be shown pictures.</summary>
-    public async Task<bool> CanSeePicturesAsync(CancellationToken ct)
+    public async Task<bool> CanSeePicturesAsync(CancellationToken ct) => (await AbilitiesAsync(ct)).Contains("vision");
+
+    /// <summary>"tools" among the model's abilities.</summary>
+    public async Task<bool> TakesToolsAsync(CancellationToken ct) => (await AbilitiesAsync(ct)).Contains("tools");
+
+    private async Task<HashSet<string>> AbilitiesAsync(CancellationToken ct)
     {
         try
         {
@@ -60,12 +65,13 @@ public class OllamaBackend : ILLMBackend
             limit.CancelAfter(TimeSpan.FromSeconds(5));
             using var body = new StringContent(JsonSerializer.Serialize(new { model = _settings.OllamaModel }), Encoding.UTF8, "application/json");
             using var resp = await _http.PostAsync(_settings.OllamaUrl.TrimEnd('/') + "/api/show", body, limit.Token);
-            if (!resp.IsSuccessStatusCode) return false;
+            if (!resp.IsSuccessStatusCode) return [];
             using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(limit.Token));
             return doc.RootElement.TryGetProperty("capabilities", out var caps) && caps.ValueKind == JsonValueKind.Array
-                && caps.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.String && c.GetString() == "vision");
+                ? caps.EnumerateArray().Where(c => c.ValueKind == JsonValueKind.String).Select(c => c.GetString()!).ToHashSet()
+                : [];
         }
-        catch { return false; }
+        catch { return []; }
     }
 
     private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)

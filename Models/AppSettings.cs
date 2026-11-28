@@ -114,6 +114,8 @@ public class AppSettings
     public bool   OfflineMode           { get; set; } = false;
     // The composer's "think" chip: a thinking model thinks before answering (true) or answers right away (false)
     public bool   ChatThinking          { get; set; } = true;
+    // Asked in chat ("draw me a lighthouse"), a soul can paint with the picture model (the painting tool; /picture always works)
+    public bool   SoulCanPaint          { get; set; } = true;
 
     // Agent tools (Ollama / llama.cpp only)
     public string WorkspaceFolder             { get; set; } = "";

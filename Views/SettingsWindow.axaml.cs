@@ -46,6 +46,7 @@ public partial class SettingsWindow : Window
         GentleAnimChk.IsChecked = _settings.GentleAnimations;
         LoadVoiceValues();
         ClassicPictureChk.IsChecked = _settings.ClassicPictureEngine;
+        SoulPaintsChk.IsChecked = _settings.SoulCanPaint;
         PictureEnhanceCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_enhanceModes, _settings.PictureEnhancement));
         PauseChatCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_pauseModes, _settings.PauseChatWhilePainting));
         PictureEnhanceCombo_SelectionChanged(null, null!);
@@ -459,6 +460,7 @@ public partial class SettingsWindow : Window
         _settings.ShowWelcomeOnLaunch = ShowWelcomeChk.IsChecked  == true;
         _settings.GentleAnimations    = GentleAnimChk.IsChecked   == true;
         _settings.ClassicPictureEngine = ClassicPictureChk.IsChecked == true;
+        _settings.SoulCanPaint         = SoulPaintsChk.IsChecked == true;
         _settings.PictureEnhancement   = _enhanceModes[Math.Max(0, PictureEnhanceCombo.SelectedIndex)];
         _settings.PauseChatWhilePainting = _pauseModes[Math.Max(0, PauseChatCombo.SelectedIndex)];
         SaveVoiceValues();

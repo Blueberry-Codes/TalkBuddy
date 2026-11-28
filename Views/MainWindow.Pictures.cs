@@ -68,9 +68,18 @@ public partial class MainWindow
             }
         }
         if (fromComposer) InputBox.Clear();
-        _isIdle = false; _userScrolled = false; _wasStopped = false;
         _chat.AddUserMessage(typed);
         _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = typed, Arrives = true });
+        await PaintReplyAsync(modelPath, description, writer: null);
+    }
+
+    /// <summary>
+    /// Paints a picture as the chat's reply: after a /picture message, or after a reply in which the soul chose to paint
+    /// (<paramref name="writer"/> is then the soul's name: it wrote the description itself, so it isn't rewritten again).
+    /// </summary>
+    private async Task PaintReplyAsync(string modelPath, string description, string? writer)
+    {
+        _isIdle = false; _userScrolled = false; _wasStopped = false;
         var bubble = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true, Arrives = true, ProgressText = "Getting the brushes ready…" };
         _bobbles.Add(bubble);
         SetSendingState(true);
@@ -115,7 +124,13 @@ public partial class MainWindow
             var arch = service.InspectModel(modelPath);
 
             // 1. Prompt enhancement (Settings > Pictures). It needs the chat model, so it runs before any pause.
-            if (_settings.PictureEnhancement is "Soul" or "Professional" && _modelLoaded && _backend is { } chatBackend)
+            // A description the soul wrote while chatting is already its own: only its length is fitted to the picture model.
+            if (writer is not null)
+            {
+                int words = PictureWordLimit(arch);
+                if (words < LongPictureWords) paintWith = FitWords(description, words);
+            }
+            else if (_settings.PictureEnhancement is "Soul" or "Professional" && _modelLoaded && _backend is { } chatBackend)
             {
                 bool bySoul = _settings.PictureEnhancement == "Soul";
                 var soulName = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
@@ -193,7 +208,7 @@ public partial class MainWindow
             bubble.Picture = finished;
             if (!ReferenceEquals(old, finished)) old?.Dispose();
             bubble.ImagePath = savedPath;
-            bubble.Content = describedBy is null ? $"*{description}*" : $"*{description}*\n\n{describedBy}: {paintWith}";
+            bubble.Content = describedBy is null ? $"*{(writer is null ? description : paintWith)}*" : $"*{description}*\n\n{describedBy}: {paintWith}";
             _chat.AddPictureMessage(bubble.Content, savedPath);
         }
         else
@@ -217,6 +232,43 @@ public partial class MainWindow
             service.ReleaseEngine();
             await ResumeChatModelAsync();
         }
+    }
+
+    // Words that ask for a picture. Without the file tools on, the painting tool is offered only when a message uses one,
+    // so everyday chat never carries a tool list (small models get tool-happy, and every turn would read the tool's text)
+    private static readonly Regex AsksForPicture = new(
+        @"\b(draw|drew|drawing|paint|painting|picture|pic|image|illustrat\w*|sketch\w*|portrait|doodle|artwork|poster|wallpaper)\b",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+    /// <summary>True when a message asks for a picture in words the painting tool listens for.</summary>
+    internal static bool SoundsLikeAPictureRequest(string text) => AsksForPicture.IsMatch(text);
+
+    /// <summary>
+    /// How many words the soul's painting description may have this turn, or 0 when it can't paint now: Settings allow it,
+    /// a picture model is set up (the Lightbox's last one, as for /picture), the chat engine talks with tools (built-in,
+    /// Ollama, llama.cpp server) and the model takes tools.
+    /// </summary>
+    private async Task<int> PaintOfferAsync(string text, bool fileToolsOn)
+    {
+        if (!_settings.SoulCanPaint || !_agentRunner.ServerCanRun || _backend is not { } backend) return 0;
+        if (ChatPictureModelPath() is not { } pictureModel) return 0;
+        if (!fileToolsOn && !SoundsLikeAPictureRequest(text)) return 0;
+        if (!await backend.TakesToolsAsync(CancellationToken.None)) return 0;
+        try { return PictureWordLimit(ModelInspector.Inspect(pictureModel)); }
+        catch { return LongPictureWords; }
+    }
+
+    /// <summary>Checks take the soul's painting request here instead of painting (no picture engine in a check).</summary>
+    internal Action<string>? PaintForChecks { get; set; }
+
+    /// <summary>The soul's reply asked to paint: the picture follows it, painted from the soul's own description.</summary>
+    private async void StartSoulPainting(string description)
+    {
+        if (PaintForChecks is { } check) { check(description); return; }
+        if (ChatPictureModelPath() is not { } modelPath) return;
+        var soul = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
+        try { await PaintReplyAsync(modelPath, description, soul); }
+        catch (Exception ex) { SetStatus("Couldn't paint the picture: " + ex.Message); }
     }
 
     /// <summary>Reloads the chat model after a picture paused it, keeping the conversation as it is.</summary>

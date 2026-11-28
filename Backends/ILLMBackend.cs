@@ -32,6 +32,12 @@ public interface ILLMBackend
     /// </summary>
     Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(false);
 
+    /// <summary>
+    /// Whether the loaded model can be offered a tool (its chat template knows tools, or the server says so): the painting
+    /// tool is offered only then, so models without tool support never see a tool list. Never throws.
+    /// </summary>
+    Task<bool> TakesToolsAsync(CancellationToken ct) => Task.FromResult(false);
+
     /// <summary>Gets the model ready to look at pictures before a turn that has some (the built-in engine starts its vision file once).</summary>
     Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct) => Task.CompletedTask;
 }

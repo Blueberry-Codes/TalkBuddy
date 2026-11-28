@@ -306,6 +306,17 @@
                     </Border>
 
                     <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Let the soul paint when you ask" Classes="title"/>
+                                <TextBlock Classes="desc"
+                                           Text="Ask in your own words, like &quot;draw me a lighthouse at dawn&quot;, and the chat model paints it with your picture model, right in the chat. It needs a chat model that can use tools (most newer ones can), with the built-in engine, Ollama or a llama.cpp server. /picture always works."/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="SoulPaintsChk" Grid.Column="1"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
                         <StackPanel>
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel>

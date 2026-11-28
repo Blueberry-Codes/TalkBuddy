@@ -67,16 +67,24 @@ public class LlamaCppBackend : ILLMBackend
     public bool CanSkipThinking => true;
 
     /// <summary>A llama.cpp server started with a vision file says so on /props ("modalities": {"vision": true}).</summary>
-    public async Task<bool> CanSeePicturesAsync(CancellationToken ct)
+    public async Task<bool> CanSeePicturesAsync(CancellationToken ct) =>
+        await PropsAsync(ct) is { } props && props.TryGetProperty("modalities", out var m) && m.ValueKind == JsonValueKind.Object
+            && m.TryGetProperty("vision", out var v) && v.ValueKind == JsonValueKind.True;
+
+    /// <summary>The server's chat template (on /props) knows tools.</summary>
+    public async Task<bool> TakesToolsAsync(CancellationToken ct) =>
+        await PropsAsync(ct) is { } props && props.TryGetProperty("chat_template", out var t) && t.ValueKind == JsonValueKind.String
+            && (t.GetString() ?? "").Contains("tools", StringComparison.Ordinal);
+
+    private async Task<JsonElement?> PropsAsync(CancellationToken ct)
     {
         try
         {
             var json = await _http.GetStringAsync(_settings.LlamaCppUrl.TrimEnd('/') + "/props", ct);
             using var doc = JsonDocument.Parse(json);
-            return doc.RootElement.TryGetProperty("modalities", out var m) && m.ValueKind == JsonValueKind.Object
-                && m.TryGetProperty("vision", out var v) && v.ValueKind == JsonValueKind.True;
+            return doc.RootElement.Clone();
         }
-        catch { return false; }
+        catch { return null; }
     }
 
     private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)

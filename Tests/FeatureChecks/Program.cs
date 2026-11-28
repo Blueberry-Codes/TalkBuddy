@@ -2115,6 +2115,19 @@ Check("Pictures for the chat model: its vision file is found by what it is, and 
         Require(VisionFiles.FindFor(model) == right && GgufReader.Read(right) is { IsVisionProjector: true, ProjectionDim: 4096 },
             "The model's own vision file is found: " + VisionFiles.FindFor(model));
 
+        // A custom fine-tune that renamed its family: a reader named after it is a deliberate pairing (the width must still fit)
+        var custom = System.IO.Path.Combine(f.Root, "Custom"); Directory.CreateDirectory(custom);
+        var myCat = WriteGguf(System.IO.Path.Combine(custom, "MyCat-9B-Q4_K_M.gguf"),
+            [("general.architecture", "qwen35"), ("general.basename", "mycat"), ("qwen35.block_count", 2), ("qwen35.embedding_length", 4096)]);
+        WriteGguf(System.IO.Path.Combine(custom, "mmproj-F16.gguf"), Vision("qwen35", 4096));
+        Require(VisionFiles.FindFor(myCat) is null, "An unnamed reader from the family the fine-tune renamed away from isn't assumed.");
+        var named = WriteGguf(System.IO.Path.Combine(custom, "mmproj-MyCat-9B-f16.gguf"), Vision("qwen35", 4096));
+        System.IO.Directory.SetLastWriteTimeUtc(custom, DateTime.UtcNow.AddSeconds(5));
+        Require(VisionFiles.FindFor(myCat) == named, "A reader named after the custom model is used: " + VisionFiles.FindFor(myCat));
+        WriteGguf(System.IO.Path.Combine(custom, "mmproj-MyCat-9B-wrong.gguf"), Vision("qwen35", 5120));
+        System.IO.Directory.SetLastWriteTimeUtc(custom, DateTime.UtcNow.AddSeconds(10));
+        Require(VisionFiles.FindFor(myCat) == named, "A same-named reader of the wrong width never is.");
+
         // Copies: smaller, opaque photos as JPEG, only TalkBuddy's own copies ever deleted
         var big = WritePng(f, "big.png", 3000, 2000);
         var copy = ChatPictures.Import(big);
@@ -2211,6 +2224,84 @@ Check("Pictures for the chat model: its vision file is found by what it is, and 
         Require(!File.Exists(savedCopy), "Deleting the conversation deletes its picture copies.");
     }
     finally { ChatPictures.Folder = pictureFolderWas; }
+});
+
+Check("Asked for a picture, the soul paints it: the painting tool is offered only when it can work", () =>
+{
+    // The words it listens for, without the file tools on
+    var listens = typeof(MainWindow).GetMethod("SoundsLikeAPictureRequest", BindingFlags.NonPublic | BindingFlags.Static)!;
+    bool Hears(string text) => (bool)listens.Invoke(null, [text])!;
+    Require(new[] { "Could you draw me a fox?", "Paint a lighthouse at dawn", "make a picture of my cat", "an illustration of a castle", "a quick sketch please" }
+            .All(Hears)
+        && !new[] { "What's the weather like?", "I painted my fence yesterday", "Tell me a story" }.Any(Hears),
+        "Picture words are heard; everyday chat isn't.");
+    var tool = AgentRunner.PaintTool(50);
+    Require(tool.FunctionName == "create_picture" && tool.FunctionDescription.Contains("at most 50 words"), tool.FunctionDescription);
+
+    // A reply and the picture after it are one turn for the model (many chat templates refuse two replies in a row)
+    var history = new ChatService();
+    history.AddUserMessage("draw me a fox");
+    history.AddAssistantMessage("Here you go!");
+    history.AddPictureMessage("*a red fox in the snow*", "fox.png");
+    var turns = history.GetInferenceHistory();
+    Require(turns.Count(m => m.Role == MessageRole.Assistant) == 1 && turns[^1].Content == "Here you go!\n\n*a red fox in the snow*",
+        "The reply and its picture merge: " + turns[^1].Content);
+
+    // End to end, with a pretend llama.cpp server that answers with words and a painting request
+    using var server = new FakeChatServer();
+    string Chunk(string delta, string? finish = null) =>
+        $$"""{"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{{delta}},"finish_reason":{{(finish is null ? "null" : "\"" + finish + "\"")}}}]}""";
+    var paintCall = Chunk("""{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"create_picture","arguments":"{\"description\":\"A lighthouse at dawn on a rocky point, warm gold light\"}"}}]}""");
+    server.Replies.Enqueue([Chunk("""{"role":"assistant","content":"Here's your lighthouse!"}"""), paintCall, Chunk("{}", "tool_calls")]);
+    server.Replies.Enqueue([paintCall, Chunk("{}", "tool_calls")]);   // a picture with no words
+
+    using var f = new Fixture();
+    var models = System.IO.Path.Combine(f.Root, "Pictures"); Directory.CreateDirectory(models);
+    WriteSafetensors(System.IO.Path.Combine(models, "juggernautXL.safetensors"),
+        ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3]),
+        ("conditioner.embedders.1.model.token_embedding.weight", [49408, 1280]));
+    var backend = new ControlledBackend { TakesTools = true };
+    var main = OpenMain(f, backend);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    settings.BackendType = BackendType.LlamaCpp;   // the tool runner talks to the pretend server
+    settings.LlamaCppUrl = server.Url;
+    settings.ImageModelsFolder = models;
+    settings.LastImageModelName = "juggernautXL.safetensors";
+    var painted = new List<string>();
+    typeof(MainWindow).GetProperty("PaintForChecks", BindingFlags.NonPublic | BindingFlags.Instance)!.SetValue(main, (Action<string>)painted.Add);
+    var bubbles = (System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM>)GetField(main, "_bobbles")!;
+    void Ask(string text, Func<bool> done)
+    {
+        Find<ATextBox>(main, "InputBox").Text = text;
+        Click(Find<AButton>(main, "SendBtn"));
+        Until(() => done() && Find<AButton>(main, "SendBtn").IsEnabled);
+    }
+
+    Ask("Could you draw me a lighthouse at dawn?", () => painted.Count == 1);
+    var asked = server.Requests.Single();
+    Require(painted[0] == "A lighthouse at dawn on a rocky point, warm gold light" && bubbles.Last(b => b.IsAssistant).Content == "Here's your lighthouse!",
+        "The soul's words show, then its picture is painted: " + painted[0]);
+    Require(asked.Contains("\"create_picture\"") && asked.Contains("at most 50 words") && asked.Contains("You can paint pictures")
+        && !asked.Contains("read_file") && backend.SendCount == 0,
+        "Only the painting tool is offered (files are off), sized for the SDXL model: " + asked[..Math.Min(300, asked.Length)]);
+
+    int bubblesBefore = bubbles.Count;
+    Ask("Now paint it at night", () => painted.Count == 2);
+    Require(bubbles.Count == bubblesBefore + 1 && bubbles[^1].IsUser, "A reply that is only a picture leaves no empty bubble behind.");
+
+    Ask("How are you today?", () => backend.SendCount == 1);
+    Require(server.Requests.Count == 2, "Everyday chat goes the usual way, with no tools.");
+    settings.SoulCanPaint = false;
+    Ask("Draw me a cat", () => backend.SendCount == 2);
+    settings.SoulCanPaint = true;
+    backend.TakesTools = false;
+    Ask("Draw me a dog", () => backend.SendCount == 3);
+    settings.LastImageModelName = "";
+    backend.TakesTools = true;
+    Ask("Draw me a bird", () => backend.SendCount == 4);
+    Require(server.Requests.Count == 2 && painted.Count == 2,
+        "Switched off, a model without tools, or no picture model: no painting tool, just chat.");
+    main.Close(); Drain();
 });
 
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
@@ -2851,6 +2942,8 @@ sealed class ControlledBackend : ILLMBackend
     public string ModelId { get; set; } = "test";        // a .gguf path lets the main window read the model's chat template
     public bool CanSkipThinking { get; set; }            // false = like the classic engine, true = like the built-in engine
     public bool CanSeePictures { get; set; }             // true = like a model with its vision file
+    public bool TakesTools { get; set; }                 // true = its chat template knows tools
+    public Task<bool> TakesToolsAsync(CancellationToken ct) => Task.FromResult(TakesTools);
     public int PrepareCount { get; private set; }
     public Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(CanSeePictures);
     public Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct) { PrepareCount++; return Task.CompletedTask; }
@@ -2909,6 +3002,88 @@ sealed class PacedBackend : ILLMBackend
             OnComplete?.Invoke(written.ToString().Trim());
         }
         catch (OperationCanceledException) { WasStopped = true; OnComplete?.Invoke(written.ToString().Trim()); }
+    }
+}
+
+/// <summary>
+/// A pretend OpenAI-style chat server on 127.0.0.1: records each request's body and streams back queued replies
+/// (each a list of "data:" payloads). Plain sockets, so nothing needs registering with Windows.
+/// </summary>
+sealed class FakeChatServer : IDisposable
+{
+    private readonly System.Net.Sockets.TcpListener _listener = new(System.Net.IPAddress.Loopback, 0);
+    private readonly CancellationTokenSource _stop = new();
+    public List<string> Requests { get; } = [];
+    public Queue<string[]> Replies { get; } = new();
+    public string Url { get; }
+
+    public FakeChatServer()
+    {
+        _listener.Start();
+        Url = $"http://127.0.0.1:{((System.Net.IPEndPoint)_listener.LocalEndpoint).Port}";
+        _ = Task.Run(AcceptAsync);
+    }
+
+    private async Task AcceptAsync()
+    {
+        while (!_stop.IsCancellationRequested)
+        {
+            System.Net.Sockets.TcpClient client;
+            try { client = await _listener.AcceptTcpClientAsync(_stop.Token); } catch { return; }
+            _ = Task.Run(() => ServeAsync(client));
+        }
+    }
+
+    private async Task ServeAsync(System.Net.Sockets.TcpClient client)
+    {
+        using var owned = client;
+        var stream = client.GetStream();
+        var head = new List<byte>();
+        var one = new byte[1];
+        while (!Encoding.ASCII.GetString(head.ToArray()).EndsWith("\r\n\r\n"))
+        {
+            if (await stream.ReadAsync(one) == 0) return;
+            head.Add(one[0]);
+        }
+        var headers = Encoding.ASCII.GetString(head.ToArray());
+        var body = new MemoryStream();
+        var length = System.Text.RegularExpressions.Regex.Match(headers, @"Content-Length:\s*(\d+)", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
+        if (length.Success)
+        {
+            var buffer = new byte[int.Parse(length.Groups[1].Value)];
+            int read = 0;
+            while (read < buffer.Length) { int n = await stream.ReadAsync(buffer.AsMemory(read)); if (n == 0) break; read += n; }
+            body.Write(buffer, 0, read);
+        }
+        else if (headers.Contains("chunked", StringComparison.OrdinalIgnoreCase))
+        {
+            while (true)
+            {
+                var sizeLine = new List<byte>();
+                while (!Encoding.ASCII.GetString(sizeLine.ToArray()).EndsWith("\r\n")) { if (await stream.ReadAsync(one) == 0) break; sizeLine.Add(one[0]); }
+                int size = Convert.ToInt32(Encoding.ASCII.GetString(sizeLine.ToArray()).Trim(), 16);
+                var chunk = new byte[size + 2];
+                int got = 0;
+                while (got < chunk.Length) { int n = await stream.ReadAsync(chunk.AsMemory(got)); if (n == 0) break; got += n; }
+                if (size == 0) break;
+                body.Write(chunk, 0, size);
+            }
+        }
+        lock (Requests) Requests.Add(Encoding.UTF8.GetString(body.ToArray()));
+        string[] reply;
+        lock (Replies) reply = Replies.Count > 0 ? Replies.Dequeue()
+            : ["""{"id":"c","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"content":"Hello"},"finish_reason":"stop"}]}"""];
+        var text = new StringBuilder("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n");
+        foreach (var data in reply) text.Append("data: ").Append(data).Append("\n\n");
+        text.Append("data: [DONE]\n\n");
+        await stream.WriteAsync(Encoding.UTF8.GetBytes(text.ToString()));
+        await stream.FlushAsync();
+    }
+
+    public void Dispose()
+    {
+        _stop.Cancel();
+        _listener.Stop();
     }
 }
 

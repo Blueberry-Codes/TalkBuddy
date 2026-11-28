@@ -152,7 +152,7 @@ public partial class MainWindow
         var clock = Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
         var gate = new object();
-        string? completedText = null, error = null;
+        string? completedText = null, error = null, paintRequest = null;
         bool receivedCompletion = false, finished = false;
         int lastSecond = -1;
         string waitingFor = "Waiting for a reply";
@@ -197,6 +197,7 @@ public partial class MainWindow
         void OnToken(string token) => tokens.Append(token);
         void OnComplete(string final) { lock (gate) { receivedCompletion = true; completedText = final; } }
         void OnError(string message) { lock (gate) error = message; }
+        void OnPaint(string description) { lock (gate) paintRequest = description; }
         void OnThinking(string thinking) => Dispatcher.UIThread.Post(() =>
         {
             NoteModelThinks();
@@ -213,6 +214,8 @@ public partial class MainWindow
         Func<Task> run;
         Action detach;
         var think = ThinkThisTurn;   // the composer's "think" chip (the classic engine always thinks)
+        // The painting tool, when the soul may paint this turn (0 = not offered; the classic engine's runner can't)
+        var paintWords = _gbnfRunner.IsActive ? 0 : await PaintOfferAsync(text, _agentRunner.IsActive);
         if (_gbnfRunner.IsActive)
         {
             var runner = _gbnfRunner;
@@ -225,16 +228,18 @@ public partial class MainWindow
                 runner.OnThinkingComplete -= OnThinking; runner.OnToolActivity -= OnTool;
             };
         }
-        else if (_agentRunner.IsActive)
+        else if (_agentRunner.IsActive || paintWords > 0)
         {
+            // The tool runner: with the workspace file tools (Settings, Tools), the painting tool, or both
             var runner = _agentRunner;
+            bool fileTools = _agentRunner.IsActive;
             runner.OnToken += OnToken; runner.OnComplete += OnComplete; runner.OnError += OnError;
-            runner.OnThinkingComplete += OnThinking; runner.OnToolActivity += OnTool;
-            run = () => runner.RunAsync(history, _models.Active, ct, think);
+            runner.OnThinkingComplete += OnThinking; runner.OnToolActivity += OnTool; runner.OnPaintRequested += OnPaint;
+            run = () => runner.RunAsync(history, _models.Active, ct, think, fileTools, paintWords);
             detach = () =>
             {
                 runner.OnToken -= OnToken; runner.OnComplete -= OnComplete; runner.OnError -= OnError;
-                runner.OnThinkingComplete -= OnThinking; runner.OnToolActivity -= OnTool;
+                runner.OnThinkingComplete -= OnThinking; runner.OnToolActivity -= OnTool; runner.OnPaintRequested -= OnPaint;
             };
         }
         else
@@ -281,9 +286,21 @@ public partial class MainWindow
                 var partial = End();
                 var stopped = _wasStopped || ct.IsCancellationRequested;
                 _wasStopped = false;
-                string? final, failure;
+                string? final, failure, paint;
                 bool completed;
-                lock (gate) { final = completedText; failure = error; completed = receivedCompletion; }
+                lock (gate) { final = completedText; failure = error; completed = receivedCompletion; paint = paintRequest; }
+                // The soul chose to paint: the picture follows its reply
+                bool paints = paint is not null && !stopped && string.IsNullOrWhiteSpace(failure);
+                if (paints && string.IsNullOrWhiteSpace(final) && string.IsNullOrWhiteSpace(partial))
+                {
+                    // It answered with the picture alone: the picture is the reply
+                    _bobbles.Remove(bubble);
+                    if (speech is not null) StopSpeaking();
+                    _isIdle = true;
+                    SetSendingState(false);
+                    StartSoulPainting(paint!);
+                    return;
+                }
                 if (!string.IsNullOrWhiteSpace(failure))
                     failure = $"The reply failed: {failure}. Use \"try again\" below your message.";
                 else if (!completed || string.IsNullOrWhiteSpace(final))
@@ -306,6 +323,7 @@ public partial class MainWindow
                 SaveChatTurn();
                 SelectCurrentInSidebar(); ScrollToBottom();
                 if (failure is not null) SetStatus(stopped ? "Reply stopped. Retry is available below your message." : "No completed reply. Retry is available below your message.");
+                else if (paints) StartSoulPainting(paint!);
             });
         }
     }

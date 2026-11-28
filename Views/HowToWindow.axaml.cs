@@ -516,6 +516,14 @@ public partial class HowToWindow : Window
             No chat model is needed for this, only a picture model. If you haven't chosen one yet, open the Lightbox once and pick one. Stop works while it paints, and "try again" under your message paints a new one.
 
             The description can be improved before painting. See "Prompt Enhancement."
+
+            Or just ask
+            You can also ask in your own words: "Could you draw me a lighthouse at dawn?" or "Paint a picture of a cozy cabin in the snow." The soul answers, writes its own description, and the picture follows its reply, painted with the same picture model. It's the soul's own idea of your request, so it may add a touch of its taste.
+
+            • It listens for words like draw, paint, picture, image, sketch, illustration or portrait. If it just talks about the picture instead, ask again with one of those words, or use /picture.
+            • It needs a chat model that can use tools (most newer ones can), with the built-in engine, Ollama or a llama.cpp server. The classic engine can't.
+            • Settings, Pictures, "Let the soul paint when you ask" turns it off. /picture always works.
+            • "try again" under your message asks again, and a new picture is painted.
             """),
 
         ["Prompt Enhancement"] = new("Prompt Enhancement",

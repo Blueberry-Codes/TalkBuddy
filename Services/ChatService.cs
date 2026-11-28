@@ -62,6 +62,14 @@ public class ChatService
                     Content = string.Join("\n\n", new[] { messages[^1].Content, clean.Content }.Where(c => c.Length > 0)),
                     Pictures = Join(messages[^1].Pictures, clean.Pictures),
                 };
+            // A reply followed by the picture the soul painted: one turn for the model (many chat templates refuse two
+            // replies in a row)
+            else if (clean.Role == MessageRole.Assistant && messages.Count > 0 && messages[^1].Role == MessageRole.Assistant)
+                messages[^1] = messages[^1] with
+                {
+                    Content = string.Join("\n\n", new[] { messages[^1].Content, clean.Content }.Where(c => c.Length > 0)),
+                    ImagePath = clean.ImagePath ?? messages[^1].ImagePath,
+                };
             else messages.Add(clean);
         }
         return messages;

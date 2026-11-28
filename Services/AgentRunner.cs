@@ -43,21 +43,48 @@ public class AgentRunner
     public bool IsActive =>
         _settings.ToolsEnabled &&
         !string.IsNullOrWhiteSpace(_settings.WorkspaceFolder) &&
-        (_settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp
-         || (_settings.BackendType == BackendType.BuiltIn && EngineBackend.Active is { IsModelLoaded: true }));
+        ServerCanRun;
+
+    /// <summary>The chat engine talks the OpenAI way with tools (built-in engine, Ollama, llama.cpp server), files or not.</summary>
+    public bool ServerCanRun =>
+        _settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp
+        || (_settings.BackendType == BackendType.BuiltIn && EngineBackend.Active is { IsModelLoaded: true });
+
+    // ── The painting tool ─────────────────────────────────────────────────────
+
+    public const string PaintToolName = "create_picture";
+
+    /// <summary>What the model is told when it can paint (alone, or after the file tools' etiquette).</summary>
+    public const string PaintEtiquette =
+        "You can paint pictures: when the person asks you to draw, paint, sketch or make a picture, call create_picture with a " +
+        "description of it, and say a few words about it in the chat. Don't paint when they haven't asked for a picture.";
+
+    /// <summary>The painting tool; <paramref name="words"/> is how long a description the person's picture model reads well.</summary>
+    public static ChatTool PaintTool(int words) => ChatTool.CreateFunctionTool(PaintToolName,
+        "Paint a picture with the person's picture model; it appears in the chat right after your reply. Use it only when the person " +
+        $"asks you to draw, paint, sketch or make a picture. Describe the picture in at most {words} words: the subject and how it " +
+        "looks, the setting, the light, colours and mood, and the style.",
+        BinaryData.FromString("""{"type":"object","properties":{"description":{"type":"string","description":"What to paint, in plain words"}},"required":["description"]}"""));
+
+    /// <summary>The model asked to paint: the description. Its reply ends there, and the main window paints the picture.</summary>
+    public event Action<string>? OnPaintRequested;
 
     /// <param name="think">False when the person switched "think" off: each request asks the model not to think first.</param>
-    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct, bool think = true)
+    /// <param name="fileTools">Offer the workspace file tools (Settings, Tools).</param>
+    /// <param name="paintWords">Above 0: offer the painting tool, with descriptions of at most this many words.</param>
+    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct, bool think = true,
+        bool fileTools = true, int paintWords = 0)
     {
         try
         {
             var maxTier    = ToolTiering.ResolveMaxTier(_settings, activeModel);
             var chatClient = CreateChatClient();
-            var messages   = BuildMessages(history);
+            var etiquette  = string.Join(" ", new[] { fileTools ? ToolTiering.Etiquette : "", paintWords > 0 ? PaintEtiquette : "" }.Where(e => e.Length > 0));
+            var messages   = BuildMessages(history, etiquette);
             var server     = _settings.BackendType;
             ChatCompletionOptions Options(bool withThinking, bool withTools)
             {
-                var options = withTools ? BuildOptions(maxTier) : new ChatCompletionOptions();
+                var options = withTools ? BuildOptions(maxTier, fileTools, paintWords) : new ChatCompletionOptions();
                 if (!withThinking) OpenAICompat.SkipThinking(options, server);
                 return options;
             }
@@ -138,6 +165,17 @@ public class AgentRunner
             var completedCalls = toolBuilders.Values
                 .OrderBy(b => b.Index)
                 .ToList();
+
+            // Painting ends the reply: the picture follows it in the chat (no second round, so the chat model isn't needed
+            // again while the picture model has the graphics card)
+            if (completedCalls.FirstOrDefault(c => c.Name == PaintToolName) is { } paint)
+            {
+                thinking.Flush();
+                var description = ExtractStringArg(paint.Args.ToString(), "description").Trim();
+                if (description.Length > 0) OnPaintRequested?.Invoke(description);
+                OnComplete?.Invoke(textSb.ToString());
+                return;
+            }
 
             // Add the assistant's tool-call message to conversation history
             var chatToolCalls = completedCalls
@@ -248,21 +286,22 @@ public class AgentRunner
         };
     }
 
-    private static List<ChatMessage> BuildMessages(IReadOnlyList<ConversationMessage> history)
+    private static List<ChatMessage> BuildMessages(IReadOnlyList<ConversationMessage> history, string etiquette)
     {
         // Tool etiquette rides on the soul's system prompt (one system message keeps every chat template happy).
         // Pictures go along the same way as on the plain path
         var list = OpenAICompat.Messages(history.Select(m => m.Role == MessageRole.System
-            ? m with { Content = m.Content + "\n\n" + ToolTiering.Etiquette } : m).ToList());
+            ? m with { Content = m.Content + "\n\n" + etiquette } : m).ToList());
         if (!history.Any(m => m.Role == MessageRole.System))
-            list.Insert(0, new SystemChatMessage(ToolTiering.Etiquette));
+            list.Insert(0, new SystemChatMessage(etiquette));
         return list;
     }
 
-    private static ChatCompletionOptions BuildOptions(int maxTier)
+    private static ChatCompletionOptions BuildOptions(int maxTier, bool fileTools = true, int paintWords = 0)
     {
         var options = new ChatCompletionOptions();
-        foreach (var tool in ToolTiering.ToolsForTier(maxTier))
+        if (paintWords > 0) options.Tools.Add(PaintTool(paintWords));
+        foreach (var tool in fileTools ? ToolTiering.ToolsForTier(maxTier) : [])
         {
             options.Tools.Add(ChatTool.CreateFunctionTool(
                 functionName:        tool.Name,
