@@ -29,11 +29,13 @@ public partial class HowToWindow : Window
             • Chat by typing, or talk out loud and hear the replies read back.
             • Give TalkBuddy a personality, called a soul, or forge one of your own.
             • Make and change pictures in the Lightbox, or right in the chat with /picture.
-            • Make short video clips in the Video Studio (More menu, or type /video), or turn a picture into a moving one with Bring to life.
+            • Make short video clips in the Video Studio ("Video" on the left, or type /video), or turn a picture into a moving one with Bring to life.
             • Attach documents and ask about them.
             • Keep notes TalkBuddy can use across conversations in "What I remember."
             • Let TalkBuddy work with files in one folder you choose, with Tools.
             • Everything is saved automatically in your journal.
+
+            The big places are always on the left, under your conversations: Pictures (the Lightbox), Video (the Video Studio), Souls, and Settings at the bottom. In Simple view, which hides the left side, Pictures and Settings sit at the top instead, and the More menu (the three dots at the top) has everything.
 
             To start, you need one model file: the "brain" TalkBuddy thinks with. If you don't have one yet, the empty chat screen offers to get one for you. See "Getting a Model."
             """),
@@ -373,7 +375,7 @@ public partial class HowToWindow : Window
 
         ["The Souls Window"] = new("The Souls Window",
             """
-            The Souls window is where you look after your souls. Open it from the More menu ("Souls"), or with "Make or change souls" in the soul picker. It's an ordinary window, so the chat stays usable beside it.
+            The Souls window is where you look after your souls. Open it with "Souls" on the left, from the More menu, or with "Make or change souls" in the soul picker. It's an ordinary window, so the chat stays usable beside it.
 
             The library is on the left, with "Search souls." Click a soul to open it on the right, where you can:
             • Change its name, its one-line description, who made it, and its glow colour.
@@ -422,7 +424,7 @@ public partial class HowToWindow : Window
 
         ["The Lightbox"] = new("The Lightbox",
             """
-            The Lightbox is where TalkBuddy makes and changes pictures. Open it with the picture icon at the top, /lightbox, or Ctrl+I. It works entirely on this computer.
+            The Lightbox is where TalkBuddy makes and changes pictures. Open it with "Pictures" on the left, /lightbox, or Ctrl+I. It works entirely on this computer.
 
             Its tabs:
             • Create: a brand-new picture from a description.
@@ -614,7 +616,7 @@ public partial class HowToWindow : Window
 
         ["Video Studio"] = new("Video Studio",
             """
-            The Video Studio makes short clips, all on this computer. Open it from the More menu ("Video Studio"), by typing /video, with "Video" at the top of the Lightbox, or with "Video Studio" under a finished picture (that picture becomes the start).
+            The Video Studio makes short clips, all on this computer. Open it with "Video" on the left, from the More menu, by typing /video, with "Video" at the top of the Lightbox, or with "Video Studio" under a finished picture (that picture becomes the start).
 
             Four kinds of clip, as tabs at the top:
             • Describe: a clip from words alone ("a paper lantern drifts up over a lake at dusk").

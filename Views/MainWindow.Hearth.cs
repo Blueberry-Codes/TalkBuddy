@@ -30,6 +30,8 @@ public partial class MainWindow
         _bobbles.CollectionChanged += (_, _) => UpdateEmptyState();
         _allConvos.CollectionChanged += (_, _) => RefreshRail();
         ConvoList.SelectionChanged += (_, _) => RefreshRail();
+        // A shorter window shows fewer dots, so they never run under the feature dock
+        RailTop.SizeChanged += (_, e) => { if (Math.Abs(e.NewSize.Height - e.PreviousSize.Height) > 8) RefreshRail(); };
 
         // Popup content lives in its own visual root, so close the menus from their content.
         if (MorePopup.Child is Control more)
@@ -188,6 +190,9 @@ public partial class MainWindow
         bool simplified = _settings.SimplifiedMode;
         SidebarBorder.IsVisible = !simplified && _settings.JournalOpen;
         JournalRail.IsVisible = !simplified && !_settings.JournalOpen;
+        // Pictures and Settings live in the feature dock beside the journal; with no sidebar (Simple view) the header keeps them
+        ImageGenBtn.IsVisible = simplified;
+        HeaderSettingsBtn.IsVisible = simplified;
         RefreshRail();
     }
 
@@ -220,7 +225,10 @@ public partial class MainWindow
         var items = _allConvos.ToList();
         var dots = new List<RailDotVM>();
         string? prev = null;
-        for (int i = 0; i < Math.Min(RailLimit, items.Count); i++)
+        // Above the dots: the journal and new-chat buttons and the rule (about 125 px); below: the +N button (44) and
+        // room for a couple of day gaps. Each dot is 26 px tall.
+        int limit = RailTop.Bounds.Height > 0 ? Math.Clamp((int)((RailTop.Bounds.Height - 125 - 44 - 20) / 26), 2, RailLimit) : RailLimit;
+        for (int i = 0; i < Math.Min(limit, items.Count); i++)
         {
             var c = items[i];
             bool current = _currentConvo is not null && c.Id == _currentConvo.Id;
@@ -232,8 +240,8 @@ public partial class MainWindow
             prev = day;
         }
         RailDots.ItemsSource = dots;
-        RailMoreBtn.IsVisible = items.Count > RailLimit;
-        RailMoreText.Text = "+" + Math.Max(0, items.Count - RailLimit);
+        RailMoreBtn.IsVisible = items.Count > limit;
+        RailMoreText.Text = "+" + Math.Max(0, items.Count - limit);
     }
 
     private void RailDot_Click(object? sender, RoutedEventArgs e)

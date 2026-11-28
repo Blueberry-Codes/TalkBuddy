@@ -2368,6 +2368,58 @@ Check("Hands-free listening knows when someone has finished, in a quiet room or 
         "/talk is a command, so it never goes to the model as words.");
 });
 
+Check("The feature dock: Pictures, Video, Souls and Settings beside the journal, open or slim, and in the header in Simple view", () =>
+{
+    using var f = new Fixture();
+    string[] titles = ["Lighthouse at dawn", "Dinner ideas", "A story about a fox", "Fix my resume", "Trip to Kyoto", "Cat in a sweater",
+        "Quiz me on French", "Birthday card words", "What's a qubit?", "Garden plan", "Sleep tips", "Old song lyrics", "A poem for Mum"];
+    for (int i = 0; i < titles.Length; i++)
+        f.Conversations.Save(new ConversationRecord { Title = titles[i], SoulName = i % 3 == 0 ? "Clyde" : "TalkBuddy Default",
+            UpdatedAt = DateTime.UtcNow.AddHours(-i * 7), Messages = [new(MessageRole.User, titles[i])] });
+    var backend = new ControlledBackend();
+    var main = OpenMain(f, backend);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    void Mode(bool journalOpen, bool simple)
+    {
+        settings.JournalOpen = journalOpen;
+        settings.SimplifiedMode = simple;
+        Invoke(main, "ApplySimplifiedMode", simple);
+        Invoke(main, "ApplyJournalMode");
+        Drain();
+    }
+
+    Mode(journalOpen: false, simple: false);
+    foreach (var name in new[] { "RailPicturesBtn", "RailVideoBtn", "RailSoulsBtn", "RailSettingsBtn" })
+        Require(Find<AButton>(main, name).IsEffectivelyVisible, name + " shows in the slim rail.");
+    Require(!Find<AButton>(main, "ImageGenBtn").IsVisible && !Find<AButton>(main, "HeaderSettingsBtn").IsVisible,
+        "The header doesn't double them up while the dock shows.");
+    if (args.Contains("--previews")) SavePreview(main, "dock-rail.png");
+
+    // A short window shows fewer dots, so the +N button never runs under the dock
+    main.Height = 540;
+    for (int i = 0; i < 5; i++) { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Drain(); }
+    var railTop = Find<Avalonia.Controls.StackPanel>(main, "RailTop");
+    var more = Find<AButton>(main, "RailMoreBtn");
+    var moreBottom = more.TranslatePoint(new Avalonia.Point(0, more.Bounds.Height), railTop)!.Value.Y;
+    var shown = ((System.Collections.IEnumerable)Find<ItemsControl>(main, "RailDots").ItemsSource!).Cast<object>().Count();
+    Require(shown < 9 && more.IsVisible && moreBottom <= railTop.Bounds.Height + 1,
+        $"At 540 px tall: {shown} dots, the +N button ends at {moreBottom:0} of {railTop.Bounds.Height:0}.");
+    if (args.Contains("--previews")) SavePreview(main, "dock-rail-short.png");
+    main.Height = 760;
+    for (int i = 0; i < 5; i++) { AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Drain(); }
+
+    Mode(journalOpen: true, simple: false);
+    foreach (var name in new[] { "DockPicturesBtn", "DockVideoBtn", "DockSoulsBtn", "DockSettingsBtn" })
+        Require(Find<AButton>(main, name).IsEffectivelyVisible, name + " shows along the journal's bottom.");
+    if (args.Contains("--previews")) SavePreview(main, "dock-journal.png");
+
+    Mode(journalOpen: true, simple: true);
+    Require(Find<AButton>(main, "ImageGenBtn").IsEffectivelyVisible && Find<AButton>(main, "HeaderSettingsBtn").IsEffectivelyVisible
+        && !Find<AButton>(main, "DockPicturesBtn").IsEffectivelyVisible, "Simple view has no sidebar, so the header keeps Pictures and Settings.");
+    Mode(journalOpen: true, simple: false);
+    main.Close(); Drain();
+});
+
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
 {
     // The brief: what the clip starts from and how long it is reach the writer

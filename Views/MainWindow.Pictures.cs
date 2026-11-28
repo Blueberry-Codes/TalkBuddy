@@ -54,7 +54,7 @@ public partial class MainWindow
         var modelPath = ChatPictureModelPath();
         if (modelPath is null)
         {
-            SetStatus("Pick a picture model in the Lightbox first (the picture button at the top), then /picture paints here.");
+            SetStatus("Pick a picture model in the Lightbox first (\"Pictures\", or /lightbox), then /picture paints here.");
             return;
         }
 
