@@ -20,9 +20,7 @@ public class AgentRunner
     public event Action<string>? OnToken;
     public event Action<string>? OnError;
     public event Action<string>? OnComplete;
-#pragma warning disable CS0067
-    public event Action<string>? OnThinkingComplete;  // never fires; exists for interface symmetry
-#pragma warning restore CS0067
+    public event Action<string>? OnThinkingComplete;  // the thinking so far, when the server streams it
     public event Action<string>? OnToolActivity;       // summary string shown as a chat pill
 
     /// <summary>
@@ -48,16 +46,23 @@ public class AgentRunner
         (_settings.BackendType == BackendType.Ollama || _settings.BackendType == BackendType.LlamaCpp
          || (_settings.BackendType == BackendType.BuiltIn && EngineBackend.Active is { IsModelLoaded: true }));
 
-    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct)
+    /// <param name="think">False when the person switched "think" off: each request asks the model not to think first.</param>
+    public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct, bool think = true)
     {
         try
         {
             var maxTier    = ToolTiering.ResolveMaxTier(_settings, activeModel);
             var chatClient = CreateChatClient();
             var messages   = BuildMessages(history);
-            var options    = BuildOptions(maxTier);
+            var server     = _settings.BackendType;
+            ChatCompletionOptions Options(bool withThinking, bool withTools)
+            {
+                var options = withTools ? BuildOptions(maxTier) : new ChatCompletionOptions();
+                if (!withThinking) OpenAICompat.SkipThinking(options, server);
+                return options;
+            }
 
-            await AgenticLoop(chatClient, messages, options, maxTier, ct);
+            await AgenticLoop(chatClient, messages, Options, think, maxTier, ct);
         }
         catch (OperationCanceledException)
         {
@@ -74,24 +79,30 @@ public class AgentRunner
     private async Task AgenticLoop(
         ChatClient              chatClient,
         List<ChatMessage>       messages,
-        ChatCompletionOptions   options,
+        Func<bool, bool, ChatCompletionOptions> options,   // (think, tools) -> the request's options
+        bool                    think,
         int                     maxTier,
         CancellationToken       ct)
     {
         const int maxRounds = 10;  // safety cap: prevents infinite tool loops
+        // One thinking pill for the whole reply: each round's thinking is added to it
+        var thinking = new OpenAICompat.ThinkingGatherer(text => OnThinkingComplete?.Invoke(text));
 
         for (int round = 0; round < maxRounds; round++)
         {
             var textSb       = new StringBuilder();
             var toolBuilders = new Dictionary<int, ToolCallBuilder>();
             var finishReason = ChatFinishReason.Stop;
+            thinking.NewPart();
 
-            await foreach (var update in chatClient.CompleteChatStreamingAsync(messages, options, ct))
+            await foreach (var update in OpenAICompat.StreamAsync(chatClient, messages, t => options(t, true), think, ct))
             {
+                thinking.Add(update);
                 // Accumulate text tokens
                 foreach (var part in update.ContentUpdate)
                     if (part.Text is { Length: > 0 } t)
                     {
+                        if (textSb.Length == 0) thinking.Flush();
                         OnToken?.Invoke(t);
                         textSb.Append(t);
                     }
@@ -118,6 +129,7 @@ public class AgentRunner
             // ── Text response: we're done ──
             if (finishReason != ChatFinishReason.ToolCalls || toolBuilders.Count == 0)
             {
+                thinking.Flush();
                 OnComplete?.Invoke(textSb.ToString());
                 return;
             }
@@ -186,17 +198,22 @@ public class AgentRunner
         }
 
         // Hit round cap: ask for a final answer with no tools
-        var finalOptions = new ChatCompletionOptions();  // no tools
-        var finalSb      = new StringBuilder();
+        var finalSb = new StringBuilder();
+        thinking.NewPart();
 
-        await foreach (var update in chatClient.CompleteChatStreamingAsync(messages, finalOptions, ct))
+        await foreach (var update in OpenAICompat.StreamAsync(chatClient, messages, t => options(t, false), think, ct))
+        {
+            thinking.Add(update);
             foreach (var part in update.ContentUpdate)
                 if (part.Text is { Length: > 0 } t)
                 {
+                    if (finalSb.Length == 0) thinking.Flush();
                     OnToken?.Invoke(t);
                     finalSb.Append(t);
                 }
+        }
 
+        thinking.Flush();
         OnComplete?.Invoke(finalSb.ToString());
     }
 

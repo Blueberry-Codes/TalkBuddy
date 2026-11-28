@@ -2007,6 +2007,89 @@ Check("A description may take as long as it needs while words keep coming, and g
     main.Close(); Drain();
 });
 
+Check("The think chip shows for models that think, and decides whether a reply thinks first", () =>
+{
+    // What each kind of server is asked when thinking is off
+    string Asked(BackendType server)
+    {
+        var options = new OpenAI.Chat.ChatCompletionOptions();
+        OpenAICompat.SkipThinking(options, server);
+        return System.ClientModel.Primitives.ModelReaderWriter.Write(options).ToString();
+    }
+    var llama = Asked(BackendType.LlamaCpp);
+    Require(llama.Contains("\"chat_template_kwargs\":{\"enable_thinking\":false}") && llama.Contains("\"thinking_budget_tokens\":0")
+        && !llama.Contains("reasoning_effort"), "A llama.cpp server gets the template switch and a budget of 0, never reasoning_effort: " + llama);
+    Require(Asked(BackendType.BuiltIn) == llama, "The built-in engine with tools on is asked the same way.");
+    var ollama = Asked(BackendType.Ollama);
+    Require(ollama.Contains("\"reasoning_effort\":\"none\"") && !ollama.Contains("enable_thinking"), "Ollama gets reasoning_effort none: " + ollama);
+    Require(new ILLMBackend[] { new OllamaBackend(new AppSettings()), new LlamaCppBackend(new AppSettings()) }.All(b => b.CanSkipThinking)
+        && !((ILLMBackend)new PacedBackend([])).CanSkipThinking, "Ollama and llama.cpp can skip thinking; a backend that can't says so by default.");
+
+    // Which models think: the chat template's switch, not a mention of <think>
+    Require(GgufMetadata.TemplateHasThinkingSwitch("{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}")
+        && GgufMetadata.TemplateHasThinkingSwitch("{%- set eff = reasoning_effort | default('medium') -%}")
+        && !GgufMetadata.TemplateHasThinkingSwitch("{%- if '</think>' in content %}{%- set content = content.split('</think>')[-1] %}{%- endif %}")
+        && !GgufMetadata.TemplateHasThinkingSwitch(null), "enable_thinking or reasoning_effort means a switch; tidying old <think> text doesn't.");
+    using var f = new Fixture();
+    var thinker = WriteGguf(System.IO.Path.Combine(f.Root, "thinker.gguf"),
+        [("general.architecture", "qwen3"), ("qwen3.block_count", 2),
+         ("tokenizer.chat_template", "{%- if enable_thinking is defined and enable_thinking is false %}<think>\n\n</think>{%- endif %}")]);
+    var plain = WriteGguf(System.IO.Path.Combine(f.Root, "plain.gguf"),
+        [("general.architecture", "qwen3moe"), ("qwen3moe.block_count", 2), ("tokenizer.chat_template", "{{- '<|im_start|>assistant' }}")]);
+    Require(GgufReader.Read(thinker)?.ThinkingSwitch == true && GgufReader.Read(plain)?.ThinkingSwitch == false, "The header reader finds the switch.");
+
+    void Say(MainWindow main, ControlledBackend backend, string text)
+    {
+        var before = backend.SendCount;
+        Find<ATextBox>(main, "InputBox").Text = text;
+        Click(Find<AButton>(main, "SendBtn"));
+        Until(() => backend.SendCount == before + 1 && Find<AButton>(main, "SendBtn").IsEnabled);
+    }
+
+    // The classic engine can't skip thinking: no chip, and every reply thinks as before
+    var classic = new ControlledBackend { ModelId = thinker };
+    var main = OpenMain(f, classic);
+    var chip = Find<AButton>(main, "ThinkBtn");
+    Say(main, classic, "Hello");
+    Require(!chip.IsVisible && classic.QuickSendCount == 0, "The classic engine shows no chip, even for a thinking model.");
+    main.Close(); Drain();
+
+    // A model that doesn't think: no chip
+    var quiet = new ControlledBackend { ModelId = plain, CanSkipThinking = true };
+    main = OpenMain(f, quiet);
+    Require(!Find<AButton>(main, "ThinkBtn").IsVisible, "A model without a thinking switch gets no chip.");
+    main.Close(); Drain();
+
+    // A thinking model on an engine that can switch it: the chip shows at once, lit, and decides each reply
+    var engine = new ControlledBackend { ModelId = thinker, CanSkipThinking = true };
+    main = OpenMain(f, engine);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    chip = Find<AButton>(main, "ThinkBtn");
+    Require(chip.IsVisible && chip.Classes.Contains("on") && settings.ChatThinking, "A thinking model shows the chip, lit (it thinks, as before).");
+    Say(main, engine, "What is 17 + 25?");
+    Require(engine.QuickSendCount == 0, "Lit: the reply thinks first.");
+    if (args.Contains("--previews")) SaveComposerPreview(main, "think-chip-on.png");
+    Click(chip);
+    if (args.Contains("--previews")) SaveComposerPreview(main, "think-chip-off.png");
+    Require(!settings.ChatThinking && !chip.Classes.Contains("on") && (ToolTip.GetTip(chip) as string ?? "").StartsWith("Answers right away"),
+        "Clicking it: answers right away, remembered in the settings.");
+    Say(main, engine, "And 3 + 4?");
+    Require(engine.QuickSendCount == 1 && engine.SendCount == 2, "Unlit: the reply is asked for without thinking.");
+    Click(chip);
+    Say(main, engine, "Thanks!");
+    Require(settings.ChatThinking && chip.Classes.Contains("on") && engine.QuickSendCount == 1, "Clicking again: thinking is back.");
+    main.Close(); Drain();
+
+    // No file to read (an Ollama model): the chip appears once a reply comes with thinking
+    var server = new ControlledBackend { CanSkipThinking = true };
+    main = OpenMain(f, server);
+    chip = Find<AButton>(main, "ThinkBtn");
+    Require(!chip.IsVisible, "Nothing known about the model yet: no chip.");
+    Say(main, server, "Hi");
+    Require(chip.IsVisible, "A reply came with thinking: the chip shows from then on.");
+    main.Close(); Drain();
+});
+
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
 {
     // The brief: what the clip starts from and how long it is reach the writer
@@ -2578,6 +2661,18 @@ static string WritePng(Fixture fixture, string name, int width, int height)
     using var fs = File.Create(path); data.SaveTo(fs);
     return path;
 }
+// The composer rises in a moment after the window opens, which a headless preview never waits for: its row is drawn on its own
+static void SaveComposerPreview(MainWindow main, string name)
+{
+    // Colours fade between states: let the fades finish first
+    for (int i = 0; i < 20; i++) { Thread.Sleep(25); AvaloniaHeadlessPlatform.ForceRenderTimerTick(); Drain(); }
+    var row = (Avalonia.Controls.Control)Find<Avalonia.Controls.Border>(main, "Composer").Child!;
+    var size = new PixelSize((int)Math.Ceiling(row.Bounds.Width), (int)Math.Ceiling(row.Bounds.Height));
+    using var bitmap = new Avalonia.Media.Imaging.RenderTargetBitmap(size);
+    bitmap.Render(row);
+    var directory = System.IO.Path.Combine(AppContext.BaseDirectory, "previews"); Directory.CreateDirectory(directory);
+    var path = System.IO.Path.Combine(directory, name); bitmap.Save(path); Console.WriteLine($"Preview: {path}");
+}
 static void SavePreview(Window window, string name)
 {
     AvaloniaHeadlessPlatform.ForceRenderTimerTick(3); Drain();
@@ -2629,7 +2724,9 @@ sealed class ControlledBackend : ILLMBackend
     public int QuickSendCount { get; private set; }   // asked without the model's private thinking (descriptions)
     public IReadOnlyList<ConversationMessage> LastHistory { get; private set; } = [];
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) { QuickSendCount++; return SendAsync(history, ct); }
-    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([new("test", "Test model", "4 GB", BackendType.LLamaSharp, 4L << 30)]);
+    public string ModelId { get; set; } = "test";        // a .gguf path lets the main window read the model's chat template
+    public bool CanSkipThinking { get; set; }            // false = like the classic engine, true = like the built-in engine
+    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([new(ModelId, "Test model", "4 GB", BackendType.LLamaSharp, 4L << 30)]);
     public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
     {
         SendCount++; LastHistory = history.ToList();

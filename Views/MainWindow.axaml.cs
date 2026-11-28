@@ -979,6 +979,7 @@ public partial class MainWindow : Window
     private void UpdateStatus()
     {
         UpdateToolsBtn();
+        RefreshThinkChip();
         RefreshPinText();
         SetChatContext(_souls.Active?.Name ?? "", _models.Active?.DisplayName ?? "");
         // _modelLoaded can flip outside the send/receive cycle (Settings save, model switch,

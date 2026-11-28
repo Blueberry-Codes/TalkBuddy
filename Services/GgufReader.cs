@@ -5,10 +5,20 @@ using System.Text;
 
 namespace TalkBuddy.Services;
 
-public sealed record GgufMetadata(string Architecture, int BlockCount, int ContextLength, int ExpertCount = 0, int ExpertsUsed = 0)
+public sealed record GgufMetadata(string Architecture, int BlockCount, int ContextLength, int ExpertCount = 0, int ExpertsUsed = 0,
+    bool ThinkingSwitch = false)
 {
     /// <summary>A mixture-of-experts model: only a few experts work on each word, so it stays quick in RAM.</summary>
     public bool IsMixtureOfExperts => ExpertCount > 1;
+
+    /// <summary>
+    /// True when the model's chat template has a thinking switch (enable_thinking: Qwen3, Qwable, Gemma 4, Kolibri;
+    /// reasoning_effort: gpt-oss, Inkling), so it thinks before answering and can be asked not to. Templates that only
+    /// mention &lt;think&gt; to tidy old replies (Qwen3 30B Instruct 2507, which never thinks) don't count.
+    /// </summary>
+    public static bool TemplateHasThinkingSwitch(string? template) =>
+        template is not null && (template.Contains("enable_thinking", StringComparison.Ordinal)
+                                 || template.Contains("reasoning_effort", StringComparison.Ordinal));
 }
 
 /// <summary>
@@ -51,6 +61,7 @@ public static class GgufReader
             int    contextLength = 0;
             int    expertCount   = 0;
             int    expertsUsed   = 0;
+            bool   thinkingSwitch = false;
 
             // KV metadata comes before tensor data: only reads the header section
             ulong limit = Math.Min(nKv, 4096); // safety cap; real models have < 200 KV pairs
@@ -79,6 +90,10 @@ public static class GgufReader
                 {
                     expertsUsed = ClampToInt(ReadAsUint(br, valueType));
                 }
+                else if (key == "tokenizer.chat_template" && valueType == 8)
+                {
+                    thinkingSwitch = GgufMetadata.TemplateHasThinkingSwitch(ReadStr(br));
+                }
                 else
                 {
                     SkipValue(br, valueType);
@@ -86,7 +101,7 @@ public static class GgufReader
             }
 
             if (blockCount == 0) return null;
-            return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed);
+            return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed, thinkingSwitch);
         }
         catch { return null; }
     }

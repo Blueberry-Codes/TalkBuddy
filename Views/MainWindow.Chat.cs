@@ -191,7 +191,11 @@ public partial class MainWindow
         void OnToken(string token) => tokens.Append(token);
         void OnComplete(string final) { lock (gate) { receivedCompletion = true; completedText = final; } }
         void OnError(string message) { lock (gate) error = message; }
-        void OnThinking(string thinking) => Dispatcher.UIThread.Post(() => { if (!finished) bubble.ThinkingContent = thinking; });
+        void OnThinking(string thinking) => Dispatcher.UIThread.Post(() =>
+        {
+            NoteModelThinks();
+            if (!finished) bubble.ThinkingContent = thinking;
+        });
         void OnTool(string summary) => Dispatcher.UIThread.Post(() =>
         {
             if (finished) return;
@@ -202,6 +206,7 @@ public partial class MainWindow
 
         Func<Task> run;
         Action detach;
+        var think = ThinkThisTurn;   // the composer's "think" chip (the classic engine always thinks)
         if (_gbnfRunner.IsActive)
         {
             var runner = _gbnfRunner;
@@ -219,7 +224,7 @@ public partial class MainWindow
             var runner = _agentRunner;
             runner.OnToken += OnToken; runner.OnComplete += OnComplete; runner.OnError += OnError;
             runner.OnThinkingComplete += OnThinking; runner.OnToolActivity += OnTool;
-            run = () => runner.RunAsync(history, _models.Active, ct);
+            run = () => runner.RunAsync(history, _models.Active, ct, think);
             detach = () =>
             {
                 runner.OnToken -= OnToken; runner.OnComplete -= OnComplete; runner.OnError -= OnError;
@@ -230,7 +235,7 @@ public partial class MainWindow
         {
             var backend = _backend;
             backend.OnToken += OnToken; backend.OnComplete += OnComplete; backend.OnError += OnError; backend.OnThinkingComplete += OnThinking;
-            run = () => backend.SendAsync(history, ct);
+            run = think ? () => backend.SendAsync(history, ct) : () => backend.SendWithoutThinkingAsync(history, ct);
             detach = () =>
             {
                 backend.OnToken -= OnToken; backend.OnComplete -= OnComplete; backend.OnError -= OnError; backend.OnThinkingComplete -= OnThinking;

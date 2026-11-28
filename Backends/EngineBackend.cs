@@ -89,6 +89,7 @@ public sealed class EngineBackend : ILocalModelBackend
     public Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: true, ct);
 
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
+    public bool CanSkipThinking => true;
 
     /// <summary>
     /// The chat request llama-server gets. Without thinking it carries two switches, because models read different ones:

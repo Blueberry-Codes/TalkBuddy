@@ -16,9 +16,7 @@ public class OllamaBackend : ILLMBackend
     public event Action<string>? OnToken;
     public event Action<string>? OnError;
     public event Action<string>? OnComplete;
-#pragma warning disable CS0067
     public event Action<string>? OnThinkingComplete;
-#pragma warning restore CS0067
 
     public bool SupportsModelListing => true;
     public bool SupportsToolCalling  => true;
@@ -49,7 +47,11 @@ public class OllamaBackend : ILLMBackend
         }
     }
 
-    public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    public Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: true, ct);
+    public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
+    public bool CanSkipThinking => true;
+
+    private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)
     {
         var sb = new StringBuilder();
         try
@@ -58,27 +60,8 @@ public class OllamaBackend : ILLMBackend
             var client = new OpenAIClient(
                 new ApiKeyCredential("ollama"),
                 new OpenAIClientOptions { Endpoint = new Uri(endpoint) });
-            var chatClient = client.GetChatClient(_settings.OllamaModel);
-
-            var messages = history.Select<ConversationMessage, ChatMessage>(m => m.Role switch
-            {
-                MessageRole.System    => new SystemChatMessage(m.Content),
-                MessageRole.User      => new UserChatMessage(m.Content),
-                MessageRole.Assistant => new AssistantChatMessage(m.Content),
-                _ => throw new ArgumentOutOfRangeException()
-            }).ToList();
-
-            await foreach (var update in chatClient.CompleteChatStreamingAsync(messages, cancellationToken: ct))
-            {
-                foreach (var part in update.ContentUpdate)
-                {
-                    if (part.Text is { Length: > 0 } t)
-                    {
-                        OnToken?.Invoke(t);
-                        sb.Append(t);
-                    }
-                }
-            }
+            await OpenAICompat.StreamReplyAsync(client.GetChatClient(_settings.OllamaModel), history, BackendType.Ollama, think,
+                t => { OnToken?.Invoke(t); sb.Append(t); }, thinking => OnThinkingComplete?.Invoke(thinking), ct);
             OnComplete?.Invoke(sb.ToString());
         }
         catch (OperationCanceledException) { OnComplete?.Invoke(sb.ToString()); }

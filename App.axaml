@@ -143,6 +143,7 @@
         <StreamGeometry x:Key="IconMemory">M6 3h9l3 3v15h-12z M9 10h6 M9 14h6 M9 18h3</StreamGeometry>
         <StreamGeometry x:Key="IconSearch">M4 11a7 7 0 1 0 14 0a7 7 0 1 0 -14 0 M20 20l-3.5 -3.5</StreamGeometry>
         <StreamGeometry x:Key="IconWrench">M14.7 6.3a4 4 0 0 0 -5.4 5.4l-6.3 6.3l3 3l6.3 -6.3a4 4 0 0 0 5.4 -5.4l-2.5 2.5l-2.4 -0.6l-0.6 -2.4z</StreamGeometry>
+        <StreamGeometry x:Key="IconBulb">M9 18h6 M10 21h4 M12 3a6 6 0 0 0 -3.6 10.8c0.7 0.6 1.1 1.3 1.1 2.2v2h5v-2c0 -0.9 0.4 -1.6 1.1 -2.2a6 6 0 0 0 -3.6 -10.8z</StreamGeometry>
         <StreamGeometry x:Key="IconMic">M9 5.5a3 3 0 0 1 6 0v6a3 3 0 0 1 -6 0z M5.5 11.5a6.5 6.5 0 0 0 13 0 M12 18v3 M8.5 21h7</StreamGeometry>
         <StreamGeometry x:Key="IconSpeaker">M4 9.5h3.5l4.5 -4v13l-4.5 -4h-3.5z M15.5 9.2a4 4 0 0 1 0 5.6 M18.2 6.6a7.6 7.6 0 0 1 0 10.8</StreamGeometry>
         <StreamGeometry x:Key="IconStar">M12 3.5l2.6 5.3l5.9 0.9l-4.2 4.1l1 5.8l-5.3 -2.8l-5.3 2.8l1 -5.8l-4.2 -4.1l5.9 -0.9z</StreamGeometry>

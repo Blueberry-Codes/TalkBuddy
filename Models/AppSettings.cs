@@ -112,6 +112,8 @@ public class AppSettings
     public bool   JournalOpen           { get; set; } = true;   // Hearth: full journal (true) or the slim dot rail (false)
     public bool   GentleAnimations      { get; set; } = true;   // breathing orb and fades; off = still, for motion sensitivity
     public bool   OfflineMode           { get; set; } = false;
+    // The composer's "think" chip: a thinking model thinks before answering (true) or answers right away (false)
+    public bool   ChatThinking          { get; set; } = true;
 
     // Agent tools (Ollama / llama.cpp only)
     public string WorkspaceFolder             { get; set; } = "";

@@ -57,6 +57,7 @@ public partial class HowToWindow : Window
             • To interrupt a long reply, click Stop or press Esc.
             • Not happy with an answer? Click "try again" under it for a fresh one.
             • Rather talk than type? Click the microphone beside the box. See "Talking with Your Voice."
+            • A "think" button beside the box means your model thinks before answering. Click it off for quicker everyday replies; see "Thinking Models."
             """),
 
         ["Getting a Model"] = new("Getting a Model",
@@ -221,7 +222,12 @@ public partial class HowToWindow : Window
 
             Thinking makes answers better for tricky questions, but takes longer: a long think can take a minute before the first word of the answer.
 
-            Descriptions for pictures and videos (prompt enhancement) skip the thinking with the built-in engine, so they take seconds instead of minutes. Your chats still think as usual.
+            Think, or answer right away
+            When your model thinks, a "think" button with a light bulb sits beside the box where you type. Lit, the model thinks before it answers. Click it to turn thinking off, and the model answers right away: much quicker, and fine for everyday chat. Turn it back on before a tricky question, such as maths, logic, a plan or code. TalkBuddy remembers your choice.
+
+            The button shows only when it can make a difference: the model thinks, and the chat engine can ask it not to (the built-in engine, Ollama, or a llama.cpp server; the classic engine always thinks). gpt-oss can't stop thinking completely, so it keeps its thinking short instead.
+
+            Descriptions for pictures and videos (prompt enhancement) always skip the thinking, so they take seconds instead of minutes.
 
             If a model runs out of room in the middle of a thought, its thinking so far stays in the pill and TalkBuddy says plainly that no answer came, instead of showing an empty reply. See "Memory for a Conversation" and "I Ran Out of Room."
             """),
@@ -504,7 +510,7 @@ public partial class HowToWindow : Window
 
             The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models, with the most important things first, and up to 80 for newer ones such as FLUX, Z-Image and Qwen-Image. If a description for an older model runs long, TalkBuddy ends it at the last sentence that fits. "How Long Should a Description Be?" explains why.
 
-            Writing one takes a few seconds with a graphics card. On a computer without one it can take a minute or more, and TalkBuddy waits as long as the chat model keeps writing. Thinking models skip their thinking for it with the built-in engine, because a description doesn't need it (with thinking, the same description took up to a minute). Other chat engines may still think first, which is slower but works the same.
+            Writing one takes a few seconds with a graphics card. On a computer without one it can take a minute or more, and TalkBuddy waits as long as the chat model keeps writing. Thinking models skip their thinking for it, because a description doesn't need it (with thinking, the same description took up to a minute). Only the classic engine still thinks first, which is slower but works the same.
 
             In the Video Studio
             Video models gain the most, because they follow a detailed description, told in order, far better than a short idea. The writer describes the subject and how it looks, what happens step by step, the setting, the camera and the light, in 80 to 120 words, and keeps animals looking like real animals. A small sparkle note beside "What happens?" shows when it's on.
