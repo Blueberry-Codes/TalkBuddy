@@ -66,6 +66,19 @@ public class LlamaCppBackend : ILLMBackend
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
     public bool CanSkipThinking => true;
 
+    /// <summary>A llama.cpp server started with a vision file says so on /props ("modalities": {"vision": true}).</summary>
+    public async Task<bool> CanSeePicturesAsync(CancellationToken ct)
+    {
+        try
+        {
+            var json = await _http.GetStringAsync(_settings.LlamaCppUrl.TrimEnd('/') + "/props", ct);
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.TryGetProperty("modalities", out var m) && m.ValueKind == JsonValueKind.Object
+                && m.TryGetProperty("vision", out var v) && v.ValueKind == JsonValueKind.True;
+        }
+        catch { return false; }
+    }
+
     private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)
     {
         var sb = new StringBuilder();

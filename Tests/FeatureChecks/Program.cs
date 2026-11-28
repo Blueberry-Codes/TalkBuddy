@@ -1722,7 +1722,7 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
     // that every model family tried reads, and never reasoning_effort (some templates raise an error on it)
     var body = typeof(EngineBackend).GetMethod("RequestBody", BindingFlags.NonPublic | BindingFlags.Static)!;
     System.Text.Json.Nodes.JsonObject Body(bool think) =>
-        (System.Text.Json.Nodes.JsonObject)body.Invoke(null, [new List<ConversationMessage> { new(MessageRole.User, "hi") }, 1.1f, think])!;
+        (System.Text.Json.Nodes.JsonObject)body.Invoke(null, [new List<ConversationMessage> { new(MessageRole.User, "hi") }, 1.1f, think, false])!;
     var quick = Body(false);
     Require(quick["chat_template_kwargs"]?["enable_thinking"]?.GetValue<bool>() == false && quick["thinking_budget_tokens"]?.GetValue<int>() == 0
         && !quick.ContainsKey("reasoning_effort") && quick["messages"]![0]!["content"]!.GetValue<string>() == "hi", quick.ToJsonString());
@@ -2088,6 +2088,129 @@ Check("The think chip shows for models that think, and decides whether a reply t
     Say(main, server, "Hi");
     Require(chip.IsVisible, "A reply came with thinking: the chip shows from then on.");
     main.Close(); Drain();
+});
+
+Check("Pictures for the chat model: its vision file is found by what it is, and pictures go with a message", () =>
+{
+    using var f = new Fixture();
+    var pictureFolderWas = ChatPictures.Folder;
+    ChatPictures.Folder = System.IO.Path.Combine(f.Root, "ChatPictures");
+    try
+    {
+        // The vision file: same width as the model's words, same family when both say
+        var models = System.IO.Path.Combine(f.Root, "Models"); Directory.CreateDirectory(models);
+        var model = WriteGguf(System.IO.Path.Combine(models, "Qwable-9B-Q6_K.gguf"),
+            [("general.architecture", "qwen35"), ("general.name", "qwen35-9b-sft"), ("general.basename", "qwen35"),
+             ("qwen35.block_count", 2), ("qwen35.embedding_length", 4096)]);
+        (string, object)[] Vision(string baseName, int width) =>
+            [("general.architecture", "clip"), ("general.type", "mmproj"), ("general.basename", baseName), ("clip.has_vision_encoder", true),
+             ("clip.vision.projection_dim", width), ("clip.vision.embedding_length", 1152), ("clip.vision.block_count", 27)];
+        WriteGguf(System.IO.Path.Combine(models, "mmproj-gemma-4-f16.gguf"), Vision("gemma-4", 4096));
+        WriteGguf(System.IO.Path.Combine(models, "mmproj-big-model-f16.gguf"), Vision("qwen35", 5120));
+        Require(VisionFiles.FindFor(model) is null, "Another family's vision file (same width) and a wrong-width one aren't used.");
+        Require(GgufReader.Read(model) is { EmbeddingLength: 4096, IsVisionProjector: false }, "The model's own word width is read, not the vision encoder's.");
+        var right = WriteGguf(System.IO.Path.Combine(models, "mmproj-Qwable-9B-f16.gguf"), Vision("qwen35", 4096));
+        GgufReader.InvalidateCache(right);
+        System.IO.Directory.SetLastWriteTimeUtc(models, DateTime.UtcNow.AddSeconds(5));
+        Require(VisionFiles.FindFor(model) == right && GgufReader.Read(right) is { IsVisionProjector: true, ProjectionDim: 4096 },
+            "The model's own vision file is found: " + VisionFiles.FindFor(model));
+
+        // Copies: smaller, opaque photos as JPEG, only TalkBuddy's own copies ever deleted
+        var big = WritePng(f, "big.png", 3000, 2000);
+        var copy = ChatPictures.Import(big);
+        using (var codec = SkiaSharp.SKCodec.Create(copy))
+            Require(copy.EndsWith(".jpg") && codec.Info.Width == ChatPictures.LongSide && codec.Info.Height == 1024 && ChatPictures.IsOurs(copy),
+                $"A big photo is copied at {ChatPictures.LongSide} pixels as JPEG: {codec.Info.Width}x{codec.Info.Height} {copy}");
+        ChatPictures.Delete([big, copy]);
+        Require(File.Exists(big) && !File.Exists(copy), "Deleting removes TalkBuddy's copy and never the person's own file.");
+        bool refused = false;
+        try { ChatPictures.Import(f.Write("not-a-picture.png", "hello")); } catch (InvalidDataException) { refused = true; }
+        Require(refused, "A file that isn't a picture is refused.");
+
+        // Only the newest four are shown; older ones (or all, when the model can't see) become a note
+        var p = Enumerable.Range(0, 6).Select(i => ChatPictures.Import(WritePng(f, $"p{i}.png", 64, 48))).ToList();
+        List<ConversationMessage> history =
+        [
+            new(MessageRole.System, "soul"),
+            new(MessageRole.User, "first") { Pictures = [p[0], p[1]] },
+            new(MessageRole.Assistant, "nice"),
+            new(MessageRole.User, "second") { Pictures = [p[2], p[3], p[4]] },
+            new(MessageRole.Assistant, "lovely"),
+            new(MessageRole.User, "") { Pictures = [p[5]] },
+        ];
+        var shown = ChatPictures.ForModel(history, canSee: true);
+        Require(shown[5].Pictures!.Single() == p[5] && shown[3].Pictures!.SequenceEqual([p[2], p[3], p[4]]) && shown[1].Pictures is null
+            && shown[1].Content.StartsWith("first") && shown[1].Content.Contains("2 pictures here, shown earlier"), "The newest four stay pictures: " + shown[1].Content);
+        var blind = ChatPictures.ForModel(history, canSee: false);
+        Require(blind.All(m => m.Pictures is null) && blind[5].Content == "[The person shared a picture here, which you can't see.]",
+            "A model that can't see is told a picture was shared: " + blind[5].Content);
+
+        // What the engine is sent: the words, then each picture as a data URL
+        var body = typeof(EngineBackend).GetMethod("RequestBody", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var withPictures = (System.Text.Json.Nodes.JsonObject)body.Invoke(null, [history, 1.1f, true, true])!;
+        var last = withPictures["messages"]![5]!["content"]!.AsArray();
+        Require(last.Count == 1 && last[0]!["type"]!.GetValue<string>() == "image_url"
+            && last[0]!["image_url"]!["url"]!.GetValue<string>().StartsWith("data:image/jpeg;base64,"), "A picture-only message is just the picture: " + last.ToJsonString());
+        var second = withPictures["messages"]![3]!["content"]!.AsArray();
+        Require(second.Count == 4 && second[0]!["text"]!.GetValue<string>() == "second", "Words first, then the pictures.");
+        var engineBlind = (System.Text.Json.Nodes.JsonObject)body.Invoke(null, [history, 1.1f, true, false])!;
+        Require(engineBlind["messages"]![5]!["content"]!.GetValue<string>().Contains("which you can't see"), "Without the vision file, the engine gets the note.");
+        var sdk = OpenAICompat.Messages(shown);
+        Require(sdk[3] is OpenAI.Chat.UserChatMessage { Content.Count: 4 } && sdk[1] is OpenAI.Chat.UserChatMessage { Content.Count: 1 },
+            "Ollama, llama.cpp servers and the tools path send the same pictures.");
+
+        // Turns merged after a failed reply keep both turns' pictures
+        var chat = new ChatService();
+        chat.AddUserMessage("look", [p[0]]);
+        chat.AddAssistantMessage("", failure: "failed");
+        chat.AddUserMessage("and this", [p[1]]);
+        var merged = chat.GetInferenceHistory().Single(m => m.Role == MessageRole.User);
+        Require(merged.Content == "look\n\nand this" && merged.Pictures!.SequenceEqual([p[0], p[1]]) && chat.LastUserMessage!.Pictures!.Single() == p[1],
+            "Merged turns keep every picture.");
+
+        // The main window: a model that can't see says why; one that can takes pictures, sends them, and retries with them
+        var blindModel = new ControlledBackend();
+        var main = OpenMain(f, blindModel);
+        var attach = Find<AttachmentPanel>(main, "AttachmentArea");
+        Pump(attach.AddFilesAsync([WritePng(f, "cat.png", 400, 300)]));
+        Until(() => Find<TextBlock>(main, "ToastText").Text?.Contains("can't") == true);
+        Require(!Find<WrapPanel>(main, "PendingPicturesPanel").IsVisible, "No picture waits when the model can't see: " + Find<TextBlock>(main, "ToastText").Text);
+        main.Close(); Drain();
+
+        var seeing = new ControlledBackend { CanSeePictures = true };
+        main = OpenMain(f, seeing);
+        attach = Find<AttachmentPanel>(main, "AttachmentArea");
+        var strip = Find<WrapPanel>(main, "PendingPicturesPanel");
+        Pump(attach.AddFilesAsync([WritePng(f, "cat.png", 400, 300), WritePng(f, "dog.png", 300, 400)]));
+        Until(() => strip.Children.Count == 2);
+        var removed = (List<string>)GetField(main, "_pendingPictures")!;
+        var dogCopy = removed[1];
+        var removeDog = strip.Children[1].GetVisualDescendants().OfType<AButton>().Single();
+        Click(removeDog);
+        Require(strip.Children.Count == 1 && !File.Exists(dogCopy), "Removing a waiting picture deletes its copy.");
+        if (args.Contains("--previews")) SaveComposerPreview(main, "pictures-waiting.png");
+
+        Click(Find<AButton>(main, "SendBtn"));   // no words: just the picture
+        Until(() => seeing.SendCount == 1 && Find<AButton>(main, "SendBtn").IsEnabled);
+        var sent = seeing.LastHistory.Last(m => m.Role == MessageRole.User);
+        Require(sent.Pictures?.Count == 1 && sent.Content == "" && seeing.PrepareCount == 1 && !strip.IsVisible,
+            "The picture went with the message, and the model was readied to look: " + sent.Pictures?.Count);
+        var bubbles = (System.Collections.ObjectModel.ObservableCollection<ChatBubbleVM>)GetField(main, "_bobbles")!;
+        Require(bubbles.First(b => b.IsUser).UserPictures?.Count == 1, "The person's bubble shows the picture.");
+
+        Invoke(main, "RegenerateResponse");
+        Until(() => seeing.SendCount == 2 && Find<AButton>(main, "SendBtn").IsEnabled);
+        Require(seeing.LastHistory.Last(m => m.Role == MessageRole.User).Pictures?.Count == 1, "Try again keeps the picture.");
+        if (args.Contains("--previews")) SavePreview(main, "pictures-sent.png");
+
+        var saved = f.Conversations.LoadAll().Single();
+        var savedCopy = saved.Messages.Single(m => m.Role == MessageRole.User).Pictures!.Single();
+        Require(saved.Title == "A picture" && File.Exists(savedCopy), "The chat is saved with its picture, titled for it: " + saved.Title);
+        main.Close(); Drain();
+        f.Conversations.Delete(saved.Id);
+        Require(!File.Exists(savedCopy), "Deleting the conversation deletes its picture copies.");
+    }
+    finally { ChatPictures.Folder = pictureFolderWas; }
 });
 
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
@@ -2620,6 +2743,7 @@ static string WriteGguf(string path, (string Key, object Value)[] meta, params (
         {
             case string s: bw.Write(8u); Str(s); break;
             case string[] list: bw.Write(9u); bw.Write(8u); bw.Write((ulong)list.Length); foreach (var item in list) Str(item); break;
+            case bool b: bw.Write(7u); bw.Write((byte)(b ? 1 : 0)); break;
             default: bw.Write(4u); bw.Write(Convert.ToUInt32(value)); break;
         }
     }
@@ -2726,6 +2850,10 @@ sealed class ControlledBackend : ILLMBackend
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) { QuickSendCount++; return SendAsync(history, ct); }
     public string ModelId { get; set; } = "test";        // a .gguf path lets the main window read the model's chat template
     public bool CanSkipThinking { get; set; }            // false = like the classic engine, true = like the built-in engine
+    public bool CanSeePictures { get; set; }             // true = like a model with its vision file
+    public int PrepareCount { get; private set; }
+    public Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(CanSeePictures);
+    public Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct) { PrepareCount++; return Task.CompletedTask; }
     public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([new(ModelId, "Test model", "4 GB", BackendType.LLamaSharp, 4L << 30)]);
     public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
     {

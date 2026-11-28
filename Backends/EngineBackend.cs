@@ -91,20 +91,49 @@ public sealed class EngineBackend : ILocalModelBackend
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
     public bool CanSkipThinking => true;
 
+    /// <summary>The chat model's vision file (mmproj), or null when it has none (also while the model rests for pictures).</summary>
+    public string? VisionFile => VisionFiles.FindFor(_host.ModelPath ?? _settings.LastModelPath);
+
+    public Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(VisionFile is not null);
+
+    /// <summary>
+    /// The engine starts without the vision file (about 1 GB of graphics memory); the first turn with a picture restarts it
+    /// with the file, keeping the model and its conversation memory. If that fails, the model comes back without it.
+    /// </summary>
+    public async Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct)
+    {
+        if (_host.ModelPath is not { } model || _host.ProjectorPath is not null || VisionFile is not { } vision) return;
+        var context = _host.ContextSize;
+        status?.Invoke("Getting ready to look at pictures (the first time takes a few seconds)…");
+        try
+        {
+            await _host.StartAsync(model, context, ct, s => OnLoadStatus?.Invoke(s), p => OnLoadProgress?.Invoke(p), vision);
+            Active = this;
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException)
+        {
+            status?.Invoke("The picture reader didn't start; bringing the model back without it…");
+            await _host.StartAsync(model, context, ct, s => OnLoadStatus?.Invoke(s), p => OnLoadProgress?.Invoke(p));
+            Active = this;
+            throw new InvalidOperationException($"the model couldn't open its picture reader ({ex.Message})");
+        }
+    }
+
     /// <summary>
     /// The chat request llama-server gets. Without thinking it carries two switches, because models read different ones:
     /// the chat template's <c>enable_thinking</c> (Qwen and Gemma 4 templates) and a thinking budget of 0 (the engine ends
     /// the thinking itself; gpt-oss ignores the template switch). Never <c>reasoning_effort</c>: some templates raise an
     /// error on a level they don't know.
     /// </summary>
-    internal static JsonObject RequestBody(IReadOnlyList<ConversationMessage> history, float repeatPenalty, bool think)
+    /// <param name="vision">The engine has the vision file: pictures go along as pictures (otherwise as a short note).</param>
+    internal static JsonObject RequestBody(IReadOnlyList<ConversationMessage> history, float repeatPenalty, bool think, bool vision)
     {
         var messages = new JsonArray();
-        foreach (var m in history)
+        foreach (var m in ChatPictures.ForModel(history, vision))
             messages.Add(new JsonObject
             {
                 ["role"] = m.Role switch { MessageRole.System => "system", MessageRole.User => "user", _ => "assistant" },
-                ["content"] = m.Content,
+                ["content"] = m.Pictures is { Count: > 0 } pictures ? WithPictures(m.Content, pictures) : m.Content,
             });
         var body = new JsonObject
         {
@@ -119,6 +148,16 @@ public sealed class EngineBackend : ILocalModelBackend
             body["thinking_budget_tokens"] = 0;
         }
         return body;
+
+        // The OpenAI form llama-server reads: the words, then each picture as a data URL
+        static JsonArray WithPictures(string text, IReadOnlyList<string> pictures)
+        {
+            var parts = new JsonArray();
+            if (text.Length > 0) parts.Add(new JsonObject { ["type"] = "text", ["text"] = text });
+            foreach (var picture in pictures)
+                parts.Add(new JsonObject { ["type"] = "image_url", ["image_url"] = new JsonObject { ["url"] = ChatPictures.DataUrl(picture) } });
+            return parts;
+        }
     }
 
     private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)
@@ -134,7 +173,7 @@ public sealed class EngineBackend : ILocalModelBackend
             {
                 using var req = new HttpRequestMessage(HttpMethod.Post, _host.BaseUrl + "/v1/chat/completions")
                 {
-                    Content = new StringContent(RequestBody(history, _settings.RepeatPenalty, withThinking).ToJsonString(), Encoding.UTF8, "application/json"),
+                    Content = new StringContent(RequestBody(history, _settings.RepeatPenalty, withThinking, _host.ProjectorPath is not null).ToJsonString(), Encoding.UTF8, "application/json"),
                 };
                 req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _host.ApiKey);
                 return await Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);

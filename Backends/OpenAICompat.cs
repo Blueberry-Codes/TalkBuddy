@@ -6,6 +6,7 @@ using System.ClientModel;
 using System.Runtime.CompilerServices;
 using OpenAI.Chat;
 using TalkBuddy.Models;
+using TalkBuddy.Services;
 
 namespace TalkBuddy.Backends;
 
@@ -34,15 +35,27 @@ public static class OpenAICompat
         options.Patch.Set("$.thinking_budget_tokens"u8, 0);
     }
 
-    /// <summary>A plain chat history as the SDK's messages.</summary>
+    /// <summary>
+    /// A chat history as the SDK's messages. Pictures still on a message go along as pictures (the main window has already
+    /// turned them into a note when the model can't see).
+    /// </summary>
     public static List<ChatMessage> Messages(IReadOnlyList<ConversationMessage> history) =>
         history.Select<ConversationMessage, ChatMessage>(m => m.Role switch
         {
             MessageRole.System    => new SystemChatMessage(m.Content),
-            MessageRole.User      => new UserChatMessage(m.Content),
+            MessageRole.User      => m.Pictures is { Count: > 0 } pictures ? new UserChatMessage(WithPictures(m.Content, pictures)) : new UserChatMessage(m.Content),
             MessageRole.Assistant => new AssistantChatMessage(m.Content),
             _ => throw new ArgumentOutOfRangeException(nameof(history)),
         }).ToList();
+
+    private static List<ChatMessageContentPart> WithPictures(string text, IReadOnlyList<string> pictures)
+    {
+        var parts = new List<ChatMessageContentPart>();
+        if (text.Length > 0) parts.Add(ChatMessageContentPart.CreateTextPart(text));
+        foreach (var picture in pictures.Where(File.Exists))
+            parts.Add(ChatMessageContentPart.CreateImagePart(BinaryData.FromBytes(File.ReadAllBytes(picture)), ChatPictures.MediaType(picture)));
+        return parts;
+    }
 
     /// <summary>
     /// One plain reply (no tools): the answer's text pieces go to <paramref name="onText"/>, and the thinking, when the

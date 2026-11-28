@@ -118,6 +118,9 @@ public class ChatBubbleVM : INotifyPropertyChanged
     /// <summary>Where the finished picture is saved (opened by clicking it).</summary>
     public string? ImagePath { get; set; }
 
+    /// <summary>Pictures the person showed the model with this message (TalkBuddy's copies).</summary>
+    public IReadOnlyList<string>? UserPictures { get; set; }
+
     private string _toolSummary = "";
     public string ToolSummary
     {

@@ -33,6 +33,8 @@ public sealed class EngineHost : IDisposable
     private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(3) };
 
     public string? ModelPath { get; private set; }
+    /// <summary>The vision file the engine was started with (pictures can be shown), or null.</summary>
+    public string? ProjectorPath { get; private set; }
     public int Port { get; private set; }
     public string ApiKey { get; } = Guid.NewGuid().ToString("N");
     public string BaseUrl => $"http://127.0.0.1:{Port}";
@@ -99,8 +101,10 @@ public sealed class EngineHost : IDisposable
     /// <paramref name="contextSize"/> 0 or less = automatic (<see cref="ContextPlanner"/>), measured after the
     /// previous model has let go of the card.
     /// </summary>
+    /// <param name="projector">A vision file (mmproj) to start with, so the model can be shown pictures; null keeps it off
+    /// (it costs graphics memory, so it's started only once a picture is sent).</param>
     public async Task StartAsync(string modelPath, int contextSize, CancellationToken ct, Action<string>? status = null,
-        Action<double>? progress = null)
+        Action<double>? progress = null, string? projector = null)
     {
         Stop();
         ModelFolders.EnsureComplete(modelPath);
@@ -121,8 +125,10 @@ public sealed class EngineHost : IDisposable
         {
             "-m", modelPath, "--host", "127.0.0.1", "--port", Port.ToString(), "--api-key", ApiKey,
             "-c", ContextSize.ToString(), "--fit", "on", "-fa", "auto", "--jinja",
-            "-np", "1", "--no-webui", "--no-mmproj",
+            "-np", "1", "--no-webui",
         };
+        if (projector is not null) args.AddRange(["--mmproj", projector]);
+        else args.Add("--no-mmproj");
         args.AddRange(tuning.Args);
         var psi = new ProcessStartInfo(server)
         {
@@ -188,6 +194,7 @@ public sealed class EngineHost : IDisposable
             await Task.Delay(300, ct);
         }
         ModelPath = modelPath;
+        ProjectorPath = projector;
         progress?.Invoke(1);
         WriteLogFile();
     }
@@ -250,6 +257,7 @@ public sealed class EngineHost : IDisposable
         var p = _proc;
         _proc = null;
         ModelPath = null;
+        ProjectorPath = null;
         if (p is null) return;
         try { if (!p.HasExited) { p.Kill(entireProcessTree: true); p.WaitForExit(5000); } } catch { }
         p.Dispose();

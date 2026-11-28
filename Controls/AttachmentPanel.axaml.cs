@@ -12,6 +12,9 @@ public partial class AttachmentPanel : UserControl
     public AttachmentManager Manager { get; } = new();
     private bool _editable = true;
 
+    /// <summary>Pictures picked or dropped here go to the main window, which shows them to the model with the next message.</summary>
+    public Action<IReadOnlyList<string>>? PicturesChosen { get; set; }
+
     public AttachmentPanel()
     {
         InitializeComponent();
@@ -34,14 +37,18 @@ public partial class AttachmentPanel : UserControl
         DocumentsList.IsEnabled = _editable && !Manager.IsBusy;
         CancelReadBtn.IsVisible = Manager.IsBusy;
         DocumentsScroll.IsVisible = Manager.Items.Count > 0;
-        SummaryLabel.Text = Manager.Items.Count == 0 ? "Drop PDF, Word, or text documents here"
+        SummaryLabel.Text = Manager.Items.Count == 0 ? "Drop documents or pictures here"
             : $"{Manager.Items.Count} document{(Manager.Items.Count == 1 ? "" : "s")} · {Manager.Items.Sum(item => item.Text.Length):N0} / {AttachmentManager.MaxTotalChars:N0} characters · saved with this chat";
     }
 
     public async Task AddFilesAsync(IEnumerable<string> paths)
     {
         if (!_editable) return;
-        await Manager.AddFilesAsync(paths);
+        var all = paths.ToList();
+        var pictures = all.Where(ChatPictures.IsPicture).ToList();
+        if (pictures.Count > 0) PicturesChosen?.Invoke(pictures);
+        var documents = all.Except(pictures).ToList();
+        if (documents.Count > 0 || pictures.Count == 0) await Manager.AddFilesAsync(documents);
     }
 
     private async void AttachBtn_Click(object? sender, RoutedEventArgs e)
@@ -51,8 +58,13 @@ public partial class AttachmentPanel : UserControl
         {
             var files = await top.StorageProvider.OpenFilePickerAsync(new FilePickerOpenOptions
             {
-                Title = "Attach documents", AllowMultiple = true,
-                FileTypeFilter = [new FilePickerFileType("Documents") { Patterns = DocumentReader.SupportedExtensions.Select(ext => "*" + ext).ToArray() }],
+                Title = "Attach documents or pictures", AllowMultiple = true,
+                FileTypeFilter =
+                [
+                    new FilePickerFileType("Documents and pictures") { Patterns = DocumentReader.SupportedExtensions.Concat(ChatPictures.Extensions).Select(ext => "*" + ext).ToArray() },
+                    new FilePickerFileType("Documents") { Patterns = DocumentReader.SupportedExtensions.Select(ext => "*" + ext).ToArray() },
+                    new FilePickerFileType("Pictures") { Patterns = ChatPictures.Extensions.Select(ext => "*" + ext).ToArray() },
+                ],
             });
             await AddFilesAsync(files.Select(file => file.TryGetLocalPath()).OfType<string>());
         }

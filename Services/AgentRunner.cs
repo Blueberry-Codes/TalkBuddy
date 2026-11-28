@@ -251,13 +251,9 @@ public class AgentRunner
     private static List<ChatMessage> BuildMessages(IReadOnlyList<ConversationMessage> history)
     {
         // Tool etiquette rides on the soul's system prompt (one system message keeps every chat template happy).
-        var list = history.Select<ConversationMessage, ChatMessage>(m => m.Role switch
-        {
-            MessageRole.System    => new SystemChatMessage(m.Content + "\n\n" + ToolTiering.Etiquette),
-            MessageRole.User      => new UserChatMessage(m.Content),
-            MessageRole.Assistant => new AssistantChatMessage(m.Content),
-            _                     => new UserChatMessage(m.Content)
-        }).ToList();
+        // Pictures go along the same way as on the plain path
+        var list = OpenAICompat.Messages(history.Select(m => m.Role == MessageRole.System
+            ? m with { Content = m.Content + "\n\n" + ToolTiering.Etiquette } : m).ToList());
         if (!history.Any(m => m.Role == MessageRole.System))
             list.Insert(0, new SystemChatMessage(ToolTiering.Etiquette));
         return list;

@@ -49,8 +49,12 @@ public partial class MainWindow
 
     private async void SendMessage(string? textOverride = null, bool replaceLastExchange = false)
     {
-        var text = textOverride ?? InputBox.Text?.Trim();
-        if (string.IsNullOrWhiteSpace(text)) return;
+        var text = textOverride ?? InputBox.Text?.Trim() ?? "";
+        // Pictures go with the message: the composer's waiting ones, or (retry, edit) the ones the message already had.
+        // A message can be only pictures, with no words.
+        var keptPictures = replaceLastExchange ? _chat.LastUserMessage?.Pictures : null;
+        bool withPictures = (textOverride is null && HasPendingPictures) || keptPictures is { Count: > 0 };
+        if (string.IsNullOrWhiteSpace(text) && !withPictures) return;
         if (IsPictureCommand(text, out var pictureOf))
         {
             PaintInChat(text, pictureOf, replaceLastExchange, fromComposer: textOverride is null);
@@ -129,9 +133,10 @@ public partial class MainWindow
             }
         }
         if (textOverride is null) InputBox.Clear();
+        var pictures = textOverride is null ? TakePendingPictures() : keptPictures;
         _isIdle = false; _userScrolled = false; _wasStopped = false;
-        _chat.AddUserMessage(text);
-        _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text, Arrives = true });
+        _chat.AddUserMessage(text, pictures);
+        _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = text, UserPictures = pictures, Arrives = true });
         var bubble = new ChatBubbleVM { Role = MessageRole.Assistant, IsStreaming = true, Arrives = true };
         _bobbles.Add(bubble); // Always show a waiting state, including prompt-based tool turns.
         var speech = BeginReplySpeech(bubble);   // reads the reply aloud as it arrives, when Settings says so
@@ -150,6 +155,7 @@ public partial class MainWindow
         string? completedText = null, error = null;
         bool receivedCompletion = false, finished = false;
         int lastSecond = -1;
+        string waitingFor = "Waiting for a reply";
 
         void Flush()
         {
@@ -166,7 +172,7 @@ public partial class MainWindow
             int second = (int)clock.Elapsed.TotalSeconds;
             if (second == lastSecond) return;
             lastSecond = second;
-            bubble.ProgressText = _wasStopped ? "Stopping the reply…" : $"Waiting for a reply… {second}s";
+            bubble.ProgressText = _wasStopped ? "Stopping the reply…" : $"{waitingFor}… {second}s";
             if (string.IsNullOrEmpty(bubble.Content))
                 SetStatus(_wasStopped ? "Stopping the reply… retry will be available when the model stops."
                     : $"Waiting for the model… {second}s · Stop is available if you want to retry.");
@@ -239,6 +245,25 @@ public partial class MainWindow
             detach = () =>
             {
                 backend.OnToken -= OnToken; backend.OnComplete -= OnComplete; backend.OnError -= OnError; backend.OnThinkingComplete -= OnThinking;
+            };
+        }
+        if (ChatPictures.Any(history))
+        {
+            // The model is shown pictures only when it can see them (otherwise a short note says one was shared); the
+            // built-in engine starts its picture reader the first time
+            var direct = run;
+            var seeing = _backend;
+            run = async () =>
+            {
+                bool canSee = await seeing.CanSeePicturesAsync(ct);
+                if (canSee)
+                {
+                    waitingFor = "Getting ready to look at your picture";
+                    await seeing.PrepareForPicturesAsync(null, ct);
+                    waitingFor = "Waiting for a reply";
+                }
+                history = ChatPictures.ForModel(history, canSee);   // the runners above read this when they start
+                await direct();
             };
         }
         try { await Task.Run(run, ct); }

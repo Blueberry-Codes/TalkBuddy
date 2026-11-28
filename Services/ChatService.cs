@@ -27,8 +27,8 @@ public class ChatService
             _history.Add(new ConversationMessage(MessageRole.System, _systemPrompt));
     }
 
-    public void AddUserMessage(string content)
-        => _history.Add(new ConversationMessage(MessageRole.User, content));
+    public void AddUserMessage(string content, IReadOnlyList<string>? pictures = null)
+        => _history.Add(new ConversationMessage(MessageRole.User, content) { Pictures = pictures is { Count: > 0 } ? pictures : null });
 
     public void AddAssistantMessage(string content, bool stopped = false, string? failure = null)
         => _history.Add(new ConversationMessage(MessageRole.Assistant, content) { IsStopped = stopped, Failure = failure });
@@ -56,14 +56,25 @@ public class ChatService
             }
             var clean = message.Failure is null ? message : message with { Failure = null };
             if (clean.Role == MessageRole.User && messages.Count > 0 && messages[^1].Role == MessageRole.User)
-                messages[^1] = clean with { Content = messages[^1].Content + "\n\n" + clean.Content };
+                messages[^1] = clean with
+                {
+                    // A message can be only pictures, with no words
+                    Content = string.Join("\n\n", new[] { messages[^1].Content, clean.Content }.Where(c => c.Length > 0)),
+                    Pictures = Join(messages[^1].Pictures, clean.Pictures),
+                };
             else messages.Add(clean);
         }
         return messages;
 
+        static IReadOnlyList<string>? Join(IReadOnlyList<string>? a, IReadOnlyList<string>? b) =>
+            a is not { Count: > 0 } ? b : b is not { Count: > 0 } ? a : [.. a, .. b];
+
         static bool IsStoppedWithoutReply(ConversationMessage m) =>
             m.Role == MessageRole.Assistant && m.IsStopped && string.IsNullOrWhiteSpace(m.Content);
     }
+
+    /// <summary>The newest message from the person (its pictures go with it when it's retried or edited).</summary>
+    public ConversationMessage? LastUserMessage => _history.LastOrDefault(m => m.Role == MessageRole.User);
 
     public string? RemoveLastExchange()
     {

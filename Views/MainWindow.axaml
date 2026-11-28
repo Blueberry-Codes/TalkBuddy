@@ -543,6 +543,8 @@
                         BoxShadow="0 18 50 0 #80000000">
                     <StackPanel Spacing="6">
                         <controls:AttachmentPanel x:Name="AttachmentArea"/>
+                        <!-- Pictures waiting to go with the next message (built in code: thumbnail + remove) -->
+                        <WrapPanel x:Name="PendingPicturesPanel" IsVisible="False" Margin="2,4,0,2"/>
                         <Grid ColumnDefinitions="Auto,*,Auto,Auto,Auto,Auto,Auto">
                             <Ellipse x:Name="ComposerDot" Width="10" Height="10" Fill="{DynamicResource AccentBg}"
                                      VerticalAlignment="Center" Margin="0,0,10,0"/>

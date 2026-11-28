@@ -16,6 +16,19 @@ public sealed record GgufMetadata(string Architecture, int BlockCount, int Conte
     /// reasoning_effort: gpt-oss, Inkling), so it thinks before answering and can be asked not to. Templates that only
     /// mention &lt;think&gt; to tidy old replies (Qwen3 30B Instruct 2507, which never thinks) don't count.
     /// </summary>
+    /// <summary>The width of the model's word vectors (a vision file must hand pictures over at this width).</summary>
+    public int EmbeddingLength { get; init; }
+
+    /// <summary>A vision file (mmproj): the width it hands pictures over at, 0 for anything else.</summary>
+    public int ProjectionDim { get; init; }
+
+    /// <summary>True for a vision file (mmproj) that reads pictures.</summary>
+    public bool IsVisionProjector { get; init; }
+
+    /// <summary>general.name and general.basename, when the file has them ("qwen35-9b-sft", "qwen35").</summary>
+    public string Name { get; init; } = "";
+    public string BaseName { get; init; } = "";
+
     public static bool TemplateHasThinkingSwitch(string? template) =>
         template is not null && (template.Contains("enable_thinking", StringComparison.Ordinal)
                                  || template.Contains("reasoning_effort", StringComparison.Ordinal));
@@ -62,6 +75,9 @@ public static class GgufReader
             int    expertCount   = 0;
             int    expertsUsed   = 0;
             bool   thinkingSwitch = false;
+            int    embeddingLength = 0, projectionDim = 0;
+            bool   hasVisionEncoder = false;
+            string generalType = "", name = "", baseName = "";
 
             // KV metadata comes before tensor data: only reads the header section
             ulong limit = Math.Min(nKv, 4096); // safety cap; real models have < 200 KV pairs
@@ -94,6 +110,26 @@ public static class GgufReader
                 {
                     thinkingSwitch = GgufMetadata.TemplateHasThinkingSwitch(ReadStr(br));
                 }
+                // The vision encoder's own width is clip.vision.embedding_length; only the language model's counts here
+                else if (key.EndsWith(".embedding_length") && !key.StartsWith("clip.") && IsIntLike(valueType))
+                {
+                    embeddingLength = ClampToInt(ReadAsUint(br, valueType));
+                }
+                else if (key == "clip.vision.projection_dim" && IsIntLike(valueType))
+                {
+                    projectionDim = ClampToInt(ReadAsUint(br, valueType));
+                }
+                else if (key == "clip.has_vision_encoder" && valueType == 7)
+                {
+                    hasVisionEncoder = br.ReadByte() != 0;
+                }
+                else if (key is "general.type" or "general.name" or "general.basename" && valueType == 8)
+                {
+                    var text = ReadStr(br);
+                    if (key == "general.type") generalType = text;
+                    else if (key == "general.name") name = text;
+                    else baseName = text;
+                }
                 else
                 {
                     SkipValue(br, valueType);
@@ -101,7 +137,14 @@ public static class GgufReader
             }
 
             if (blockCount == 0) return null;
-            return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed, thinkingSwitch);
+            return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed, thinkingSwitch)
+            {
+                EmbeddingLength = embeddingLength,
+                ProjectionDim = projectionDim,
+                IsVisionProjector = hasVisionEncoder && projectionDim > 0 && (generalType == "mmproj" || arch == "clip"),
+                Name = name,
+                BaseName = baseName,
+            };
         }
         catch { return null; }
     }

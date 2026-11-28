@@ -67,6 +67,16 @@ public class ConversationStore
     public void Delete(string id)
     {
         var path = Path.Combine(_dir, $"{id}.json");
-        if (File.Exists(path)) File.Delete(path);
+        if (!File.Exists(path)) return;
+        // The pictures shown in it are TalkBuddy's own copies: they go with it
+        List<string> pictures = [];
+        try
+        {
+            var record = JsonSerializer.Deserialize<ConversationRecord>(File.ReadAllText(path), _json);
+            pictures = record?.Messages.SelectMany(m => m.Pictures ?? []).ToList() ?? [];
+        }
+        catch { }
+        File.Delete(path);
+        ChatPictures.Delete(pictures);
     }
 }

@@ -6,13 +6,13 @@
     <StackPanel Spacing="6">
         <Grid ColumnDefinitions="Auto,8,*,Auto">
             <Button x:Name="AttachBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="11,0" Click="AttachBtn_Click"
-                    ToolTip.Tip="Attach PDF, Word (.docx), or text documents to this conversation">
+                    ToolTip.Tip="Attach PDF, Word (.docx) or text documents to this conversation, or pictures to show the model with your next message">
                 <StackPanel Orientation="Horizontal" Spacing="6">
                     <controls:HearthIcon Data="{StaticResource IconPaperclip}" Size="14"/>
                     <TextBlock Text="Attach" FontSize="12" FontWeight="Medium" VerticalAlignment="Center"/>
                 </StackPanel>
             </Button>
-            <TextBlock x:Name="SummaryLabel" Grid.Column="2" Text="Drop PDF, Word, or text documents here"
+            <TextBlock x:Name="SummaryLabel" Grid.Column="2" Text="Drop documents or pictures here"
                        TextWrapping="Wrap" VerticalAlignment="Center" FontSize="12"
                        Foreground="{DynamicResource TextMuted}"/>
             <Button x:Name="CancelReadBtn" Grid.Column="3" Content="Cancel reading" IsVisible="False"

@@ -51,6 +51,23 @@ public class OllamaBackend : ILLMBackend
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
     public bool CanSkipThinking => true;
 
+    /// <summary>Ollama lists a model's abilities on /api/show; "vision" means it can be shown pictures.</summary>
+    public async Task<bool> CanSeePicturesAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            limit.CancelAfter(TimeSpan.FromSeconds(5));
+            using var body = new StringContent(JsonSerializer.Serialize(new { model = _settings.OllamaModel }), Encoding.UTF8, "application/json");
+            using var resp = await _http.PostAsync(_settings.OllamaUrl.TrimEnd('/') + "/api/show", body, limit.Token);
+            if (!resp.IsSuccessStatusCode) return false;
+            using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(limit.Token));
+            return doc.RootElement.TryGetProperty("capabilities", out var caps) && caps.ValueKind == JsonValueKind.Array
+                && caps.EnumerateArray().Any(c => c.ValueKind == JsonValueKind.String && c.GetString() == "vision");
+        }
+        catch { return false; }
+    }
+
     private async Task SendCoreAsync(IReadOnlyList<ConversationMessage> history, bool think, CancellationToken ct)
     {
         var sb = new StringBuilder();

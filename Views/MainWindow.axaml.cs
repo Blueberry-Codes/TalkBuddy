@@ -78,6 +78,7 @@ public partial class MainWindow : Window
 
         _models = new ModelManager(_backend);
         InitializeDocuments();
+        InitializePictures();
 
         BubbleList.ItemsSource = _bobbles;
         SendBtn.IsEnabled = false;
@@ -731,15 +732,18 @@ public partial class MainWindow : Window
             }
 
             var speaker = bubble.IsUser ? "You" : soul;
+            var said = bubble.Content.Trim();
+            if (bubble.UserPictures is { Count: > 0 } shown)
+                said = ((shown.Count == 1 ? "[shared a picture]" : $"[shared {shown.Count} pictures]") + "\n" + said).Trim();
             if (markdown)
             {
                 sb.AppendLine($"**{speaker}:**");
-                sb.AppendLine(bubble.Content.Trim());
+                sb.AppendLine(said);
             }
             else
             {
                 sb.AppendLine($"{speaker}:");
-                sb.AppendLine(bubble.Content.Trim());
+                sb.AppendLine(said);
             }
             sb.AppendLine();
             if (!string.IsNullOrWhiteSpace(bubble.FailureMessage))

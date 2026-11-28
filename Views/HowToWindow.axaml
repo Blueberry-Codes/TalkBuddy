@@ -78,6 +78,7 @@
                         <TreeViewItem Header="Memory for a Conversation"/>
                         <TreeViewItem Header="What I Remember"/>
                         <TreeViewItem Header="Attaching Documents"/>
+                        <TreeViewItem Header="Showing Pictures to Your Model"/>
                     </TreeViewItem>
 
                     <TreeViewItem>

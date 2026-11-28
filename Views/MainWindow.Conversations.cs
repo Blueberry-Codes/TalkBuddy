@@ -70,6 +70,8 @@ public partial class MainWindow
             if (first is not null)
             {
                 var raw = first.Content.Replace('\n', ' ').Trim();
+                if (raw.Length == 0 && first.Pictures is { Count: > 0 } shown)
+                    raw = shown.Count == 1 ? "A picture" : $"{shown.Count} pictures";
                 _currentConvo.Title = raw.Length > 45 ? raw[..45].TrimEnd() + "…" : raw;
             }
             else if (Documents.Items.Count > 0)
@@ -137,7 +139,7 @@ public partial class MainWindow
             {
                 _bobbles.Add(new ChatBubbleVM { Role = msg.Role, Content = msg.Content, Timestamp = msg.Timestamp,
                     IsStopped = msg.IsStopped, FailureMessage = msg.Failure ?? "",
-                    ImagePath = msg.ImagePath, Picture = LoadChatPicture(msg.ImagePath) });
+                    ImagePath = msg.ImagePath, Picture = LoadChatPicture(msg.ImagePath), UserPictures = msg.Pictures });
             }
             if (_chat.GetHistory().LastOrDefault()?.Role == MessageRole.User)
             {

@@ -54,6 +54,8 @@
                 </ContextMenu>
             </Border.ContextMenu>
             <StackPanel>
+            <!-- Pictures the person showed the model (built in code; click one to open it) -->
+            <WrapPanel x:Name="UserPicturesPanel" IsVisible="False" HorizontalAlignment="Right"/>
             <SelectableTextBlock x:Name="UserText"
                                  Foreground="{DynamicResource UserBubbleFg}" TextWrapping="Wrap"
                                  FontFamily="Segoe UI Emoji,Segoe UI,Segoe UI Symbol"

@@ -95,6 +95,42 @@ public partial class ChatBubble : UserControl
         var picture = _vm?.Picture;
         PictureImage.Source = picture;
         PictureFrame.IsVisible = picture is not null;
+        UpdateUserPictures();
+    }
+
+    /// <summary>The person's pictures, small, above their words. A missing file is left out.</summary>
+    private void UpdateUserPictures()
+    {
+        UserPicturesPanel.Children.Clear();
+        var paths = _vm is { Role: MessageRole.User, UserPictures: { Count: > 0 } list } ? list : [];
+        foreach (var path in paths)
+        {
+            Avalonia.Media.Imaging.Bitmap? bitmap = null;
+            try { if (System.IO.File.Exists(path)) { using var s = System.IO.File.OpenRead(path); bitmap = Avalonia.Media.Imaging.Bitmap.DecodeToWidth(s, 480); } }
+            catch { }
+            if (bitmap is null) continue;
+            var frame = new Border
+            {
+                CornerRadius = new Avalonia.CornerRadius(10), ClipToBounds = true, Margin = new Avalonia.Thickness(3),
+                Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
+                Child = new Image { Source = bitmap, MaxWidth = paths.Count == 1 ? 320 : 180, MaxHeight = paths.Count == 1 ? 260 : 150, Stretch = Avalonia.Media.Stretch.Uniform },
+            };
+            ToolTip.SetTip(frame, "Open the picture");
+            frame.PointerPressed += (_, _) => OpenFile(path);
+            UserPicturesPanel.Children.Add(frame);
+        }
+        bool hasWords = !string.IsNullOrEmpty(_vm?.Content);
+        UserPicturesPanel.IsVisible = UserPicturesPanel.Children.Count > 0;
+        // The pictures' own 3-pixel gaps cancel out at the bubble's edges, so a lone picture sits evenly in it
+        UserPicturesPanel.Margin = new Avalonia.Thickness(-3, -1, -3, hasWords ? 3 : -3);
+        UserText.IsVisible = hasWords || UserPicturesPanel.Children.Count == 0;
+    }
+
+    private static void OpenFile(string path)
+    {
+        if (!System.IO.File.Exists(path)) return;
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
+        catch { }
     }
 
     private void PictureFrame_PointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)

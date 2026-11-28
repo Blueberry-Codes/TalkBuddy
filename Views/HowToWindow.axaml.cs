@@ -58,6 +58,7 @@ public partial class HowToWindow : Window
             • Not happy with an answer? Click "try again" under it for a fresh one.
             • Rather talk than type? Click the microphone beside the box. See "Talking with Your Voice."
             • A "think" button beside the box means your model thinks before answering. Click it off for quicker everyday replies; see "Thinking Models."
+            • Some models can see pictures: attach one, drop it on the chat, or paste a screenshot. See "Showing Pictures to Your Model."
             """),
 
         ["Getting a Model"] = new("Getting a Model",
@@ -272,6 +273,29 @@ public partial class HowToWindow : Window
             • Scanned PDFs that are only pictures need text recognition (OCR) first.
 
             Everything is read on this computer, and "Cancel reading" stops a slow one. The included text is saved with the conversation, so reopening it works even if the original file has moved. "Remove" stops including a document in future replies; it doesn't erase what was already said. A new conversation starts with no documents.
+            """),
+
+        ["Showing Pictures to Your Model"] = new("Showing Pictures to Your Model",
+            """
+            Some chat models can see pictures: ask what's in a photo, read a screenshot's error message, describe a drawing, or compare two pictures.
+
+            How to show one
+            • Click "Attach" in the message box and pick a picture, or drop pictures onto the chat.
+            • Or paste one: take a screenshot with Windows key + Shift + S, then press Ctrl+V in the message box.
+
+            The pictures wait above the box as small thumbnails (the cross removes one), then go with your next message. You can send a picture with no words at all, or ask something about it. Up to 4 pictures fit in one message. "try again" and "edit" keep the message's pictures.
+
+            Which models can see
+            A model sees with its picture reader: a separate file with "mmproj" in its name, kept in the same folder as the model. Models that can see usually offer one beside the model download. TalkBuddy finds it by what's inside, so its file name doesn't matter. If the model has none, TalkBuddy says so when you add a picture.
+            • The built-in engine starts the picture reader the first time you send a picture (a few seconds, once), so it only uses graphics memory when you use it.
+            • Ollama: models with "vision" among their abilities can see.
+            • A llama.cpp server: started with its picture reader (--mmproj).
+            • The classic engine can't show pictures to a model.
+
+            Good to know
+            • TalkBuddy keeps its own smaller copy of each picture, saved with the conversation, so the original can move. Deleting the conversation deletes the copies; your own files are never touched.
+            • Each picture costs some conversation memory and a moment to look at, so the model is shown the newest 4 pictures in a conversation; older ones are mentioned, not shown again.
+            • Like everything in TalkBuddy, pictures never leave your computer.
             """),
 
         // ── Voice ───────────────────────────────────────────────────────────

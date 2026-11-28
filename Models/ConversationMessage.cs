@@ -23,6 +23,9 @@ public record ConversationMessage(
     /// <summary>A picture painted in the chat (/picture): the saved PNG next to the Lightbox's pictures.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ImagePath { get; init; }
+    /// <summary>Pictures the person showed the model with this message (TalkBuddy's own copies, see ChatPictures).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<string>? Pictures { get; init; }
 
     public ConversationMessage(MessageRole role, string content)
         : this(role, content, DateTime.Now) { }

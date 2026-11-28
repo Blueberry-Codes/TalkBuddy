@@ -25,4 +25,13 @@ public interface ILLMBackend
 
     /// <summary>True when <see cref="SendWithoutThinkingAsync"/> really asks the model not to think (chat's "think" chip shows then).</summary>
     bool CanSkipThinking => false;
+
+    /// <summary>
+    /// Whether the loaded model can be shown pictures (messages' <see cref="ConversationMessage.Pictures"/>): the built-in
+    /// engine when the model's vision file sits beside it, a server when it says the model can see. Never throws.
+    /// </summary>
+    Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(false);
+
+    /// <summary>Gets the model ready to look at pictures before a turn that has some (the built-in engine starts its vision file once).</summary>
+    Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct) => Task.CompletedTask;
 }
