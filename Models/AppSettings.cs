@@ -144,6 +144,8 @@ public class AppSettings
     public bool   ReadRepliesAloud { get; set; } = false;
     /// <summary>After speaking into the microphone: false = put the words in the message box, true = send them.</summary>
     public bool   SendAfterSpeaking { get; set; } = false;
+    // The microphone starts a hands-free conversation: send on a pause, read the reply aloud, listen again
+    public bool   HandsFree { get; set; } = false;
     /// <summary>The Whisper model file name to listen with; empty = the quickest one found.</summary>
     public string ListeningModelName { get; set; } = "";
     public double WindowWidth        { get; set; } = 1000;

@@ -2304,6 +2304,70 @@ Check("Asked for a picture, the soul paints it: the painting tool is offered onl
     main.Close(); Drain();
 });
 
+Check("Hands-free listening knows when someone has finished, in a quiet room or a noisy one", () =>
+{
+    // A room, made of loudness numbers in 50 ms frames. Steady sounds (a room, a fan) get a little jitter; speech rises
+    // and falls with its syllables, about four a second
+    var frame = TimeSpan.FromMilliseconds(50);
+    var random = new Random(7);
+    (ListenOutcome Outcome, double Seconds) Run(SpeechDetector detector, params (double Level, double Seconds, bool Speech)[] parts)
+    {
+        double t = 0;
+        foreach (var (level, seconds, speech) in parts)
+            for (int i = 0; i < (int)Math.Round(seconds / 0.05); i++)
+            {
+                t += 0.05;
+                double shape = speech ? 0.35 + 0.65 * Math.Abs(Math.Sin(t * Math.PI * 4)) : 1.0;
+                var outcome = detector.Feed(level * shape * (0.9 + random.NextDouble() * 0.2), frame);
+                if (outcome != ListenOutcome.Listening) return (outcome, t);
+            }
+        return (ListenOutcome.Listening, t);
+    }
+
+    // Quiet room: speech, a pause between sentences, more speech, then the pause that ends the turn
+    var quiet = Run(new SpeechDetector(), (0.003, 1.0, false), (0.08, 2.0, true), (0.003, 0.6, false), (0.09, 1.5, true), (0.003, 3.0, false));
+    Require(quiet.Outcome == ListenOutcome.Finished && quiet.Seconds is > 6.4 and < 6.8,
+        $"A half-second pause mid-turn doesn't end it; a second and a half does: {quiet}");
+
+    // A fan as loud as a quiet voice would be in a silent room: the bar rises, and real speech still counts
+    var fanDetector = new SpeechDetector();
+    var fan = Run(fanDetector, (0.025, 2.0, false), (0.12, 2.0, true), (0.025, 3.0, false));
+    Require(fan.Outcome == ListenOutcome.Finished && fanDetector.Floor > 0.015 && fanDetector.Threshold > 0.045,
+        $"With a fan on, speech above it is heard and the fan alone isn't speech: {fan}, room {fanDetector.Floor:0.000}");
+    var fanOnly = Run(new SpeechDetector { Wait = TimeSpan.FromSeconds(8) }, (0.025, 10.0, false));
+    Require(fanOnly.Outcome == ListenOutcome.NothingHeard, "The fan alone is never taken for speech: " + fanOnly);
+
+    // A fan or air conditioning switching on partway: it becomes the room, and speech after it is still heard
+    var switchedOn = Run(new SpeechDetector { Wait = TimeSpan.FromSeconds(12) }, (0.003, 2.0, false), (0.03, 12.0, false));
+    Require(switchedOn.Outcome == ListenOutcome.NothingHeard, "A machine switching on isn't a turn that never ends: " + switchedOn);
+    var thenSpeech = Run(new SpeechDetector(), (0.003, 2.0, false), (0.03, 4.0, false), (0.15, 2.0, true), (0.03, 3.0, false));
+    Require(thenSpeech.Outcome == ListenOutcome.Finished && thenSpeech.Seconds is > 9.2 and < 9.8,
+        "Speech over the machine is heard, and its end too: " + thenSpeech);
+
+    // A cough or a door: too short to be words
+    var cough = Run(new SpeechDetector { Wait = TimeSpan.FromSeconds(5) }, (0.003, 1.0, false), (0.3, 0.15, false), (0.003, 5.0, false));
+    Require(cough.Outcome == ListenOutcome.NothingHeard, "A short bang doesn't start a turn: " + cough);
+
+    // A TV talking without pauses: loudness can't tell voices apart, so the longest turn ends it
+    var tv = Run(new SpeechDetector { Longest = TimeSpan.FromSeconds(10) }, (0.003, 0.5, false), (0.07, 30.0, true));
+    Require(tv.Outcome == ListenOutcome.TooLong && tv.Seconds < 11.5, "Voices that never pause end at the longest turn: " + tv);
+
+    // Nothing at all
+    var silent = Run(new SpeechDetector(), (0.002, 25.0, false));
+    Require(silent.Outcome == ListenOutcome.NothingHeard && Math.Abs(silent.Seconds - 20) < 0.1, "Twenty quiet seconds end the wait: " + silent);
+
+    // What Whisper writes for sounds, and for rooms with no words, is dropped; real words stay
+    var tidy = typeof(VoiceIn).GetMethod("Tidy", BindingFlags.NonPublic | BindingFlags.Static)!;
+    string Tidy(string text) => (string)tidy.Invoke(null, [text])!;
+    Require(Tidy("(door closes)") == "" && Tidy("[BLANK_AUDIO]") == "" && Tidy(" Thanks for watching! ") == "" && Tidy("\u266a la la la \u266a") == ""
+        && Tidy("*coughs* What time is it?") == "What time is it?" && Tidy("Thank you.") == "Thank you." && Tidy("you") == "",
+        "Sound tags and invented lines go; \"Thank you.\" said to the soul stays.");
+
+    // The / menu and typed command
+    Require((bool)typeof(MainWindow).GetMethod("IsCommandText", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, ["/talk"])!,
+        "/talk is a command, so it never goes to the model as words.");
+});
+
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
 {
     // The brief: what the clip starts from and how long it is reach the writer

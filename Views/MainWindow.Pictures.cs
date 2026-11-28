@@ -232,6 +232,8 @@ public partial class MainWindow
             service.ReleaseEngine();
             await ResumeChatModelAsync();
         }
+        if (savedPath is null && !stopped) EndHandsFree(null);
+        else ContinueHandsFree();   // hands-free: the next turn, once the chat model is back
     }
 
     // Words that ask for a picture. Without the file tools on, the painting tool is offered only when a message uses one,

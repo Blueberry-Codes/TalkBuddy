@@ -448,11 +448,12 @@
                             <Grid ColumnDefinitions="*,Auto">
                                 <StackPanel>
                                     <TextBlock Text="After I speak" Classes="title"/>
-                                    <TextBlock Text="What happens to your words when you click the microphone again." Classes="desc"/>
+                                    <TextBlock Text="What happens to your words. Hands-free: the microphone starts a conversation; pause and your words are sent, the reply is read aloud, then it listens again." Classes="desc"/>
                                 </StackPanel>
                                 <ComboBox x:Name="AfterSpeakingCombo" Grid.Column="1" Width="230" VerticalAlignment="Center" Margin="16,0,0,0">
                                     <ComboBoxItem Content="Put them in the message box"/>
                                     <ComboBoxItem Content="Send them"/>
+                                    <ComboBoxItem Content="Talk hands-free"/>
                                 </ComboBox>
                             </Grid>
                             <Rectangle Classes="rule"/>

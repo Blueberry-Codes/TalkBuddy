@@ -180,6 +180,7 @@ public partial class HowToWindow : Window
             /journal    Show past conversations
             /new        Start a new conversation
             /export     Save this chat as a file
+            /talk       Talk hands-free: speak, pause, and hear the answer
 
             You can also type a command in full and press Enter, for example /new. /picture takes a description after it: /picture a fox asleep in the snow (/pic, /paint and /draw work too). Commands work even before a chat model is chosen.
 
@@ -316,6 +317,16 @@ public partial class HowToWindow : Window
             • Speak at a normal pace, a little closer to the microphone than usual.
             • In a noisy room, or if it mishears your accent, choose the Accurate one under Settings, Voice, "Listening model." The online helper's Voice card adds it ("Also get the accurate listening model").
             • Talking needs the voice files first: the online helper's Voice card downloads them once (about 225 MB).
+
+            Hands-free conversation
+            Talk back and forth without touching anything: type /talk (or pick "Talk hands-free" in the / menu), or choose "Talk hands-free" in Settings, Voice, "After I speak" so the microphone always starts one.
+            1. Just speak. When you pause for about a second and a half, your words are sent.
+            2. The reply is read aloud. The microphone stays closed meanwhile, so TalkBuddy never hears itself.
+            3. Then it listens again. The microphone stays lit for as long as the conversation lasts.
+
+            Click the microphone to end it (words you've already said are still sent), or press Esc. It also ends after about 20 seconds with nothing said.
+
+            How it knows you've finished: it keeps measuring how loud the room is on its own, and only sound clearly above that counts as speech, so a fan, air conditioning or rain doesn't fool it. Short bangs (a cough, a door) don't count either, and sounds Whisper writes down as sounds rather than words are dropped. It can't tell your voice from a TV's or someone else's, though: with a TV on or people talking nearby, it may keep listening, so each turn ends after 30 seconds at most. A headset helps in a busy room.
             """),
 
         ["Hearing Replies"] = new("Hearing Replies",

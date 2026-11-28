@@ -622,6 +622,12 @@
                                     <TextBlock Classes="cmdkey" Text="/video"/><TextBlock Text="Open the Video Studio to make short clips" FontSize="14" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <Button Theme="{StaticResource HearthRow}" Click="TalkCommandBtn_Click">
+                                <StackPanel Orientation="Horizontal">
+                                    <controls:HearthIcon Data="{StaticResource IconMic}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>
+                                    <TextBlock Classes="cmdkey" Text="/talk"/><TextBlock Text="Talk hands-free: speak, pause, and hear the answer" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <Button Theme="{StaticResource HearthRow}" Click="SoulPickerBtn_Click">
                                 <StackPanel Orientation="Horizontal">
                                     <controls:HearthIcon Data="{StaticResource IconOrb}" Size="16" Opacity="0.8" Margin="0,0,12,0" VerticalAlignment="Center"/>

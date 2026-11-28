@@ -22,7 +22,7 @@ public partial class SettingsWindow
         VoiceCombo.SelectedIndex = Math.Max(0, VoiceFiles.EnglishVoices.ToList().FindIndex(v => v.Id == _settings.VoiceName));
         VoiceSpeedSlider.Value = Math.Clamp(_settings.VoiceSpeed, 0.7, 1.4);
         VoiceSpeedLabel.Text = SpeedText(VoiceSpeedSlider.Value);
-        AfterSpeakingCombo.SelectedIndex = _settings.SendAfterSpeaking ? 1 : 0;
+        AfterSpeakingCombo.SelectedIndex = _settings.HandsFree ? 2 : _settings.SendAfterSpeaking ? 1 : 0;
 
         _listeningFiles = VoiceFiles.ListeningModels().ToList();
         ListeningCombo.ItemsSource = _listeningFiles.Count > 0
@@ -48,7 +48,8 @@ public partial class SettingsWindow
         _settings.ReadRepliesAloud = ReadAloudChk.IsChecked == true;
         if (VoiceCombo.SelectedIndex >= 0) _settings.VoiceName = VoiceFiles.EnglishVoices[VoiceCombo.SelectedIndex].Id;
         _settings.VoiceSpeed = (float)Math.Round(VoiceSpeedSlider.Value, 2);
-        _settings.SendAfterSpeaking = AfterSpeakingCombo.SelectedIndex == 1;
+        _settings.SendAfterSpeaking = AfterSpeakingCombo.SelectedIndex >= 1;
+        _settings.HandsFree = AfterSpeakingCombo.SelectedIndex == 2;
         if (_listeningFiles.Count > 0 && ListeningCombo.SelectedIndex >= 0)
             _settings.ListeningModelName = Path.GetFileName(_listeningFiles[ListeningCombo.SelectedIndex]);
         _sampleVoice?.Stop();

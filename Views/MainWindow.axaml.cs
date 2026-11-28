@@ -560,10 +560,12 @@ public partial class MainWindow : Window
             }
         }
         else if (e.Key == Key.Escape && CancelListening()) e.Handled = true;
-        else if (e.Key == Key.Escape && _isIdle && _voiceOut?.IsSpeaking == true) { e.Handled = true; StopSpeaking(); }
+        // Esc also ends a hands-free conversation (first, so stopping the voice doesn't start listening again)
+        else if (e.Key == Key.Escape && _isIdle && _voiceOut?.IsSpeaking == true) { e.Handled = true; EndHandsFree("Hands-free conversation ended."); StopSpeaking(); }
         else if (e.Key == Key.Escape && !_isIdle)
         {
             e.Handled = true;
+            EndHandsFree("Hands-free conversation ended.");
             StopBtn_Click(null, new RoutedEventArgs());
         }
     }

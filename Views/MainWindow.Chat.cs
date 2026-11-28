@@ -11,7 +11,7 @@ namespace TalkBuddy.Views;
 public partial class MainWindow
 {
     /// <summary>The "/" menu's commands that work typed in full (/picture and its aliases take a description instead).</summary>
-    private static readonly string[] TypedCommands = ["/video", "/lightbox", "/soul", "/model", "/memory", "/journal", "/new", "/export"];
+    private static readonly string[] TypedCommands = ["/video", "/lightbox", "/soul", "/model", "/memory", "/journal", "/new", "/export", "/talk"];
 
     /// <summary>True for text that runs a command rather than talking to the model, so it can be sent with no chat model.</summary>
     internal static bool IsCommandText(string? text)
@@ -34,6 +34,7 @@ public partial class MainWindow
             "/journal"  => () => JournalOpenBtn_Click(this, none),
             "/new"      => () => NewChatBtn_Click(this, none),
             "/export"   => () => ExportBtn_Click(this, none),
+            "/talk"     => StartHandsFree,
             _ => null,
         };
         if (run is null) return false;
@@ -324,6 +325,9 @@ public partial class MainWindow
                 SelectCurrentInSidebar(); ScrollToBottom();
                 if (failure is not null) SetStatus(stopped ? "Reply stopped. Retry is available below your message." : "No completed reply. Retry is available below your message.");
                 else if (paints) StartSoulPainting(paint!);
+                // Hands-free: listen again once the reply has been read aloud (a failed reply ends the conversation)
+                if (failure is not null && !stopped) EndHandsFree(null);
+                else ContinueHandsFree();
             });
         }
     }

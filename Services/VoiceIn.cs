@@ -33,6 +33,11 @@ public sealed class VoiceIn : IDisposable
     public event Action<double>? Level;
     /// <summary>Raised when recording stops by itself (the two-minute limit or a lost microphone).</summary>
     public event Action<string>? StoppedOnItsOwn;
+    /// <summary>Hands-free: the speech detector decided the turn is over (raised once per recording, on a recording thread).</summary>
+    public event Action<ListenOutcome>? Ended;
+
+    private SpeechDetector? _detector;
+    private bool _ended;
 
     public bool IsRecording { get { lock (_gate) return _mic is not null; } }
 
@@ -41,11 +46,14 @@ public sealed class VoiceIn : IDisposable
         get { try { return WaveInEvent.DeviceCount > 0; } catch { return false; } }
     }
 
-    public void Start()
+    /// <param name="detector">Hands-free: decides when the person has finished (<see cref="Ended"/>); null records until stopped.</param>
+    public void Start(SpeechDetector? detector = null)
     {
         lock (_gate)
         {
             if (_mic is not null) return;
+            _detector = detector;
+            _ended = false;
             _samples = new List<float>(Rate * 30);
             var mic = new WaveInEvent { WaveFormat = new WaveFormat(Rate, 16, 1), BufferMilliseconds = 50 };
             mic.DataAvailable += OnData;
@@ -73,8 +81,18 @@ public sealed class VoiceIn : IDisposable
             }
             full = _samples.Count >= Rate * MaxLength.TotalSeconds;
         }
-        Level?.Invoke(n > 0 ? Math.Min(1, Math.Sqrt(sum / n) * 6) : 0);
+        double rms = n > 0 ? Math.Sqrt(sum / n) : 0;
+        Level?.Invoke(Math.Min(1, rms * 6));
         if (full) StoppedOnItsOwn?.Invoke("That's two minutes, the most TalkBuddy listens to at once.");
+        ListenOutcome outcome;
+        lock (_gate)
+        {
+            if (_detector is null || _ended || n == 0) return;
+            outcome = _detector.Feed(rms, TimeSpan.FromSeconds(n / (double)Rate));
+            if (outcome == ListenOutcome.Listening) return;
+            _ended = true;
+        }
+        Ended?.Invoke(outcome);
     }
 
     /// <summary>Stops recording and returns what was recorded (16 kHz mono samples).</summary>
@@ -139,10 +157,19 @@ public sealed class VoiceIn : IDisposable
         return false;
     }
 
-    private static readonly Regex Markers = new(@"\[[^\]]*\]|\((?:music|silence|applause|laughs?|inaudible|background noise)\)", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+    // Whisper writes sounds it hears as tags: "[BLANK_AUDIO]", "(music)", "(door closes)", "*coughs*", "♪ la la ♪"
+    private static readonly Regex Markers = new(@"\[[^\]]*\]|\([^)]{0,40}\)|\*[^*]{0,40}\*|♪[^♪]*♪?", RegexOptions.IgnoreCase | RegexOptions.Compiled);
 
-    /// <summary>Removes Whisper's sound markers ("[BLANK_AUDIO]", "(music)") and spare spaces.</summary>
-    internal static string Tidy(string text) => Regex.Replace(Markers.Replace(text, " "), @"\s+", " ").Trim();
+    // What Whisper writes for a room with no words in it, learned from video subtitles: never something the person said
+    private static readonly Regex Invented = new(@"^(?:thanks? (?:you )?for watching|please subscribe|subtitles? by\b.*|transcribed by\b.*|you)[.!\s]*$",
+        RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+    /// <summary>Removes Whisper's sound markers and spare spaces; empty when only a sound or an invented line is left.</summary>
+    internal static string Tidy(string text)
+    {
+        var words = Regex.Replace(Markers.Replace(text, " "), @"\s+", " ").Trim();
+        return Invented.IsMatch(words) || !words.Any(char.IsLetterOrDigit) ? "" : words;
+    }
 
     public void Dispose() => Stop();
 }
