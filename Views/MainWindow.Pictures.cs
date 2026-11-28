@@ -335,10 +335,15 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// One description from the chat model, for pictures and the Video Studio. Null when it fails or takes longer than
-    /// 90 seconds; the person's own words are used then. Throws only when <paramref name="ct"/> is cancelled.
+    /// One description from the chat model, for pictures and the Video Studio. It may take as long as it needs while words
+    /// keep coming (a processor-only computer is slow); null when it fails or goes quiet (<see cref="DescriptionPatience"/>),
+    /// and the person's own words are used then. Throws only when <paramref name="ct"/> is cancelled.
     /// </summary>
-    private static async Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request, CancellationToken ct)
+    private static Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request, CancellationToken ct) =>
+        WriteDescriptionAsync(backend, system, request, DescriptionPatience.Usual, ct);
+
+    private static async Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request,
+        DescriptionPatience patience, CancellationToken ct)
     {
         var history = new List<ConversationMessage>
         {
@@ -346,16 +351,30 @@ public partial class MainWindow
             new(MessageRole.User, request),
         };
         var result = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var watch = new DescriptionWatch(patience);
         void Done(string text) => result.TrySetResult(text);
         void Failed(string _) => result.TrySetResult(null);
+        void Heard(string _) => watch.Heard();
         backend.OnComplete += Done;
         backend.OnError += Failed;
+        backend.OnToken += Heard;
+        backend.OnThinkingComplete += Heard;   // a thinking model's thoughts show it's still working too
+        bool gaveUp = false;
         try
         {
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
-            limit.CancelAfter(TimeSpan.FromSeconds(90));
+            using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
             // A description needs no private reasoning first: without it, it takes seconds instead of a minute or more
-            try { await Task.Run(() => backend.SendWithoutThinkingAsync(history, limit.Token), limit.Token); }
+            var send = Task.Run(() => backend.SendWithoutThinkingAsync(history, stop.Token));
+            // Look again exactly when time would run out; words that came meanwhile move that moment later
+            while (await Task.WhenAny(send, Task.Delay(watch.Remaining + TimeSpan.FromMilliseconds(20))) != send)
+            {
+                if (!watch.TimeIsUp) continue;
+                gaveUp = true;
+                stop.Cancel();
+                break;
+            }
+            // Wait for the backend to let go, so the chat model is really free when this returns
+            try { await send; }
             catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
             catch (Exception ex) when (ex is not OperationCanceledException) { return null; }   // the person's own words will do
         }
@@ -363,8 +382,12 @@ public partial class MainWindow
         {
             backend.OnComplete -= Done;
             backend.OnError -= Failed;
+            backend.OnToken -= Heard;
+            backend.OnThinkingComplete -= Heard;
         }
         ct.ThrowIfCancellationRequested();
+        // Stopped backends still report what they had written: half a description is not one
+        if (gaveUp) return null;
         return result.Task.IsCompletedSuccessfully ? CleanDescription(result.Task.Result) : null;
     }
 

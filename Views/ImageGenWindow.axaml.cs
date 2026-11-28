@@ -1127,6 +1127,12 @@ public partial class ImageGenWindow : Window
 
     private async void EnhanceBtn_Click(object? sender, RoutedEventArgs e)
     {
+        // A slow computer can take minutes to write one, so while it writes, the button stops it
+        if (_enhancing)
+        {
+            _enhanceCts?.Cancel();
+            return;
+        }
         if (_chatBusy() || IsUsingInference)
         {
             ImgStatus.Text = "Finish the current model operation before enhancing a prompt. You can still browse the options.";
@@ -1153,8 +1159,7 @@ public partial class ImageGenWindow : Window
         _enhancing = true;
         InferenceStateChanged?.Invoke();
         RefreshChatAvailability();
-        EnhanceBtn.IsEnabled = false;
-        EnhanceBtn.Content   = "enhancing...";
+        EnhanceBtn.Content   = "stop enhancing";
         ImgStatus.Text       = "Writing a detailed description…";
         LastSeedLabel.IsVisible = false;
         void Stage(string line) => Dispatcher.UIThread.Post(() => { if (_enhancing) ImgStatus.Text = line; });
@@ -1172,7 +1177,7 @@ public partial class ImageGenWindow : Window
                 ImgStatus.Text = EnhancedStatus(writer, text, MainWindow.PictureWordLimit(arch));
             }
         }
-        catch (OperationCanceledException) { ImgStatus.Text = "Enhancement cancelled."; }
+        catch (OperationCanceledException) { ImgStatus.Text = "Enhancement stopped. Your own words are still in the box."; }
         catch (Exception ex)               { ImgStatus.Text = $"Enhance error: {ex.Message}"; }
         finally
         {
@@ -1217,7 +1222,7 @@ public partial class ImageGenWindow : Window
         bool chatBusy = _chatBusy();
         bool videoBusy = OtherGpuWork?.Invoke() is not null;
         GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !_motionBusy && !videoBusy);
-        EnhanceBtn.IsEnabled = !chatBusy && !IsUsingInference && !videoBusy;
+        EnhanceBtn.IsEnabled = _enhancing || (!chatBusy && !IsUsingInference && !videoBusy);   // while enhancing it stops
         if (chatBusy && !IsUsingInference)
             ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
         else if (ImgStatus.Text?.StartsWith("Chat is replying.", StringComparison.Ordinal) == true)

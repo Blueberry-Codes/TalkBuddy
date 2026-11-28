@@ -221,7 +221,7 @@ public partial class HowToWindow : Window
 
             Thinking makes answers better for tricky questions, but takes longer: a long think can take a minute before the first word of the answer.
 
-            Descriptions for pictures and videos (prompt enhancement) skip the thinking with the built-in engine, so they take seconds, not minutes. Your chats still think as usual.
+            Descriptions for pictures and videos (prompt enhancement) skip the thinking with the built-in engine, so they take seconds instead of minutes. Your chats still think as usual.
 
             If a model runs out of room in the middle of a thought, its thinking so far stays in the pill and TalkBuddy says plainly that no answer came, instead of showing an empty reply. See "Memory for a Conversation" and "I Ran Out of Room."
             """),
@@ -504,14 +504,14 @@ public partial class HowToWindow : Window
 
             The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models, with the most important things first, and up to 80 for newer ones such as FLUX, Z-Image and Qwen-Image. If a description for an older model runs long, TalkBuddy ends it at the last sentence that fits. "How Long Should a Description Be?" explains why.
 
-            Writing one takes a few seconds. Thinking models skip their thinking for it with the built-in engine, because a description doesn't need it (with thinking, the same description took up to a minute). Other chat engines may still think first, which is slower but works the same.
+            Writing one takes a few seconds with a graphics card. On a computer without one it can take a minute or more, and TalkBuddy waits as long as the chat model keeps writing. Thinking models skip their thinking for it with the built-in engine, because a description doesn't need it (with thinking, the same description took up to a minute). Other chat engines may still think first, which is slower but works the same.
 
             In the Video Studio
             Video models gain the most, because they follow a detailed description, told in order, far better than a short idea. The writer describes the subject and how it looks, what happens step by step, the setting, the camera and the light, in 80 to 120 words, and keeps animals looking like real animals. A small sparkle note beside "What happens?" shows when it's on.
 
             Each take shows the description it was filmed from, and "Reuse words" puts it back in the box so you can change it. Descriptions of 60 words or more count as already detailed and are filmed exactly as written, so your own long descriptions, or a reused one you've edited, are never rewritten again. Filming the same words again reuses the last description.
 
-            It needs a chat model. If the chat model is resting to make room for pictures or video, it wakes for a moment to write. If no chat model is loaded, or writing takes longer than a minute and a half, TalkBuddy uses your own words and says so.
+            It needs a chat model. If the chat model is resting to make room for pictures or video, it wakes for a moment to write. If no chat model is loaded, or the chat model goes quiet for a minute (three minutes before its first word), TalkBuddy uses your own words and says so. To stop sooner, click "stop enhancing" in the Lightbox (your words stay in the box), or Stop in chat or the Video Studio.
             """),
 
         ["How Long Should a Description Be?"] = new("How Long Should a Description Be?",

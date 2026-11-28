@@ -1922,6 +1922,91 @@ Check("The Lightbox's enhance follows Settings and the picture model: soul or ne
     main.Close(); Drain();
 });
 
+Check("A description may take as long as it needs while words keep coming, and gives up only when the model goes quiet", () =>
+{
+    // The watch itself, on a pretend clock: more time before the first sign, less between words, a ceiling for a runaway
+    var clock = TimeSpan.Zero;
+    var patience = new DescriptionPatience(TimeSpan.FromMinutes(3), TimeSpan.FromMinutes(1), TimeSpan.FromMinutes(10));
+    var watch = new DescriptionWatch(patience, () => clock);
+    clock = TimeSpan.FromMinutes(2.9);
+    Require(!watch.TimeIsUp && !watch.HeardAnything, "Reading a long prompt on a processor: nearly three minutes before the first word is fine.");
+    watch.Heard();
+    clock = TimeSpan.FromMinutes(3.8);
+    Require(!watch.TimeIsUp && Math.Abs(watch.Remaining.TotalSeconds - 6) < 0.01, $"Once it writes, a minute of quiet is allowed: {watch.Remaining}.");
+    clock = TimeSpan.FromMinutes(4);
+    Require(watch.TimeIsUp, "A minute with no new word: it has gone quiet.");
+    for (int minute = 4; minute < 10; minute++) { clock = TimeSpan.FromMinutes(minute); watch.Heard(); }
+    clock = TimeSpan.FromMinutes(9.99);
+    Require(!watch.TimeIsUp, "Slow but steady keeps going (one word a minute for six minutes).");
+    watch.Heard();
+    clock = TimeSpan.FromMinutes(10);
+    Require(watch.TimeIsUp, "Ten minutes is the ceiling, for a model that never stops.");
+    Require(DescriptionPatience.Usual == patience, "The usual patience: three minutes for the first word, a minute between words, ten in all.");
+
+    // The real writer with a model that writes at its own pace (times shortened: 0.7 s first, 0.5 s quiet)
+    var write = typeof(MainWindow).GetMethod("WriteDescriptionAsync", BindingFlags.NonPublic | BindingFlags.Static,
+        [typeof(ILLMBackend), typeof(string), typeof(string), typeof(DescriptionPatience), typeof(CancellationToken)])!;
+    var quick = new DescriptionPatience(TimeSpan.FromMilliseconds(700), TimeSpan.FromMilliseconds(500), TimeSpan.FromSeconds(6));
+    Task<string?> Start(PacedBackend backend, DescriptionPatience p, CancellationToken ct = default) =>
+        (Task<string?>)write.Invoke(null, [backend, "You write descriptions.", "Picture to paint: a fox", p, ct])!;
+    string? Write(PacedBackend backend, DescriptionPatience p) { var task = Start(backend, p); Pump(task); return task.Result; }
+    var words = Enumerable.Range(0, 12).Select(i => (150, "word", i == 0 ? "A" : " red fox")).Prepend((450, "think", "Hmm")).ToArray();
+
+    var clockTime = Stopwatch.StartNew();
+    var steady = new PacedBackend(words);
+    var text = Write(steady, quick);
+    Require(text is not null && text.StartsWith("A red fox red fox") && !steady.WasStopped && clockTime.Elapsed > TimeSpan.FromSeconds(1.5),
+        $"Slow but steady (2 s in all, far past every single limit) is waited for: '{text}' after {clockTime.Elapsed.TotalSeconds:0.0} s.");
+    Require(steady.QuickSends == 1, "It still asks without the model's private thinking.");
+
+    var thinker = new PacedBackend([(250, "think", "Let me see"), (250, "think", "Let me see, a fox"), (250, "think", "Let me see, a fox, at dusk"), (250, "think", "Let me see, a fox, at dusk. Yes."), (250, "word", "A fox at dusk.")]);
+    Require(Write(thinker, quick) == "A fox at dusk." && !thinker.WasStopped, "Thoughts count as signs of life, as words do (an outside engine that still thinks).");
+
+    var silent = new PacedBackend([(0, "hang", "")]);
+    clockTime.Restart();
+    Require(Write(silent, quick) is null && silent.WasStopped && clockTime.Elapsed < TimeSpan.FromSeconds(3),
+        $"No sign of life at all: it stops the model and uses the person's words ({clockTime.Elapsed.TotalSeconds:0.0} s).");
+
+    var stalled = new PacedBackend([(100, "word", "A fox sits"), (100, "word", " by the"), (0, "hang", "")]);
+    Require(Write(stalled, quick) is null && stalled.WasStopped,
+        "Words, then silence: given up, and half a description is not used (the real backends report what they had when stopped).");
+
+    var endless = new PacedBackend([(50, "word", " and on")]) { Forever = true };
+    clockTime.Restart();
+    var shortCeiling = quick with { Longest = TimeSpan.FromSeconds(1.5) };
+    Require(Write(endless, shortCeiling) is null && endless.WasStopped && clockTime.Elapsed < TimeSpan.FromSeconds(4),
+        $"A model that never stops is stopped at the ceiling ({clockTime.Elapsed.TotalSeconds:0.0} s).");
+
+    using (var cancel = new CancellationTokenSource())
+    {
+        var held = new PacedBackend([(0, "hang", "")]);
+        var task = Start(held, DescriptionPatience.Usual, cancel.Token);
+        Until(() => held.QuickSends == 1);
+        cancel.Cancel();
+        Until(() => task.IsCompleted);
+        Require(task.IsCanceled && held.WasStopped, "Stopping it (Stop, or closing) still ends it at once, whatever the patience.");
+    }
+
+    // The Lightbox's enhance becomes a stop button while it writes
+    using var f = new Fixture();
+    var chat = new ControlledBackend { Hold = true };
+    var main = OpenMain(f, chat);
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    var prompt = Find<ATextBox>(studio, "PromptBox");
+    var enhance = Find<AButton>(studio, "EnhanceBtn");
+    prompt.Text = "a fox asleep in the snow";
+    Click(enhance);
+    Until(() => chat.SendCount == 1);
+    Require(enhance.IsEffectivelyEnabled && enhance.Content as string == "stop enhancing", $"While it writes, the button stops it: {enhance.Content}.");
+    Click(enhance);
+    Until(() => !(bool)GetField(studio, "_enhancing")!);
+    var status = Find<TextBlock>(studio, "ImgStatus").Text ?? "";
+    Require(prompt.Text == "a fox asleep in the snow" && status.StartsWith("Enhancement stopped") && enhance.Content as string == "enhance",
+        $"Stopped: the person's words stay. {status}");
+    main.Close(); Drain();
+});
+
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
 {
     // The brief: what the clip starts from and how long it is reach the writer
@@ -2559,6 +2644,46 @@ sealed class ControlledBackend : ILLMBackend
             else if (!OmitCompletion) { OnComplete?.Invoke(EmptyCompletion ? "" : "Final response"); CompletionSignaled = true; }
         }
         finally { if (CleanupGate is { } cleanup) await cleanup.Task; }
+    }
+}
+
+/// <summary>
+/// A chat model that writes at its own pace: steps of (wait in ms, "word" / "think" / "hang", text), repeated when Forever.
+/// Like the real backends, when it's stopped it reports what it had written so far.
+/// </summary>
+sealed class PacedBackend : ILLMBackend
+{
+    private readonly (int DelayMs, string Kind, string Text)[] _steps;
+    public PacedBackend((int DelayMs, string Kind, string Text)[] steps) => _steps = steps;
+    public event Action<string>? OnToken;
+    public event Action<string>? OnError { add { } remove { } }
+    public event Action<string>? OnComplete;
+    public event Action<string>? OnThinkingComplete;
+    public bool SupportsModelListing => false;
+    public bool SupportsToolCalling => false;
+    public bool Forever { get; init; }
+    public bool WasStopped { get; private set; }
+    public int QuickSends { get; private set; }
+    public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([]);
+    public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) { QuickSends++; return SendAsync(history, ct); }
+    public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)
+    {
+        var written = new StringBuilder();
+        try
+        {
+            do
+            {
+                foreach (var (delay, kind, text) in _steps)
+                {
+                    await Task.Delay(delay, ct);
+                    if (kind == "hang") await Task.Delay(Timeout.Infinite, ct);
+                    else if (kind == "think") OnThinkingComplete?.Invoke(text);
+                    else { written.Append(text); OnToken?.Invoke(text); }
+                }
+            } while (Forever);
+            OnComplete?.Invoke(written.ToString().Trim());
+        }
+        catch (OperationCanceledException) { WasStopped = true; OnComplete?.Invoke(written.ToString().Trim()); }
     }
 }
 
