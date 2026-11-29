@@ -25,5 +25,4 @@ injected dependencies for these checks; the normal parameterless app entry point
 its standard startup. Native image inference is initialized on first model load for an
 explicit generation, rather than just by opening Image Studio.
 
-For native drag/drop, the system file picker, and real models, use the
-[bulk test checklist](../BULK_TEST_CHECKLIST.md).
+Native drag/drop, the system file picker, and real models are tested by hand in the real app.

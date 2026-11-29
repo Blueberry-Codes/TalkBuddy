@@ -1,10 +1,11 @@
+# A whitelist: everything at the top level is ignored, then TalkBuddy's own parts are let back in.
+# A new top-level source folder needs its own line here, or it silently stays out of git.
 /*
 !/.gitignore
 !/LICENSE
 !/THIRD-PARTY-NOTICES.txt
 !/Licenses/
 !/README.md
-!/ROADMAP.md
 !/package.ps1
 !/TalkBuddy.csproj
 !/Program.cs
@@ -22,9 +23,49 @@
 !/TalkBuddyOnline/
 !/SoulForge/
 !/Tests/
-SoulForge/gallery.md
+
+# Build output and editor files, at any depth
 bin/
 obj/
 .vs/
-*.bundle
+.vscode/
+.idea/
 *.user
+*.bundle
+
+# Private planning and test notes
+ROADMAP*.md
+Tests/*CHECKLIST*.md
+SoulForge/gallery.md
+
+# Screenshots, check previews, clips and logs (pictures the app needs go in Assets)
+previews/
+[Ss]creenshots/
+*.png
+*.jpg
+*.jpeg
+*.gif
+*.bmp
+*.webp
+*.avi
+*.mp4
+*.log
+!/Assets/**
+
+# Models and downloads: big, and never part of TalkBuddy
+*.gguf
+*.safetensors
+*.ckpt
+*.pt
+*.pth
+*.onnx
+*.zip
+
+# Notes and settings for AI assistants, at any depth (last, so nothing above lets them back in)
+CLAUDE*.md
+AGENTS*.md
+GEMINI.md
+.claude/
+.cursor/
+.cursorrules
+*.local.json

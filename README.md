@@ -160,8 +160,6 @@ TalkBuddy stands on a lot of open-source work, including llama.cpp, stable-diffu
 
 Models you download aren't part of TalkBuddy. Each comes with its own license, shown on the page you download it from.
 
-Ideas for later live in [ROADMAP.md](ROADMAP.md).
-
 ---
 
 ## License

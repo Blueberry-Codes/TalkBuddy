@@ -3,7 +3,7 @@
 // Revised 2026-06-18: interactive mode, per-archetype voice, save to file,
 //                      domain relationships, fixed quirk grammar
 //
-// Run:  dotnet run  (from ClaudeTheExplorer/SoulForge/)
+// Run:  dotnet run  (from SoulForge/)
 // Keys: [n]ew  [s]ave  [q]uit  [a]rchetype  [t]one  [d]omain  [k]quirks
 
 using System;
