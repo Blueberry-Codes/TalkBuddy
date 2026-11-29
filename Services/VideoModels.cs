@@ -152,6 +152,8 @@ public static class VideoModels
         public bool Can(Ability a) => (Abilities & a) == a;
         public string FileName => System.IO.Path.GetFileName(Path);
         public bool IsWan => Family == WanFamily;
+        /// <summary>LTX-2.3 makes a soundtrack with the picture (it needs its sound VAE, <see cref="LtxSound"/>, to turn it into sound).</summary>
+        public bool MakesSound { get; init; }
     }
 
     private static bool Has(string name, params string[] parts) =>
@@ -281,15 +283,15 @@ public static class VideoModels
             return (new Model(path, $"{(v25 ? "LTX-2.5" : "LTX-2.3")}{(distilled ? " distilled" : "")}",
                 Ability.Describe | Ability.FromPicture | Ability.FirstLast, 4096, "", false, tried)
             {
-                Family = Ltx2Family, Needs = needs,
+                Family = Ltx2Family, Needs = needs, MakesSound = !v25,
                 // The engine's own recipes (ltx23-distilled, ltx23-dev, ltx25-dev): 8 steps at CFG 1, else 20 at CFG 3
                 Cfg = distilled ? 1.0 : 3.0, Steps = distilled ? 8 : 20, FixedSteps = distilled,
                 // Measured 2026-11-27 (distilled, 832x480): 3 s in 40 s with the engine warm, 2 s in 53 s from a cold start;
                 // its VAE develops 73 frames in about 3 s where Wan 2.2 5B's takes about half a minute
                 Speed = distilled ? 3 : 4, Developing = 0.15,
                 Note = v25 ? "Its helper files come from Lightricks on Hugging Face, which needs a free sign-in there."
-                     : distilled ? "A big model (22B) that runs partly from your computer's memory, yet quick: it needs only 8 steps. Makes sound too; TalkBuddy keeps the picture for now."
-                     : "A big model (22B): on a 12 GB card it runs partly from memory, so it's slow. Makes sound too; TalkBuddy keeps the picture for now.",
+                     : distilled ? "A big model (22B) that runs partly from your computer's memory, yet quick: it needs only 8 steps. Makes sound too, with its sound VAE."
+                     : "A big model (22B): on a 12 GB card it runs partly from memory, so it's slow. Makes sound too, with its sound VAE.",
             }, "");
         }
         if (video.Contains("Hunyuan"))
@@ -364,8 +366,11 @@ public static class VideoModels
         public string Llm { get; init; } = "";
         /// <summary>LTX-2.3's text connectors.</summary>
         public string Connectors { get; init; } = "";
-        public PictureModelFiles Files(string loraFolder) => new(Model.Path, DiffusionOnly: true, Vae: Vae, T5xxl: TextEncoder, Llm: Llm,
-            LoraFolder: loraFolder, ClipVision: ClipVision, HighNoiseModel: Model.HighNoisePath, EmbeddingsConnectors: Connectors);
+        /// <summary>LTX-2's sound VAE, when it's there (optional: without it, clips are silent).</summary>
+        public string Sound { get; init; } = "";
+        public PictureModelFiles Files(string loraFolder, bool withSound = true) => new(Model.Path, DiffusionOnly: true, Vae: Vae,
+            T5xxl: TextEncoder, Llm: Llm, LoraFolder: loraFolder, ClipVision: ClipVision, HighNoiseModel: Model.HighNoisePath,
+            EmbeddingsConnectors: Connectors, AudioVae: withSound ? Sound : "");
     }
 
     public static Setup SetupFor(Model m, AppSettings s)
@@ -387,8 +392,16 @@ public static class VideoModels
         return new Setup(m, Get(NeedSlot.Vae), Get(NeedSlot.TextEncoder), Get(NeedSlot.ClipVision), string.Join(" and ", missing))
         {
             MissingIds = ids, Llm = Get(NeedSlot.Llm), Connectors = Get(NeedSlot.Connectors),
+            Sound = m.MakesSound ? FindFor(LtxSound, s) : "",
         };
     }
+
+    /// <summary>
+    /// LTX-2's sound VAE (it and its vocoder turn the sound the model makes into a waveform). Optional: without it
+    /// the clips are silent. The same file serves 2.3 dev and distilled.
+    /// </summary>
+    public static readonly Need LtxSound = new(NeedSlot.Vae, "the LTX-2.3 sound VAE (ltx-2.3-22b-distilled_audio_vae.safetensors)", "ltx23-audio-vae",
+        (p, _) => Is(p, x => x.Role == PartRole.AudioVae), n => Has(n, "ltx") && Has(n, "audio"));
 
     // ── The helper files video models need ──────────────────────────────────
     // Found by what they are inside (PartDetective), so a renamed file still counts; files that can't be

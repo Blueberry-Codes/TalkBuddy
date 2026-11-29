@@ -1,14 +1,15 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using Avalonia.Media.Imaging;
 using SkiaSharp;
 
 namespace TalkBuddy.Helpers;
 
 /// <summary>
-/// Turns an animated picture (the picture engine's animated WebP videos, or a GIF) into frames that
-/// an Image control can play with a timer. Uses SkiaSharp, which Avalonia already ships, so playing
+/// Turns a clip (the picture engine's animated WebP videos, a GIF, or an AVI with sound, see <see cref="AviClip"/>)
+/// into frames that an Image control can play with a timer. Uses SkiaSharp, which Avalonia already ships, so playing
 /// a clip needs no video library.
 /// </summary>
 public static class AnimatedFrames
@@ -18,6 +19,15 @@ public static class AnimatedFrames
     /// <summary>Decodes every frame (each composed over the frames it builds on). Empty if unreadable.</summary>
     public static List<Frame> Decode(byte[] data, int fallbackDurationMs = 62)
     {
+        if (AviClip.IsAvi(data))
+        {
+            var clip = AviClip.Read(data);
+            int ms = (int)Math.Round(1000 / Math.Max(1, clip.Fps));
+            var list = new List<Frame>(clip.Frames.Count);
+            foreach (var jpeg in clip.Frames)
+                try { list.Add(new Frame(new Bitmap(new MemoryStream(jpeg)), ms)); } catch { break; }
+            return list;
+        }
         // Frame by frame, keeping only the previous raw frame (a long HD clip would need hundreds of MB otherwise)
         var frames = new List<Frame>();
         using var codec = SKCodec.Create(new MemoryStream(data));
@@ -57,6 +67,18 @@ public static class AnimatedFrames
     public static List<(SKBitmap Bitmap, int DurationMs)> DecodeRaw(byte[] data, int fallbackDurationMs = 62, int maxFrames = 0)
     {
         var frames = new List<(SKBitmap, int)>();
+        if (AviClip.IsAvi(data))
+        {
+            var clip = AviClip.Read(data);
+            int ms = (int)Math.Round(1000 / Math.Max(1, clip.Fps));
+            foreach (var jpeg in maxFrames > 0 ? clip.Frames.Take(maxFrames) : clip.Frames)
+            {
+                var bmp = SKBitmap.Decode(jpeg);
+                if (bmp is null) break;
+                frames.Add((bmp, ms));
+            }
+            return frames;
+        }
         using var codec = SKCodec.Create(new MemoryStream(data));
         if (codec is null) return frames;
 
@@ -97,6 +119,7 @@ public static class AnimatedFrames
     /// <summary>A clip's size and frame count from its header, or null when it can't be read.</summary>
     public static (int Width, int Height, int Frames)? Info(string path)
     {
+        if (Path.GetExtension(path).Equals(".avi", StringComparison.OrdinalIgnoreCase)) return AviClip.ReadInfo(path);
         try
         {
             using var codec = SKCodec.Create(path);
@@ -126,6 +149,9 @@ public static class AnimatedFrames
     /// </summary>
     public static byte[] Join(byte[] first, byte[] second, int frameMs)
     {
+        // Either part has sound: the joined clip is an AVI with both parts' sound (silence for a silent part)
+        if (AviClip.IsAvi(first) || AviClip.IsAvi(second))
+            return AviClip.Join(AsAvi(first, frameMs), AsAvi(second, frameMs)).Write();
         var a = DecodeRaw(first);
         var b = DecodeRaw(second);
         try
@@ -143,5 +169,25 @@ public static class AnimatedFrames
             foreach (var f in a) f.Bitmap.Dispose();
             foreach (var f in b) f.Bitmap.Dispose();
         }
+    }
+
+    /// <summary>A clip as an <see cref="AviClip"/>: an AVI as it is, an animated WebP with its frames as JPEGs and no sound.</summary>
+    public static AviClip AsAvi(byte[] data, int frameMs)
+    {
+        if (AviClip.IsAvi(data)) return AviClip.Read(data);
+        var frames = DecodeRaw(data, frameMs);
+        try
+        {
+            if (frames.Count == 0) throw new InvalidOperationException("One of the clips couldn't be read.");
+            var jpegs = new List<byte[]>(frames.Count);
+            foreach (var (bitmap, _) in frames)
+            {
+                using var image = SKImage.FromBitmap(bitmap);
+                using var jpeg = image.Encode(SKEncodedImageFormat.Jpeg, 92);
+                jpegs.Add(jpeg.ToArray());
+            }
+            return new AviClip { Width = frames[0].Bitmap.Width, Height = frames[0].Bitmap.Height, Fps = 1000.0 / Math.Max(1, frameMs), Frames = jpegs };
+        }
+        finally { foreach (var f in frames) f.Bitmap.Dispose(); }
     }
 }

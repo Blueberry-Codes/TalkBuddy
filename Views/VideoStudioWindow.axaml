@@ -20,6 +20,7 @@
         <StreamGeometry x:Key="IconPause">M8.5 5v14 M15.5 5v14</StreamGeometry>
         <StreamGeometry x:Key="IconStepBack">M18 6l-8 6l8 6z M6 6v12</StreamGeometry>
         <StreamGeometry x:Key="IconStepFwd">M6 6l8 6l-8 6z M18 6v12</StreamGeometry>
+        <StreamGeometry x:Key="IconSpeakerOff">M4 9.5h3.5l4.5 -4v13l-4.5 -4h-3.5z M16 9.5l5 5 M21 9.5l-5 5</StreamGeometry>
         <StreamGeometry x:Key="IconLoop">M17 2l3 3l-3 3 M4 11v-1a5 5 0 0 1 5 -5h11 M7 22l-3 -3l3 -3 M20 13v1a5 5 0 0 1 -5 5h-11</StreamGeometry>
         <StreamGeometry x:Key="IconArrow">M5 12h14 M13 6l6 6l-6 6</StreamGeometry>
         <StreamGeometry x:Key="IconTrash">M4 7h16 M10 11v6 M14 11v6 M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2 -2l1 -12 M9 7v-3h6v3</StreamGeometry>
@@ -195,7 +196,7 @@
                         </Border>
 
                         <!-- Player controls -->
-                        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" Margin="2,10,2,0">
+                        <Grid Grid.Row="1" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto,Auto" Margin="2,10,2,0">
                             <Button x:Name="StepBackBtn" Grid.Column="0" Theme="{StaticResource HearthGhost}" Click="StepBackBtn_Click" ToolTip.Tip="Back one frame">
                                 <controls:HearthIcon Data="{StaticResource IconStepBack}" Size="17"/>
                             </Button>
@@ -215,10 +216,14 @@
                             </Panel>
                             <TextBlock x:Name="FrameText" Grid.Column="5" Text="" FontSize="12" MinWidth="96" Margin="8,0" TextAlignment="Right"
                                        Foreground="{DynamicResource TextMuted}" VerticalAlignment="Center"/>
-                            <Button x:Name="LoopBtn" Grid.Column="6" Theme="{StaticResource HearthGhost}" Classes="on" Click="LoopBtn_Click" ToolTip.Tip="Play in a loop">
+                            <!-- Shown for clips with sound (LTX-2.3): sound on or muted -->
+                            <Button x:Name="SoundBtn" Grid.Column="6" Theme="{StaticResource HearthGhost}" IsVisible="False" Click="SoundBtn_Click" ToolTip.Tip="Sound on">
+                                <controls:HearthIcon x:Name="SoundIcon" Data="{StaticResource IconSpeaker}" Size="17"/>
+                            </Button>
+                            <Button x:Name="LoopBtn" Grid.Column="7" Theme="{StaticResource HearthGhost}" Classes="on" Click="LoopBtn_Click" ToolTip.Tip="Play in a loop">
                                 <controls:HearthIcon Data="{StaticResource IconLoop}" Size="17"/>
                             </Button>
-                            <Border Grid.Column="7" CornerRadius="17" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Padding="3" Margin="6,0,0,0"
+                            <Border Grid.Column="8" CornerRadius="17" BorderBrush="{DynamicResource GlassEdge}" BorderThickness="1" Padding="3" Margin="6,0,0,0"
                                     VerticalAlignment="Center">
                                 <StackPanel Orientation="Horizontal" Spacing="2">
                                     <Button x:Name="Speed05Btn" Theme="{StaticResource HearthRow}" Content="0.5×" Tag="0.5" FontSize="12" Padding="9,4" Click="SpeedBtn_Click"/>

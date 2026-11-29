@@ -15,8 +15,9 @@ using TalkBuddy.Helpers;
 namespace TalkBuddy.Views;
 
 // The Video Studio's player: every frame of the chosen take decoded up front (SkiaSharp, no video
-// library), shown one by one on a timer. Play/pause, a frame back or forward, a scrub bar with
-// marks where "Keep going" joined clips, loop, and 0.5x / 1x / 2x speed.
+// library), shown in step with a clock (a timer alone runs a little slow, which would leave the picture
+// behind the sound). Play/pause, a frame back or forward, a scrub bar with marks where "Keep going"
+// joined clips, loop, 0.5x / 1x / 2x speed, and the sound of clips that have it (LTX-2.3's AVIs).
 public partial class VideoStudioWindow
 {
     private List<AnimatedFrames.Frame> _frames = [];
@@ -27,6 +28,10 @@ public partial class VideoStudioWindow
     private bool _settingSlider;
     private int _loadGeneration;
     private readonly DispatcherTimer _player = new();
+    private readonly System.Diagnostics.Stopwatch _frameClock = new();
+    private int _clockFrom;   // the frame the clock started at
+
+    private double FrameRate => _selected?.Fps is > 0 and var fps ? fps : 16;
 
     /// <summary>Decodes a take and starts playing it from the beginning.</summary>
     private async Task ShowTake(Take take)
@@ -36,9 +41,10 @@ public partial class VideoStudioWindow
         EmptyStage.IsVisible = false;
         StageImage.Source = take.Thumb;
         List<AnimatedFrames.Frame> frames;
+        byte[] data;
         try
         {
-            var data = await Task.Run(() => File.ReadAllBytes(take.Path));
+            data = await Task.Run(() => File.ReadAllBytes(take.Path));
             frames = await Task.Run(() => AnimatedFrames.Decode(data, (int)Math.Round(1000 / Math.Max(1, take.Fps))));
         }
         catch (Exception ex)
@@ -55,6 +61,7 @@ public partial class VideoStudioWindow
 
         _frames = frames;
         _frameIndex = 0;
+        LoadSound(data);
         take.Frames = frames.Count;
         _settingSlider = true;
         ScrubSlider.Maximum = Math.Max(1, frames.Count - 1);
@@ -70,26 +77,40 @@ public partial class VideoStudioWindow
 
     private bool IsClosedWindow { get; set; }
 
+    /// <summary>Plays on from the current frame (or stops, when not playing), with the sound in step.</summary>
     private void ScheduleNext()
     {
         _player.Stop();
-        if (_frames.Count == 0 || !_playing) return;
-        _player.Interval = TimeSpan.FromMilliseconds(Math.Max(10, _frames[_frameIndex].DurationMs / _speed));
+        if (_frames.Count == 0 || !_playing) { PauseSound(); return; }
+        if (_frameIndex >= _frames.Count - 1) Render(0);
+        _clockFrom = _frameIndex;
+        _frameClock.Restart();
+        // Ticks twice a frame; the clock says which frame is due
+        _player.Interval = TimeSpan.FromMilliseconds(Math.Max(8, 1000 / (FrameRate * _speed) / 2));
         _player.Start();
+        StartSound();
     }
 
     private void NextFrame()
     {
-        _player.Stop();
-        if (_frames.Count == 0) return;
-        if (_frameIndex >= _frames.Count - 1)
+        if (_frames.Count == 0 || !_playing) { _player.Stop(); return; }
+        int due = _clockFrom + (int)(_frameClock.Elapsed.TotalSeconds * FrameRate * _speed);
+        if (due >= _frames.Count)
         {
-            if (!_loop) { _playing = false; RefreshPlayerButtons(); return; }
-            _frameIndex = 0;
+            if (!_loop)
+            {
+                _player.Stop();
+                PauseSound();
+                Render(_frames.Count - 1);
+                _playing = false;
+                RefreshPlayerButtons();
+                return;
+            }
+            Render(0);
+            ScheduleNext();   // from the top, sound and all
+            return;
         }
-        else _frameIndex++;
-        Render(_frameIndex);
-        ScheduleNext();
+        if (due != _frameIndex) Render(due);
     }
 
     private void Render(int index)
@@ -109,6 +130,7 @@ public partial class VideoStudioWindow
     private void StopPlayback()
     {
         _player.Stop();
+        StopSound();
         var old = _frames;
         _frames = [];
         // The Image may still show one of these for a moment: let it go first
@@ -137,6 +159,7 @@ public partial class VideoStudioWindow
         if (_frames.Count == 0) return;
         _playing = false;
         _player.Stop();
+        PauseSound();
         Render(_frameIndex + by);
         RefreshPlayerButtons();
     }
@@ -146,6 +169,7 @@ public partial class VideoStudioWindow
         if (_settingSlider || _frames.Count == 0) return;
         _playing = false;
         _player.Stop();
+        PauseSound();
         Render((int)Math.Round(e.NewValue));
         RefreshPlayerButtons();
     }
@@ -161,6 +185,7 @@ public partial class VideoStudioWindow
         if (sender is not Button { Tag: string t }) return;
         _speed = double.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
         if (_playing) ScheduleNext();
+        RefreshSoundButton();
         RefreshPlayerButtons();
     }
 
@@ -198,5 +223,92 @@ public partial class VideoStudioWindow
             ToolTip.SetTip(mark, "Where the clip was continued");
             JoinMarks.Children.Add(mark);
         }
+    }
+
+    // ── Sound ───────────────────────────────────────────────────────────────
+    // Clips with sound play it in step with the picture, at normal speed only (0.5x and 2x would change its pitch).
+
+    /// <summary>Makes the sound output. Checks swap in a silent one: they must never play through the speakers.</summary>
+    internal static Func<NAudio.Wave.IWavePlayer> SoundOutput { get; set; } = () => new NAudio.Wave.WaveOutEvent { DesiredLatency = 120 };
+
+    private NAudio.Wave.IWavePlayer? _sound;
+    private NAudio.Wave.RawSourceWaveStream? _soundStream;
+    private int _soundBytesPerSecond = 1, _soundBlock = 4;
+
+    /// <summary>True when the shown take has sound (the sound button shows).</summary>
+    internal bool TakeHasSound => _soundStream is not null;
+
+    private void LoadSound(byte[] data)
+    {
+        StopSound();
+        try
+        {
+            if (AviClip.IsAvi(data) && AviClip.Read(data) is { HasSound: true } clip)
+            {
+                _soundStream = new NAudio.Wave.RawSourceWaveStream(new MemoryStream(clip.Sound),
+                    new NAudio.Wave.WaveFormat(clip.SampleRate, 16, clip.Channels));
+                _soundBytesPerSecond = clip.BytesPerSecond;
+                _soundBlock = clip.Channels * 2;
+            }
+        }
+        catch { _soundStream = null; }
+        RefreshSoundButton();
+    }
+
+    /// <summary>Plays the sound from the shown frame, when it should play.</summary>
+    private void StartSound()
+    {
+        if (_soundStream is null || !_playing || !_settings.VideoSoundPlays || Math.Abs(_speed - 1) > 0.01) { PauseSound(); return; }
+        try
+        {
+            if (_sound is null)
+            {
+                _sound = SoundOutput();
+                _sound.Init(_soundStream);
+            }
+            _sound.Stop();   // drops what it had buffered from the old place
+            long at = (long)(_frameIndex / FrameRate * _soundBytesPerSecond);
+            _soundStream.Position = Math.Clamp(at - at % _soundBlock, 0, _soundStream.Length);
+            _sound.Play();
+        }
+        catch { DisposeSoundOutput(); }   // no sound device: the picture plays on its own
+    }
+
+    private void PauseSound()
+    {
+        try { if (_sound?.PlaybackState == NAudio.Wave.PlaybackState.Playing) _sound.Pause(); }
+        catch { }
+    }
+
+    private void StopSound()
+    {
+        DisposeSoundOutput();
+        _soundStream?.Dispose();
+        _soundStream = null;
+        RefreshSoundButton();
+    }
+
+    private void DisposeSoundOutput()
+    {
+        try { _sound?.Stop(); _sound?.Dispose(); } catch { }
+        _sound = null;
+    }
+
+    private void SoundBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        _settings.VideoSoundPlays = !_settings.VideoSoundPlays;
+        SaveChoices();
+        if (_settings.VideoSoundPlays && _playing) StartSound(); else PauseSound();
+        RefreshSoundButton();
+    }
+
+    private void RefreshSoundButton()
+    {
+        SoundBtn.IsVisible = _soundStream is not null;
+        bool on = _settings.VideoSoundPlays;
+        SoundIcon.Data = Geometry(on ? "IconSpeaker" : "IconSpeakerOff");
+        SoundBtn.SetValue(TextElement.ForegroundProperty, on ? Res("TextAccent") : Res("TextMuted"));
+        ToolTip.SetTip(SoundBtn, !on ? "Sound off (click to hear it)"
+            : Math.Abs(_speed - 1) > 0.01 ? "Sound plays at 1x speed" : "Sound on (click to mute)");
     }
 }

@@ -28,7 +28,8 @@ public sealed record PictureModelFiles(
     bool   LowVram    = false,
     string ClipVision = "",       // Wan 2.1 14B picture-to-video models
     string HighNoiseModel = "",   // Wan 2.2 14B: the high noise half (ModelPath is the low noise half)
-    string EmbeddingsConnectors = "");  // LTX-2.3: the text connectors between Gemma and the model
+    string EmbeddingsConnectors = "",   // LTX-2.3: the text connectors between Gemma and the model
+    string AudioVae = "");              // LTX-2: its sound VAE, so clips come with sound (an AVI)
 
 /// <summary>
 /// The built-in picture engine: stable-diffusion.cpp's <c>sd-server</c>, started and owned by TalkBuddy,
@@ -129,6 +130,7 @@ public sealed class PictureEngineHost : IDisposable
         Opt("--clip_vision", files.ClipVision);
         Opt("--high-noise-diffusion-model", files.HighNoiseModel);
         Opt("--embeddings-connectors", files.EmbeddingsConnectors);
+        Opt("--audio-vae", files.AudioVae);
         if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
         // Weights live in RAM and are copied onto the graphics card as needed; the engine keeps those copies
         // while it runs, so a model that fits loses nothing. When the card is shared (a resident chat model,

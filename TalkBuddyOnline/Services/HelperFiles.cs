@@ -72,6 +72,9 @@ public static class HelperFiles
             "unsloth/LTX-2.3-GGUF", "text_encoders/ltx-2.3-22b-distilled_embeddings_connectors.safetensors", 2.31, HelperKind.TextEncoder),
         new("ltx23-connectors-dev", "LTX-2.3 dev text connectors", "connect Gemma's reading to LTX-2.3 dev",
             "unsloth/LTX-2.3-GGUF", "text_encoders/ltx-2.3-22b-dev_embeddings_connectors.safetensors", 2.31, HelperKind.TextEncoder),
+        // One sound VAE serves dev and distilled (the repo's two copies are the same file, 364,853,140 bytes, 2026-11-28)
+        new("ltx23-audio-vae", "LTX-2.3 sound VAE", "turns LTX-2.3's soundtrack into sound",
+            "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-distilled_audio_vae.safetensors", 0.36, HelperKind.Vae),
     ];
 
     public static HelperFile? Find(string id) =>

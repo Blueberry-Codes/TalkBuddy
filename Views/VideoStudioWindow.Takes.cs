@@ -278,13 +278,14 @@ public partial class VideoStudioWindow
         {
             if (!Directory.Exists(folder)) return [];
             var dir = new DirectoryInfo(folder);
-            return dir.EnumerateFiles("talkbuddy*.png").Concat(dir.EnumerateFiles("talkbuddy_video_*.webp"))
+            return dir.EnumerateFiles("talkbuddy*.png").Concat(dir.EnumerateFiles("talkbuddy_video_*.webp")).Concat(dir.EnumerateFiles("talkbuddy_video_*.avi"))
                 .OrderByDescending(f => f.LastWriteTimeUtc).Take(limit).Select(f => f.FullName).ToList();
         }
         catch { return []; }
     }
 
-    private static bool IsClip(string path) => path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase);
+    private static bool IsClip(string path) =>
+        path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".avi", StringComparison.OrdinalIgnoreCase);
 
     private async void RefreshAlbum()
     {

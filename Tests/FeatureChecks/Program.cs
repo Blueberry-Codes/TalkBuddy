@@ -13,6 +13,7 @@ using DocumentFormat.OpenXml.Packaging;
 using DocumentFormat.OpenXml.Wordprocessing;
 using TalkBuddy.Backends;
 using TalkBuddy.Controls;
+using TalkBuddy.Helpers;
 using TalkBuddy.Models;
 using TalkBuddy.Services;
 using TalkBuddy.ViewModels;
@@ -1623,6 +1624,90 @@ Check("Video Studio: tabs, shapes and sizes, pictures, styles, album clips and t
     if (args.Contains("--previews")) { win.Width = 1280; win.Height = 900; Click(Find<AButton>(win, "StylesBtn")); SavePreview(win, "video-studio.png"); }
     win.Close();
     Require(busy.Count == 0, "Nothing was reported busy.");
+});
+
+Check("Clips with sound: LTX's AVIs are read, joined and written back, its sound file is found, and the player plays the sound", () =>
+{
+    // A small clip like the engine's: JPEG frames at 24 fps and a 440 Hz tone, 48 kHz stereo
+    byte[] Jpeg(byte shade) { using var b = new SkiaSharp.SKBitmap(96, 64); b.Erase(new SkiaSharp.SKColor(shade, 90, 160)); using var i = SkiaSharp.SKImage.FromBitmap(b); return i.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90).ToArray(); }
+    byte[] Tone(double seconds)
+    {
+        int n = (int)(seconds * 48000);
+        var pcm = new byte[n * 4];
+        for (int i = 0; i < n; i++)
+        {
+            short v = (short)(Math.Sin(2 * Math.PI * 440 * i / 48000) * 8000);
+            BitConverter.GetBytes(v).CopyTo(pcm, i * 4); BitConverter.GetBytes(v).CopyTo(pcm, i * 4 + 2);
+        }
+        return pcm;
+    }
+    var clip = new TalkBuddy.Helpers.AviClip { Width = 96, Height = 64, Fps = 24, Frames = [Jpeg(20), Jpeg(120), Jpeg(220)], Sound = Tone(3 / 24.0) };
+    var file = clip.Write();
+    var back = TalkBuddy.Helpers.AviClip.Read(file);
+    Require(TalkBuddy.Helpers.AviClip.IsAvi(file) && back.Frames.Count == 3 && back.Fps == 24 && back.Width == 96 && back.Sound.AsSpan().SequenceEqual(clip.Sound)
+        && back.Frames.Zip(clip.Frames).All(p => p.First.AsSpan().SequenceEqual(p.Second)), "An AVI written by TalkBuddy reads back exactly.");
+    var decoded = TalkBuddy.Helpers.AnimatedFrames.Decode(file);
+    Require(decoded.Count == 3 && decoded[0].DurationMs == 42 && TalkBuddy.Helpers.AnimatedFrames.LastFramePng(file) is { Length: > 0 },
+        "The player and Keep going read its frames.");
+    foreach (var d in decoded) d.Picture.Dispose();
+
+    // Keep going: the second part without its first frame, and without that frame's share of sound
+    var joined = TalkBuddy.Helpers.AviClip.Read(TalkBuddy.Helpers.AnimatedFrames.Join(file, file, 42));
+    Require(joined.Frames.Count == 5 && Math.Abs(joined.Sound.Length / (double)joined.BytesPerSecond - 5 / 24.0) < 0.002,
+        $"Two 3-frame clips join to 5 frames and 5 frames of sound: {joined.Sound.Length / (double)joined.BytesPerSecond:0.000} s");
+    // A silent (WebP) clip before one with sound: silence for the silent part keeps the sound in step
+    var silentFrames = Enumerable.Range(0, 4).Select(i => { var b = new SkiaSharp.SKBitmap(96, 64); b.Erase(new SkiaSharp.SKColor(40, (byte)(i * 50), 90)); return b; }).ToList();
+    var webp = TalkBuddy.Helpers.AnimatedWebpWriter.Write(silentFrames, 42);
+    foreach (var b in silentFrames) b.Dispose();
+    var mixed = TalkBuddy.Helpers.AviClip.Read(TalkBuddy.Helpers.AnimatedFrames.Join(webp, file, 42));
+    int silence = (int)Math.Round(4 / 24.0 * 48000) * 4;
+    Require(mixed.Frames.Count == 6 && mixed.Sound.Take(silence).All(v => v == 0) && mixed.Sound.Skip(silence).Any(v => v != 0),
+        "A silent part gets silence, then the sound part's own sound.");
+
+    // LTX-2.3's sound VAE is found by what it is (its sound decoder and vocoder inside)
+    using var f = new Fixture();
+    string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+    var vae = Dir("VAE");
+    WriteSafetensors(System.IO.Path.Combine(vae, "my-sound-file.safetensors"),
+        ("audio_vae.decoder.conv_in.weight", [512, 8, 3, 3]), ("vocoder.conv_pre.weight", [1536, 128, 7]));
+    Require(PartDetective.BestIn(vae, VideoModels.LtxSound.Fits, VideoModels.LtxSound.NameMatch).EndsWith("my-sound-file.safetensors")
+        && PartDetective.DownloadIds.Contains(VideoModels.LtxSound.DownloadId!), "The sound VAE is found by its insides, and the helper can fetch it.");
+
+    // The player: sound plays with the picture (into a silent stand-in: checks never use the speakers), and can be muted
+    var soundOutputProp = typeof(VideoStudioWindow).GetProperty("SoundOutput", BindingFlags.NonPublic | BindingFlags.Static)!;
+    var soundOutputWas = soundOutputProp.GetValue(null);
+    soundOutputProp.SetValue(null, (Func<NAudio.Wave.IWavePlayer>)(() => new SilentPlayer()));
+    try
+    {
+        var video = Dir("Video"); var album = Dir("Album");
+        var avi = System.IO.Path.Combine(album, "talkbuddy_video_20261128_120000_meow.avi");
+        File.WriteAllBytes(avi, new TalkBuddy.Helpers.AviClip { Width = 96, Height = 64, Fps = 24, Frames = Enumerable.Range(0, 24).Select(i => Jpeg((byte)(i * 10))).ToList(), Sound = Tone(1.0) }.Write());
+        var still = System.IO.Path.Combine(album, "talkbuddy_video_20261128_110000_quiet.webp");
+        File.WriteAllBytes(still, webp);
+        var settings = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, GenerationsFolder = album };
+        var win = new VideoStudioWindow(settings, () => { }, () => Task.CompletedTask, _ => { }, () => null);
+        win.Show(); Drain();
+        Until(() => Find<ItemsControl>(win, "AlbumThumbs").Items.Count == 2);
+        Pump((Task)Invoke(win, "OpenClipAsync", avi)!);
+        Until(() => (Find<TextBlock>(win, "FrameText").Text ?? "").Contains("of 24"));
+        var soundBtn = Find<AButton>(win, "SoundBtn");
+        NAudio.Wave.PlaybackState Sound() => (GetField(win, "_sound") as NAudio.Wave.IWavePlayer)?.PlaybackState ?? NAudio.Wave.PlaybackState.Stopped;
+        Require(soundBtn.IsVisible && Sound() == NAudio.Wave.PlaybackState.Playing, "A clip with sound plays it, and shows the sound button.");
+        Click(soundBtn);
+        Require(!settings.VideoSoundPlays && Sound() != NAudio.Wave.PlaybackState.Playing, "The sound button mutes it, remembered.");
+        Click(soundBtn);
+        Require(settings.VideoSoundPlays && Sound() == NAudio.Wave.PlaybackState.Playing, "And unmutes it.");
+        Click(Find<AButton>(win, "Speed2Btn"));
+        Require(Sound() != NAudio.Wave.PlaybackState.Playing, "At 2x the picture plays without sound (it would change pitch).");
+        Click(Find<AButton>(win, "Speed1Btn"));
+        Click(Find<AButton>(win, "PlayBtn"));   // pause
+        Require(Sound() != NAudio.Wave.PlaybackState.Playing, "Pausing pauses the sound.");
+        Pump((Task)Invoke(win, "OpenClipAsync", still)!);
+        Until(() => (Find<TextBlock>(win, "FrameText").Text ?? "").Contains("of 4"));
+        Require(!soundBtn.IsVisible, "A silent clip has no sound button.");
+        win.Close(); Drain();
+    }
+    finally { soundOutputProp.SetValue(null, soundOutputWas); }
 });
 
 Check("While the Video Studio films, chat and the Lightbox wait for the graphics card", () =>

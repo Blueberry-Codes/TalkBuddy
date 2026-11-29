@@ -146,6 +146,10 @@ public class AppSettings
     public bool   SendAfterSpeaking { get; set; } = false;
     // The microphone starts a hands-free conversation: send on a pause, read the reply aloud, listen again
     public bool   HandsFree { get; set; } = false;
+    // Video Studio: LTX-2.3 clips come with their soundtrack (needs its sound VAE); off = silent clips
+    public bool   VideoSound { get; set; } = true;
+    // Video Studio's player: play a clip's sound (off = muted)
+    public bool   VideoSoundPlays { get; set; } = true;
     /// <summary>The Whisper model file name to listen with; empty = the quickest one found.</summary>
     public string ListeningModelName { get; set; } = "";
     public double WindowWidth        { get; set; } = 1000;

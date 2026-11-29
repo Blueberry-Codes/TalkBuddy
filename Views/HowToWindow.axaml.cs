@@ -642,7 +642,7 @@ public partial class HowToWindow : Window
 
             While a clip is made, the chat model rests (unless Settings, Pictures, "Pause the chat model while painting" is Never) and the Lightbox waits. Chat comes back with your next message, or when the studio closes. The studio is an ordinary window, so everything else stays usable.
 
-            Sound: LTX models make sound too, but TalkBuddy keeps only the picture for now.
+            Sound: LTX-2.3 makes a soundtrack with the picture (rain, a meow, footsteps) when its sound VAE is in your VAE folder. The "Filming with" menu says "with sound" then, or offers "Get its sound file" (0.36 GB) when it's missing. Clips with sound are saved as .avi files, which play with sound in Windows' own video players too; silent clips stay .webp. In the studio, the speaker button beside the loop button mutes it or brings it back, and sound plays at 1x speed only (0.5x and 2x play the picture alone). Keep going joins the sound too, with silence for a part that had none.
 
             What it needs: the built-in picture engine (the online helper installs it) and a video model, with its helper files, in your video folder (a "Video" folder next to your picture models folder). If something is missing, the studio says what, right above the shapes, with Get buttons when the online helper is installed.
             """),
@@ -652,7 +652,7 @@ public partial class HowToWindow : Window
             The Video Studio works with several kinds of video model. The "Filming with" chip at the top right of the studio shows which one films the current tab; its menu lists every model in your video folder with "Ready" or "Needs files," what it can make, and what it still needs. Click one to film with it.
 
             The ones that have been filmed with TalkBuddy:
-            • LTX-2.3 distilled: the quick all-rounder, and the one that does every tab well on a 12 GB card, First and last included. It's made to be quick (always 8 steps), so there's no quality choice: 3 seconds take about 40 seconds once it's warmed up. It needs three helper files: Gemma 3 12B (its text reader; Gemma 4 doesn't work with it), its own distilled video VAE, and its distilled text connectors.
+            • LTX-2.3 distilled: the quick all-rounder, and the one that does every tab well on a 12 GB card, First and last included. It's made to be quick (always 8 steps), so there's no quality choice: 3 seconds take about 40 seconds once it's warmed up. It needs three helper files: Gemma 3 12B (its text reader; Gemma 4 doesn't work with it), its own distilled video VAE, and its distilled text connectors. A fourth, its sound VAE, adds sound.
             • Wan 2.2 TI2V 5B (about 5 GB): words or a picture, and Keep going, but not First and last. About 2 minutes for 3 seconds at Standard size. It needs the Wan 2.2 VAE and the UMT5 text encoder. Wan styles (LoRAs) work with it.
 
             Recognised, but not tried with TalkBuddy yet (their time estimates say "a rough guess"):

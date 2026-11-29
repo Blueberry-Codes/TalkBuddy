@@ -242,6 +242,7 @@ public partial class VideoStudioWindow : Window
             if (m.Can(VideoModels.Ability.Describe)) can.Add("Describe");
             if (m.Can(VideoModels.Ability.FromPicture)) can.Add("From a picture, Keep going");
             if (m.Can(VideoModels.Ability.FirstLast)) can.Add("First and last");
+            if (m.MakesSound && setup.Sound.Length > 0) can.Add("with sound");
             var note = string.Join(" · ", can);
             if (!m.Tested) note += " · not tried with TalkBuddy yet";
             var box = new StackPanel { Spacing = 3 };
@@ -263,6 +264,9 @@ public partial class VideoStudioWindow : Window
             if (m.Note.Length > 0) box.Children.Add(new TextBlock { Text = m.Note, Classes = { "hint" }, TextWrapping = TextWrapping.Wrap });
             if (!setup.Ready) box.Children.Add(new TextBlock { Text = "Also needs " + setup.Missing + ".", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap, Foreground = new SolidColorBrush(Color.Parse("#E8B54A")) });
             if (!fitsTab) box.Children.Add(new TextBlock { Text = "Can't make this tab's kind of clip.", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap });
+            bool soundMissing = m.MakesSound && setup.Sound.Length == 0;
+            if (soundMissing)
+                box.Children.Add(new TextBlock { Text = "Its sound needs the LTX-2.3 sound VAE (0.36 GB). Without it, its clips are silent.", Classes = { "hint" }, TextWrapping = TextWrapping.Wrap });
 
             // Clicking a model picks it for this tab (and the next time); one that can't make this tab's clips can't be picked here
             var pick = new Button
@@ -285,6 +289,18 @@ public partial class VideoStudioWindow : Window
                 ToolTip.SetTip(get, "Opens the online helper with the missing files ready to download");
                 get.Click += GetFilesForEntry_Click;
                 entry.Children.Add(get);
+            }
+            else if (soundMissing && GetHelperFilesRequested is not null)
+            {
+                var getSound = new Button
+                {
+                    Theme = ThemeOf("HearthPill"), Classes = { "small" }, HorizontalAlignment = HorizontalAlignment.Left,
+                    Margin = new Thickness(12, 0, 12, 10), Tag = m.Path,
+                    Content = IconText("IconDownload", "Get its sound file"),
+                };
+                ToolTip.SetTip(getSound, "Opens the online helper with the sound VAE ready to download");
+                getSound.Click += GetSoundForEntry_Click;
+                entry.Children.Add(getSound);
             }
             ModelsPanel.Children.Add(new Border
             {
@@ -371,6 +387,16 @@ public partial class VideoStudioWindow : Window
             ModelChip.Flyout?.Hide();
             GetFilesFor(model);
         }
+    }
+
+    private void GetSoundForEntry_Click(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { Tag: string path } || _models.FirstOrDefault(m => m.Path == path) is not { } model
+            || GetHelperFilesRequested is null || VideoModels.LtxSound.DownloadId is not { } id) return;
+        ModelChip.Flyout?.Hide();
+        _awaitingHelperFiles = true;
+        GetHelperFilesRequested.Invoke([id], model.Name);
+        SetStatus("The online helper is opening with the sound file ready. Press Download there; when it's done, new clips come with sound.");
     }
 
     private void GetFilesFor(VideoModels.Model model)

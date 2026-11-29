@@ -121,7 +121,9 @@ public partial class VideoStudioWindow
             // The engine lets go of its card copies of the weights as soon as a take ends. Kept for a minute, the ~7 GB
             // LTX-2.3 left there starved the next take's Gemma (2026-11-27); a model that fits copies back in a moment.
             _engine ??= new PictureEngineHost { IdleReleaseSeconds = 0 };
-            await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder), ct);
+            // LTX-2.3 with its sound VAE makes a soundtrack too: the engine hands that back in an AVI (JPEG frames and sound)
+            bool withSound = _settings.VideoSound && setup.Sound.Length > 0;
+            await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder, withSound), ct);
 
             // The pictures it starts (and ends) from, cropped to the clip's shape
             string? init = null, end = null;
@@ -150,7 +152,7 @@ public partial class VideoStudioWindow
                 ["negative_prompt"] = negative,
                 ["width"] = w, ["height"] = h, ["seed"] = seed,
                 ["video_frames"] = addFrames, ["fps"] = model.Family.Fps,
-                ["output_format"] = "webp",
+                ["output_format"] = withSound ? "avi" : "webp",
                 ["sample_params"] = sample,
             };
             if (init is not null) request["init_image"] = init;
@@ -195,7 +197,7 @@ public partial class VideoStudioWindow
                 StageText.Text = "The graphics card ran short of room. Starting the engine fresh and trying again…";
                 WorkProgress.IsIndeterminate = Motion.Enabled;
                 _engine.Stop();
-                await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder), ct);
+                await _engine.StartAsync(setup.Files(_settings.LoraModelsFolder, withSound), ct);
                 try { result = await FilmOnce(); }
                 catch (PictureEngineMemoryException)
                 {
@@ -296,7 +298,9 @@ public partial class VideoStudioWindow
         Directory.CreateDirectory(AlbumFolder);
         var slug = Regex.Replace(prompt.ToLowerInvariant(), @"[^a-z0-9]+", "_").Trim('_');
         if (slug.Length > 40) slug = slug[..40].TrimEnd('_');
-        var path = Path.Combine(AlbumFolder, $"talkbuddy_video_{DateTime.Now:yyyyMMdd_HHmmss}_{slug}.webp");
+        // A clip with sound stays the engine's AVI (it plays with sound in Windows' own players too); a silent one is WebP
+        var ext = AviClip.IsAvi(data) ? "avi" : "webp";
+        var path = Path.Combine(AlbumFolder, $"talkbuddy_video_{DateTime.Now:yyyyMMdd_HHmmss}_{slug}.{ext}");
         File.WriteAllBytes(path, data);
         return path;
     }
