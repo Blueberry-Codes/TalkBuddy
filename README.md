@@ -25,7 +25,7 @@ Built with Avalonia UI and LLamaSharp, targeting everyday, non-technical users.
 ## System Requirements
 
 - Windows 10 or 11 (64-bit)
-- .NET 10.0 runtime
+- Nothing else to install: the release includes everything TalkBuddy needs to run
 - 8 GB RAM minimum; 16 GB recommended for larger models
 - GPU: optional but strongly recommended for speed
   - NVIDIA GPU with CUDA 12 for best performance
@@ -35,12 +35,27 @@ Built with Avalonia UI and LLamaSharp, targeting everyday, non-technical users.
 
 ## Quick Start
 
-1. Download the latest release and extract it anywhere.
-2. Run `TalkBuddy.exe`.
+1. Download the [latest release](https://github.com/Blueberry-Codes/TalkBuddy/releases/latest) and extract it anywhere.
+2. Run `TalkBuddy.exe`. The first time, Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (more about this below).
 3. On first launch, a welcome screen walks you through getting a model.
 4. Click the model picker in the header, load a GGUF file, and start chatting.
 
 The built-in How-To guide (📖 button in the header) covers everything in plain English.
+
+### "Windows protected your PC"
+
+The first time you start TalkBuddy, Windows may show a blue box saying it prevented an unrecognized app from starting. That's Microsoft Defender SmartScreen. It shows this for new apps that aren't signed with a paid certificate yet, until enough people have run them. It doesn't mean anything was found wrong with TalkBuddy.
+
+To start TalkBuddy:
+
+1. Click **More info** (the small link under the message).
+2. Click **Run anyway**.
+
+Windows remembers your choice, so it only asks again when you download a new version.
+
+**Or skip the question entirely:** before you extract the zip, right-click it, choose **Properties**, tick **Unblock** at the bottom of the General tab, and click **OK**. Then extract it as usual.
+
+**No "Run anyway" button?** Then Smart App Control is turned on (some new Windows 11 PCs have it). It only lets in apps that Microsoft already knows or that are signed, so it won't start TalkBuddy for now. You can turn it off in Windows Security, under App & browser control, Smart App Control settings. It's a safety feature, though, so only do that if you're comfortable with it.
 
 ---
 
