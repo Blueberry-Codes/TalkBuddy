@@ -1,35 +1,51 @@
 # TalkBuddy
 
-A desktop AI chat and image generation app that runs completely on your own computer. No cloud, no account, no subscription. Your conversations never leave your device.
+A friendly AI companion that runs entirely on your own computer. Chat with it, talk to it out loud, show it pictures and documents, and have it paint pictures and film short videos. No cloud, no account, no subscription: what you say never leaves your computer.
 
-Built with Avalonia UI and LLamaSharp, targeting everyday, non-technical users.
+Made for everyday people, including people who are new to computers or AI. Everything is explained in plain English, and the built-in How-To guide covers the rest.
 
 ---
 
 ## What It Does
 
-**Chat:** Talk with a local AI model using any GGUF file, Ollama, or a llama.cpp server. Conversations are saved automatically and searchable from the sidebar.
+**Chat with a soul.** A soul is a personality for the AI: a gentle guide, a writing partner, a coding buddy, a game master, and more. Make your own in the Souls window by rolling traits and picking a glow color, then say hello before you save. Conversations save themselves into the journal on the left, where you can search, rename and export them. Models that think before they answer can also answer right away (the "think" chip in the message box).
 
-**Image Studio:** Generate images from text descriptions using an in-process Stable Diffusion engine (no external server needed). Load any `.safetensors` model file and generate offline.
+**Talk out loud.** TalkBuddy reads replies aloud in 27 voices, and you can speak instead of typing. Hands-free conversation listens, notices when you've finished, answers, and listens again. Each soul can have its own voice.
 
-**Souls:** Give the AI a personality. Switch between built-in souls (Gentle Guide, Creative Writer, Code Buddy, Dungeon GM, and more) or create your own with Soul Forge.
+**Show it things.** Attach PDFs, Word documents and text files to a chat, or drop or paste a picture and ask about it (with a chat model that can see).
 
-**Agent Tools:** Let the AI read and write files in a workspace folder you choose. Ask it to write notes, summarize documents, or organize files, all without leaving the chat window.
+**Paint pictures in the Lightbox.** Describe a picture and paint it. Restyle a photo, erase or redraw part of it, or describe a change in words. "Make it bigger" makes a sharper copy twice or four times the size. A soul can polish your description first, and it can paint right in the chat too: just ask, or type `/picture` and a description. Works with Stable Diffusion 1.5 and SDXL, FLUX.1 and FLUX.2, Z-Image, Qwen-Image, SD3 and more.
 
-**Documents and memory:** Attach PDF, Word (.docx), or text documents directly to a conversation, with visible excerpt limits and text snapshots saved with the chat. Open Memory to view, edit, and delete saved notes, or choose "Remember this" on a message.
+**Film short videos in the Video Studio.** Describe a scene, bring a picture to life, or give a first and a last picture and film what happens in between. "Keep going" makes a take longer, styles change the look, and any take can be saved as an MP4 that plays on phones and websites. Works with Wan 2.1 and 2.2, and LTX-2.3, which makes sound too.
 
-**Optional guidance:** The model picker offers a rough memory guide. Help includes a fully opt-in first-chat guide that puts an editable starter in the chat box and waits for you to press Send.
+**Keep everything in the Album.** Every picture and clip, sorted by day, with favorites. Open one to edit it, make it bigger, bring it to life, or ask the soul about it.
+
+**Remember and help out.** Memory keeps notes the soul can read back later. Tools let it read and write files in one folder you choose, and it asks before it changes anything (you can turn that off).
+
+**Make it yours.** Eight color themes including High contrast, three text sizes, gentle animations, and a simple view with just the chat.
 
 ---
 
-## System Requirements
+## Private by Design
+
+TalkBuddy comes as two programs:
+
+- **TalkBuddy** has no internet code at all. Your chats, pictures, videos and voice stay on your computer.
+- **The online helper** (TalkBuddyOnline) is a separate program that downloads things for TalkBuddy: models, the engines that run them, and voice files. It only goes online when you open it.
+
+There's also an offline package with TalkBuddy alone, for computers that should never go online.
+
+---
+
+## What You Need
 
 - Windows 10 or 11 (64-bit)
 - Nothing else to install: the release includes everything TalkBuddy needs to run
-- 8 GB RAM minimum; 16 GB recommended for larger models
-- GPU: optional but strongly recommended for speed
-  - NVIDIA GPU with CUDA 12 for best performance
-  - CPU-only mode works without a GPU
+- 16 GB of memory recommended (8 GB works with small chat models)
+- A graphics card is optional for chat, which also runs on the processor, just more slowly. NVIDIA cards are fastest. AMD and Intel cards are supported too (through Vulkan), though they've been tested less.
+- Pictures, and videos even more so, want a graphics card. Videos have been tested on a 12 GB NVIDIA card.
+- Room for models: each one is a file of about 2 GB to 20 GB or more
+- An internet connection only to download models, through the online helper. After that, TalkBuddy works offline.
 
 ---
 
@@ -37,10 +53,12 @@ Built with Avalonia UI and LLamaSharp, targeting everyday, non-technical users.
 
 1. Download the [latest release](https://github.com/Blueberry-Codes/TalkBuddy/releases/latest) and extract it anywhere.
 2. Run `TalkBuddy.exe`. The first time, Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (more about this below).
-3. On first launch, a welcome screen walks you through getting a model.
-4. Click the model picker in the header, load a GGUF file, and start chatting.
+3. TalkBuddy needs a model to talk with. Click **Get a model for me**: the online helper opens and gets two things, the engine that runs models and one model you pick from a short list.
+4. Start chatting.
 
-The built-in How-To guide (📖 button in the header) covers everything in plain English.
+Pictures, videos and voice each need their own files. When something is missing, TalkBuddy says what it is, and the online helper can download it.
+
+The How-To guide (in the **More** menu, top right) explains everything in plain English.
 
 ### "Windows protected your PC"
 
@@ -59,65 +77,25 @@ Windows remembers your choice, so it only asks again when you download a new ver
 
 ---
 
-## Getting Chat Models
+## Models
 
-Chat models are `.gguf` files you store on your computer. TalkBuddy points to whatever folder you choose.
+TalkBuddy uses model files you keep on your own computer, in folders you choose:
 
-Where to get them:
-- HuggingFace (huggingface.co) - search for GGUF models
-- Use the built-in model downloader: click the 🌐 Online Features button in the sidebar
+- **Chat models** are `.gguf` files. The helper's Get started window suggests a few. Any GGUF chat model from Hugging Face works; a `Q4_K_M` file of a 7B to 12B model is a good start on most computers.
+- **Picture models** are `.safetensors` or `.gguf` files, from Hugging Face or Civitai.
+- **Video models** are Wan or LTX files from Hugging Face.
 
-Recommended starting point: a **Q4_K_M** quantized 7B or 8B model (Qwen 2.5, Mistral, or Phi-4 Mini). These run fast on most computers and need about 5-6 GB of RAM.
+The online helper has a browser for Hugging Face and Civitai that sends downloads to the right folders, and a downloader for links.
 
----
-
-## Getting Image Models
-
-Image models are `.safetensors` files. Store them in any folder and point TalkBuddy to it in Settings.
-
-Where to get them:
-- Civitai (civitai.com) - filter by "Checkpoint" type
-- The built-in model browser (🌐 Online Features) opens a safe in-app browser for Civitai and HuggingFace
-
-Recommended starting point: Stable Diffusion 1.5 or SDXL for general use. FLUX models give excellent quality but need extra encoder files (Image Studio will tell you exactly which ones are missing).
+Many picture and video models need helper files, such as a VAE or a text encoder. TalkBuddy reads each model file to work out exactly which ones (it doesn't guess from the name), shows a tick or a cross for each, and a **Get it** button fetches what's missing.
 
 ---
 
-## Optional: Ollama and llama.cpp
+## Other Ways to Run Chat Models
 
-TalkBuddy can also connect to Ollama or a llama.cpp server as backends. These offer additional features like larger context windows and simpler model management.
+TalkBuddy runs models itself with its built-in engine (llama.cpp). If you already use **Ollama** or a **llama.cpp server**, TalkBuddy can talk to those instead (Settings), and the online helper can set up either one.
 
-- **Ollama setup:** click 🌐 Online Features, then Ollama Setup
-- **llama.cpp setup:** click 🌐 Online Features, then llama.cpp Server Setup (includes auto-installer)
-
----
-
-## Features at a Glance
-
-- 3 chat backends: LLamaSharp (in-process GGUF), Ollama, llama.cpp server
-- GPU auto-detect: reads GGUF header and detected VRAM to pick the best loading strategy automatically
-- 7 color themes including High Contrast (WCAG 2.1 AA) and Obsidian
-- Adjustable chat font size (Small / Medium / Large)
-- Simplified mode: hides sidebar and model picker for a clean chat-only view
-- Soul Forge: procedural personality generator with 15 archetypes, 19 tones, and 28 domains
-- Agent Tools: sandbox file system access via tool-calling (Ollama/llama.cpp) or prompt engineering (LLamaSharp)
-- Conversation search, rename, delete, export to Markdown or plain text
-- Image prompt history and named prompt library
-- LoRA support, VAE selector, ControlNet, text encoders (CLIP-L, CLIP-G, T5, LLM)
-- Crash protection: tracks model load state and skips a bad model on restart
-- Companion app (TalkBuddyOnline): model downloader, Ollama setup, llama.cpp auto-installer
-
----
-
-## What's Coming (Road to v1.0)
-
-TalkBuddy is actively developed. Features planned before v1.0:
-
-- **Image editing (img2img):** edit existing images with a text prompt, inpainting, and masking support
-- **More Agent Tools:** web search and richer file operations
-- **Soul Marketplace:** share and download community-made souls
-- **Update checker:** in-app notifications when a new version is available
-- **Installer:** a proper Windows installer to replace the portable zip
+TalkBuddy also keeps a classic engine inside itself (LLamaSharp for chat, StableDiffusion.NET for pictures), so it can still chat and paint without the built-in engines.
 
 ---
 
@@ -132,30 +110,60 @@ dotnet build TalkBuddy.csproj
 dotnet run
 ```
 
-To build the companion app:
+The online helper:
 
 ```
 cd TalkBuddyOnline
-dotnet build TalkBuddyOnline.csproj
 dotnet run
 ```
 
-LLamaSharp.Backend.Cuda12 is included as a NuGet dependency. If you don't have a CUDA GPU, the app falls back to CPU automatically. To build CPU-only without the CUDA package, remove the `LLamaSharp.Backend.Cuda12` line from `TalkBuddy.csproj`.
+TalkBuddy looks for `TalkBuddyOnline.exe` next to itself, and hides the helper's buttons when it isn't there. To try the two together, publish both into one folder:
+
+```
+dotnet publish TalkBuddy.csproj -c Release -r win-x64 --self-contained -o publish/dev
+dotnet publish TalkBuddyOnline/TalkBuddyOnline.csproj -c Release -r win-x64 --self-contained -o publish/dev
+```
+
+`package.ps1` builds the release zip (`.\package.ps1 -Version 1.0`). It can also make the offline package and carry the engines and voice files; see the top of the script.
+
+Automated checks (they run TalkBuddy's windows headless, with stand-ins for the models):
+
+```
+dotnet run --project Tests/FeatureChecks/FeatureChecks.csproj
+dotnet run --project Tests/MemoryChecks/MemoryChecks.csproj
+dotnet run --project Tests/StreamingChecks/StreamingChecks.csproj
+```
 
 ---
 
 ## Project Structure
 
 ```
-TalkBuddy/             - Core chat and image gen app (zero network code)
-TalkBuddyOnline/       - Companion app for internet features (separate csproj)
-SoulForge/             - Standalone soul file generator (separate csproj)
-Souls/                 - Built-in soul personality files (.md)
-docs/                  - Implementation guides
+Backends/         Chat engines behind one interface (built-in engine, LLamaSharp, Ollama, llama.cpp server)
+Services/         Everything without a window: chat, pictures, video, voice, souls, tools, model detection
+Views/            Windows: chat, Lightbox, Video Studio, Album, Souls, Settings, Help and more
+Controls/         Reusable pieces: chat bubbles, the presence orb, icons
+Helpers/          Small shared helpers: MP4 and AVI writing, animated frames, tool windows
+Models/           Settings and saved records
+ViewModels/       Chat bubble and journal state
+Souls/            The built-in souls (.md files)
+TalkBuddyOnline/  The online helper (its own project)
+SoulForge/        A standalone soul generator (its own project)
+Tests/            The automated checks
 ```
+
+---
+
+## Built On
+
+TalkBuddy stands on a lot of open-source work, including llama.cpp, stable-diffusion.cpp, whisper.cpp, Kokoro, Avalonia UI, LLamaSharp, StableDiffusion.NET, Whisper.net, KokoroSharp, NAudio, SkiaSharp, PdfPig and the Open XML SDK. Full credits and licenses are in `THIRD-PARTY-NOTICES.txt` and the `Licenses` folder, and in the app under About, Open-source licenses.
+
+Models you download aren't part of TalkBuddy. Each comes with its own license, shown on the page you download it from.
+
+Ideas for later live in [ROADMAP.md](ROADMAP.md).
 
 ---
 
 ## License
 
-MIT. See LICENSE file.
+MIT. See LICENSE.
