@@ -309,7 +309,16 @@ public partial class ModelDownloaderWindow : Window
                     "The download URL redirected to an insecure (non-HTTPS) address. Aborting to protect your download.");
             await EnsureNotInternalHostAsync(current, ct);
 
-            var response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, ct);
+            HttpResponseMessage response;
+            using (var answer = CancellationTokenSource.CreateLinkedTokenSource(ct))
+            {
+                answer.CancelAfter(Services.StallWatch.DefaultLimit);   // a server that never answers
+                try { response = await _http.GetAsync(current, HttpCompletionOption.ResponseHeadersRead, answer.Token); }
+                catch (OperationCanceledException) when (!ct.IsCancellationRequested)
+                {
+                    throw new TimeoutException($"{current.Host} didn't answer for {Services.StallWatch.DefaultLimit.TotalSeconds:0} seconds.");
+                }
+            }
             var code = (int)response.StatusCode;
             if (code is >= 300 and < 400 && response.Headers.Location is { } loc)
             {
@@ -532,6 +541,12 @@ public partial class ModelDownloaderWindow : Window
             DownloadProgress.Value = 0;
             TryDeletePartial(destPath);
         }
+        catch (TimeoutException ex)
+        {
+            ShowLog($"The download stalled: {ex.Message}");
+            SetStatus("The download stopped getting data. Your connection may have dropped; press Download to try again.");
+            TryDeletePartial(destPath);
+        }
         catch (HttpRequestException ex)
         {
             ShowLog($"Network error: {ex.Message}");
@@ -653,7 +668,8 @@ public partial class ModelDownloaderWindow : Window
         int  headerFilled  = 0;
         bool headerChecked = false;
 
-        while ((read = await contentStream.ReadAsync(buffer, ct)) > 0)
+        using var watch = new Services.StallWatch(ct);   // nothing for a minute: stalled, said so (not a frozen bar forever)
+        while ((read = await watch.ReadAsync(contentStream, buffer, downloaded)) > 0)
         {
             if (!headerChecked)
             {

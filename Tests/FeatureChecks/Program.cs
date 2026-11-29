@@ -2582,6 +2582,38 @@ Check("The feature dock: Pictures, Video, Souls and Settings beside the journal,
     main.Close(); Drain();
 });
 
+Check("A download that stops getting data fails with a clear reason; a slow one and a cancel behave as before", () =>
+{
+    var limit = TimeSpan.FromMilliseconds(300);
+    var buffer = new byte[16];
+    // Silent: nothing ever arrives
+    using (var watch = new TalkBuddyOnline.Services.StallWatch(CancellationToken.None, limit))
+    {
+        var sw = Stopwatch.StartNew();
+        Exception? caught = null;
+        try { Pump(watch.ReadAsync(new TrickleStream(TimeSpan.FromHours(1)), buffer, 5_000_000).AsTask()); } catch (Exception ex) { caught = ex; }
+        Require(caught is TimeoutException t && t.Message.Contains("after 5 MB") && sw.Elapsed < TimeSpan.FromSeconds(5),
+            $"A silent download stops with a reason: {caught?.GetType().Name} {caught?.Message} ({sw.ElapsedMilliseconds} ms)");
+    }
+    // Slow but alive: each piece comes inside the limit, so it never stalls
+    using (var watch = new TalkBuddyOnline.Services.StallWatch(CancellationToken.None, limit))
+    {
+        var slow = new TrickleStream(TimeSpan.FromMilliseconds(150));
+        int total = 0;
+        for (int i = 0; i < 6; i++) { var task = watch.ReadAsync(slow, buffer, total).AsTask(); Pump(task); total += task.Result; }
+        Require(total == 6 * buffer.Length, $"A slow download that keeps coming is fine: {total} bytes");
+    }
+    // Stopped by the person: a cancel, not a stall
+    using (var stop = new CancellationTokenSource())
+    using (var watch = new TalkBuddyOnline.Services.StallWatch(stop.Token, TimeSpan.FromSeconds(30)))
+    {
+        stop.CancelAfter(100);
+        Exception? caught = null;
+        try { Pump(watch.ReadAsync(new TrickleStream(TimeSpan.FromHours(1)), buffer, 0).AsTask()); } catch (Exception ex) { caught = ex; }
+        Require(caught is OperationCanceledException, $"Cancel stays a cancel: {caught?.GetType().Name}");
+    }
+});
+
 Check("The open-source notices travel with TalkBuddy, with every licence text they name", () =>
 {
     var dir = AppContext.BaseDirectory;
@@ -3278,6 +3310,27 @@ static void SavePreview(Window window, string name)
     using var frame = window.CaptureRenderedFrame() ?? throw new InvalidOperationException("No rendered frame.");
     var directory = System.IO.Path.Combine(AppContext.BaseDirectory, "previews"); Directory.CreateDirectory(directory);
     var path = System.IO.Path.Combine(directory, name); frame.Save(path); Console.WriteLine($"Preview: {path}");
+}
+
+/// <summary>A download stream that hands out a full buffer after each pause (an hour's pause: a dead connection).</summary>
+sealed class TrickleStream(TimeSpan pause) : Stream
+{
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken ct = default)
+    {
+        await Task.Delay(pause, ct);
+        buffer.Span.Fill(1);
+        return buffer.Length;
+    }
+    public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+    public override bool CanRead => true;
+    public override bool CanSeek => false;
+    public override bool CanWrite => false;
+    public override long Length => throw new NotSupportedException();
+    public override long Position { get => 0; set => throw new NotSupportedException(); }
+    public override void Flush() { }
+    public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
 }
 
 sealed class Fixture : IDisposable

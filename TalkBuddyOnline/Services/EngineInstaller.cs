@@ -407,14 +407,15 @@ public sealed class EngineInstaller
         using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
         {
             http.DefaultRequestHeaders.Add("User-Agent", "TalkBuddy-Online");
-            using var resp = await http.GetAsync(asset.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+            using var watch = new StallWatch(ct);   // a dropped connection fails after a minute instead of waiting forever
+            using var resp = await watch.WaitAsync(t => http.GetAsync(asset.Url, HttpCompletionOption.ResponseHeadersRead, t), "GitHub");
             resp.EnsureSuccessStatusCode();
             var total = resp.Content.Headers.ContentLength ?? asset.Size;
             await using var src = await resp.Content.ReadAsStreamAsync(ct);
             await using var dst = File.Create(zip);
             var buf = new byte[1 << 16];
             long done = 0; int n; var last = DateTime.MinValue;
-            while ((n = await src.ReadAsync(buf, ct)) > 0)
+            while ((n = await watch.ReadAsync(src, buf, done)) > 0)
             {
                 await dst.WriteAsync(buf.AsMemory(0, n), ct);
                 done += n;

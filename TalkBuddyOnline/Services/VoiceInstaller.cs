@@ -57,13 +57,14 @@ public sealed class VoiceInstaller
             using (var http = new HttpClient { Timeout = TimeSpan.FromMinutes(30) })
             {
                 http.DefaultRequestHeaders.Add("User-Agent", "TalkBuddy-Online");
-                using var resp = await http.GetAsync(file.Url, HttpCompletionOption.ResponseHeadersRead, ct);
+                using var watch = new StallWatch(ct);   // a dropped connection fails after a minute instead of waiting forever
+                using var resp = await watch.WaitAsync(t => http.GetAsync(file.Url, HttpCompletionOption.ResponseHeadersRead, t), "The download server");
                 resp.EnsureSuccessStatusCode();
                 await using var src = await resp.Content.ReadAsStreamAsync(ct);
                 await using var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None, 1 << 16, true);
                 var buffer = new byte[1 << 16];
                 long done = 0; int n; var last = DateTime.MinValue;
-                while ((n = await src.ReadAsync(buffer, ct)) > 0)
+                while ((n = await watch.ReadAsync(src, buffer, done)) > 0)
                 {
                     await dst.WriteAsync(buffer.AsMemory(0, n), ct);
                     done += n;
