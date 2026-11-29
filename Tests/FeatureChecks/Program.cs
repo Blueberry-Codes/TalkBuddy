@@ -2582,6 +2582,63 @@ Check("The feature dock: Pictures, Video, Souls and Settings beside the journal,
     main.Close(); Drain();
 });
 
+Check("Album thumbnails read only a clip's first frame, and Ollama's redraws go to a progress bar, not the log", () =>
+{
+    using var f = new Fixture();
+    SkiaSharp.SKColor Shade(int i) => i == 0 ? SkiaSharp.SKColors.Red : new SkiaSharp.SKColor(0, (byte)(i * 5), 255);
+    SkiaSharp.SKBitmap Solid(int i) { var b = new SkiaSharp.SKBitmap(64, 48); b.Erase(Shade(i)); return b; }
+    byte[] Jpeg(int i) { using var b = Solid(i); using var img = SkiaSharp.SKImage.FromBitmap(b); return img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90).ToArray(); }
+    var avi = new AviClip { Width = 64, Height = 48, Fps = 24, Frames = Enumerable.Range(0, 40).Select(Jpeg).ToList(), Sound = new byte[48000 * 4 * 2] }.Write();
+    var aviPath = System.IO.Path.Combine(f.Root, "talkbuddy_video_test.avi"); File.WriteAllBytes(aviPath, avi);
+    var bitmaps = Enumerable.Range(0, 40).Select(Solid).ToList();
+    var webp = AnimatedWebpWriter.Write(bitmaps, 42);
+    foreach (var b in bitmaps) b.Dispose();
+    var webpPath = System.IO.Path.Combine(f.Root, "talkbuddy_video_test.webp"); File.WriteAllBytes(webpPath, webp);
+    var firstBytes = typeof(AnimatedFrames).GetMethod("FirstFrameBytes", BindingFlags.NonPublic | BindingFlags.Static)!;
+    foreach (var (path, size) in new[] { (aviPath, avi.Length), (webpPath, webp.Length) })
+    {
+        var kind = System.IO.Path.GetExtension(path);
+        var first = (byte[]?)firstBytes.Invoke(null, [path]);
+        Require(first is not null && first.Length < size / 5, $"{kind}: only the first frame is read ({first?.Length} of {size} bytes)");
+        using var decoded = SkiaSharp.SKBitmap.Decode(first);
+        var px = decoded.GetPixel(32, 24);
+        Require(px.Red > 200 && px.Blue < 60, $"{kind}: the first frame is the red one ({px})");
+        Require(AnimatedFrames.FirstFrameThumb(path, 32) is { PixelSize.Width: 32 }, $"{kind}: the album gets its thumbnail");
+    }
+    var still = System.IO.Path.Combine(f.Root, "talkbuddy_video_still.webp");
+    using (var b = Solid(0)) using (var img = SkiaSharp.SKImage.FromBitmap(b)) File.WriteAllBytes(still, img.Encode(SkiaSharp.SKEncodedImageFormat.Webp, 80).ToArray());
+    Require(firstBytes.Invoke(null, [still]) is null && AnimatedFrames.FirstFrameThumb(still, 32) is not null, "A still WebP is read the usual way and still gets a thumbnail.");
+
+    // What `ollama pull` prints, redraws and all
+    var output = new TalkBuddyOnline.Services.OllamaPullOutput();
+    var printed = new[]
+    {
+        "\u001b[?2026h\u001b[?25l\u001b[1Gpulling manifest \u280b \u001b[K\u001b[?25h\u001b[?2026l",
+        "\u001b[1Gpulling manifest \u2819 \u001b[K",
+        "pulling manifest",
+        "pulling 6a0746a1ec1a...   0% \u2595                \u258f    0 B/4.1 GB",
+        "pulling manifest",
+        "pulling 6a0746a1ec1a...  45% \u2595\u2588\u2588\u2588\u2588\u2588\u2588\u2588         \u258f 1.8 GB/4.1 GB   38 MB/s   1m01s",
+        "pulling manifest",
+        "pulling 6a0746a1ec1a... 100% \u2595\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258f 4.1 GB",
+        "pulling 4fa551d4f938... 100% \u2595\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258f  12 KB",
+        "pulling 6a0746a1ec1a... 100% \u2595\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u2588\u258f 4.1 GB",
+        "verifying sha256 digest", "writing manifest", "success",
+    };
+    var log = new List<string>();
+    TalkBuddyOnline.Services.OllamaPullOutput.Progress? halfway = null, last = null;
+    foreach (var line in printed)
+    {
+        var (entry, progress) = output.Read(line);
+        if (entry is not null) log.Add(entry);
+        if (progress is { } p) { last = p; if (line.Contains("45%")) halfway = p; }
+    }
+    Require(log.SequenceEqual(["pulling manifest", "pulling 6a0746a1ec1a: 4.1 GB", "pulling 4fa551d4f938: 12 KB", "verifying sha256 digest", "writing manifest", "success"]),
+        "The log has each step once: " + string.Join(" | ", log));
+    Require(halfway is { Percent: > 40 and < 46 } h && h.Text == "1.8 GB of 4.1 GB · 38 MB/s · about 1m01s left", $"Halfway: {halfway}");
+    Require(last is { Percent: 100 }, $"Finished: {last}");
+});
+
 Check("Bug-check fixes stay fixed: an unoffered tool never runs, a capitals-only soul rename keeps its star, joined sound fits its frames", () =>
 {
     // With the file tools off, a model naming write_file anyway (a document can carry instructions) is refused

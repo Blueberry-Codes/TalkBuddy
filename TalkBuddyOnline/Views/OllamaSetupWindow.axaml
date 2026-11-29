@@ -243,6 +243,10 @@
                 <Border x:Name="LogBorder" IsVisible="False" Background="{DynamicResource InputBg}" BorderBrush="{DynamicResource GlassEdge}"
                         BorderThickness="1" CornerRadius="14" Padding="14,10">
                     <StackPanel Spacing="8">
+                        <StackPanel x:Name="PullProgressPanel" Spacing="4" IsVisible="False">
+                            <ProgressBar x:Name="PullProgress" Value="0" Maximum="100" Height="5" CornerRadius="3"/>
+                            <TextBlock x:Name="PullProgressText" Text="Starting…" FontSize="12" Foreground="{DynamicResource TextMuted}"/>
+                        </StackPanel>
                         <ScrollViewer x:Name="LogScroll" MaxHeight="150" VerticalScrollBarVisibility="Auto"
                                       HorizontalScrollBarVisibility="Disabled">
                             <SelectableTextBlock x:Name="LogText" Text="" Foreground="{DynamicResource TextMuted}"

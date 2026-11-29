@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using Avalonia.Media.Imaging;
+using System.Text;
 using SkiaSharp;
 
 namespace TalkBuddy.Helpers;
@@ -133,6 +134,9 @@ public static class AnimatedFrames
     {
         try
         {
+            // Only the first frame is read from the file (a long clip is tens of megabytes, and the album shows several)
+            if (FirstFrameBytes(path) is { } first)
+                try { return Bitmap.DecodeToWidth(new MemoryStream(first), width); } catch { }
             var frames = DecodeRaw(File.ReadAllBytes(path), maxFrames: 1);
             if (frames.Count == 0) return null;
             using var bmp = frames[0].Bitmap;
@@ -141,6 +145,115 @@ public static class AnimatedFrames
             return Bitmap.DecodeToWidth(new MemoryStream(png.ToArray()), width);
         }
         catch { return null; }
+    }
+
+    /// <summary>
+    /// A clip's first frame, reading only the parts of the file it needs: an AVI's first picture (a JPEG), or an
+    /// animated WebP cut down to its first frame (a one-frame WebP of its own). Null for anything else, or a file laid
+    /// out differently; the caller then reads the whole file.
+    /// </summary>
+    internal static byte[]? FirstFrameBytes(string path)
+    {
+        try
+        {
+            using var file = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 4096);
+            var head = new byte[12];
+            file.ReadExactly(head);
+            if (Encoding.ASCII.GetString(head, 0, 4) != "RIFF") return null;
+            long end = Math.Min(file.Length, 8 + (long)BitConverter.ToUInt32(head, 4));
+            return Encoding.ASCII.GetString(head, 8, 4) switch
+            {
+                "AVI " => FirstAviFrame(file, end),
+                "WEBP" => FirstWebpFrame(file, end),
+                _ => null,
+            };
+        }
+        catch { return null; }
+    }
+
+    private static bool NextChunk(Stream s, long end, out string id, out long size)
+    {
+        id = ""; size = 0;
+        if (s.Position + 8 > end) return false;
+        var h = new byte[8];
+        s.ReadExactly(h);
+        id = Encoding.ASCII.GetString(h, 0, 4);
+        size = BitConverter.ToUInt32(h, 4);
+        return true;
+    }
+
+    private static byte[]? FirstAviFrame(Stream s, long end)
+    {
+        // The same stream numbering as AviClip.Read: the video's chunks are "00dc" when it's the first stream
+        string videoId = "00dc";
+        int streams = 0;
+        byte[]? found = null;
+
+        bool Walk(long stop, bool inMovi)
+        {
+            while (NextChunk(s, stop, out var id, out var size))
+            {
+                long body = s.Position, next = Math.Min(stop, body + size + (size & 1));
+                if (id is "LIST" or "RIFF")
+                {
+                    if (size < 4) return false;
+                    var kind = new byte[4];
+                    s.ReadExactly(kind);
+                    if (Walk(Math.Min(stop, body + size), inMovi || Encoding.ASCII.GetString(kind) == "movi")) return true;
+                }
+                else if (id == "strh" && size >= 4)
+                {
+                    var type = new byte[4];
+                    s.ReadExactly(type);
+                    if (Encoding.ASCII.GetString(type) == "vids") videoId = streams.ToString("00") + "dc";
+                    streams++;
+                }
+                else if (inMovi && id == videoId && size > 0)   // an empty one is a dropped frame
+                {
+                    if (size > 64_000_000) return true;          // not a picture: give up (found stays null)
+                    found = new byte[size];
+                    s.ReadExactly(found);
+                    return true;
+                }
+                s.Position = next;
+            }
+            return false;
+        }
+
+        Walk(end, false);
+        return found;
+    }
+
+    private static byte[]? FirstWebpFrame(Stream s, long end)
+    {
+        // An animated WebP is VP8X, (ICCP), ANIM, then one ANMF chunk per frame: keep everything up to the first ANMF
+        using var kept = new MemoryStream();
+        while (NextChunk(s, end, out var id, out var size))
+        {
+            if (id is "VP8 " or "VP8L") return null;   // a still picture: it's small, read it the usual way
+            if (size > 64_000_000) return null;
+            long padded = size + (size & 1);
+            if (id is "VP8X" or "ICCP" or "ANIM" or "ANMF")
+            {
+                var body = new byte[padded];
+                s.ReadExactly(body, 0, (int)Math.Min(padded, end - s.Position));
+                if (id == "VP8X" && size >= 1) body[0] &= 0xF3;   // no EXIF or XMP chunks come along
+                kept.Write(Encoding.ASCII.GetBytes(id));
+                kept.Write(BitConverter.GetBytes((uint)size));
+                kept.Write(body);
+                if (id == "ANMF")
+                {
+                    var one = new MemoryStream();
+                    one.Write("RIFF"u8);
+                    one.Write(BitConverter.GetBytes((uint)(4 + kept.Length)));
+                    one.Write("WEBP"u8);
+                    kept.WriteTo(one);
+                    return one.ToArray();
+                }
+            }
+            else s.Position = Math.Min(end, s.Position + padded);
+        }
+        return null;
     }
 
     /// <summary>

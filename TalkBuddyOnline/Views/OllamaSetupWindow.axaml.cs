@@ -20,7 +20,13 @@ namespace TalkBuddyOnline.Views;
 public partial class OllamaSetupWindow : Window
 {
     private static readonly HttpClient _http    = new() { Timeout = TimeSpan.FromSeconds(8) };
-    private static readonly Regex      _ansiRx  = new(@"\x1B\[[0-9;]*[mGKHFJA-Za-z]", RegexOptions.Compiled);
+
+    // Ollama redraws its progress many times a second: the readers keep only the latest, and the window shows it a few
+    // times a second (one Post per redraw, each re-laying out the whole log, made long downloads crawl)
+    private TalkBuddyOnline.Services.OllamaPullOutput? _pullOutput;
+    private TalkBuddyOnline.Services.OllamaPullOutput.Progress? _latestProgress;
+    private readonly object _progressGate = new();
+    private DispatcherTimer? _progressTimer;
 
     private bool                        _isPulling;
     private CancellationTokenSource?    _pullCts;
@@ -231,6 +237,14 @@ public partial class OllamaSetupWindow : Window
         LogBorder.IsVisible       = true;
         LogText.Text = $"$ ollama pull {tag}\n";
         CancelPullBtn.IsVisible   = true;
+        _pullOutput = new TalkBuddyOnline.Services.OllamaPullOutput();
+        lock (_progressGate) _latestProgress = null;
+        PullProgress.Value = 0;
+        PullProgressText.Text = "Starting…";
+        PullProgressPanel.IsVisible = true;
+        _progressTimer?.Stop();
+        _progressTimer = new DispatcherTimer(TimeSpan.FromMilliseconds(250), DispatcherPriority.Background, (_, _) => ShowPullProgress());
+        _progressTimer.Start();
         // Scroll to reveal the log panel
         ContentScroll.Offset = new Vector(0, double.MaxValue);
 
@@ -267,8 +281,11 @@ public partial class OllamaSetupWindow : Window
                 throw;
             }
 
+            _progressTimer?.Stop();
+            ShowPullProgress();
             if (proc.ExitCode == 0)
             {
+                PullProgress.Value = 100;
                 AppendLog("Done.");
                 SetStatus($"Downloaded {tag}. In TalkBuddy, choose Ollama in Settings > Chat > Chat engine.");
                 await RefreshInstalledAsync();
@@ -298,6 +315,8 @@ public partial class OllamaSetupWindow : Window
         }
         finally
         {
+            _progressTimer?.Stop();
+            if (PullProgress.Value < 100) PullProgressPanel.IsVisible = false;
             _isPulling = false;
             CancelPullBtn.IsVisible = false;
             _pullCts?.Dispose();
@@ -308,14 +327,25 @@ public partial class OllamaSetupWindow : Window
     private async Task StreamToLogAsync(System.IO.StreamReader reader, CancellationToken ct)
     {
         // No EndOfStream check: it is a synchronous read that blocks until data or exit.
+        var output = _pullOutput ?? new TalkBuddyOnline.Services.OllamaPullOutput();
         while (!ct.IsCancellationRequested)
         {
             var line = await reader.ReadLineAsync(ct);
             if (line is null) break;
-            var clean = _ansiRx.Replace(line, "").Trim();
-            if (!string.IsNullOrEmpty(clean))
-                Dispatcher.UIThread.Post(() => AppendLog(clean));
+            var (log, progress) = output.Read(line);
+            if (progress is { } p) lock (_progressGate) _latestProgress = p;
+            if (log is not null) Dispatcher.UIThread.Post(() => AppendLog(log));
         }
+    }
+
+    /// <summary>The newest progress the readers saw, on the bar (a few times a second, from a timer).</summary>
+    private void ShowPullProgress()
+    {
+        TalkBuddyOnline.Services.OllamaPullOutput.Progress? latest;
+        lock (_progressGate) latest = _latestProgress;
+        if (latest is not { } p) return;
+        PullProgress.Value = p.Percent;
+        PullProgressText.Text = p.Text;
     }
 
     private void AppendLog(string line)

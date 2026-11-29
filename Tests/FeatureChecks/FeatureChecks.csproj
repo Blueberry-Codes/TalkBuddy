@@ -15,5 +15,6 @@
     <!-- The online helper's catalog of helper-file downloads (plain data, no network code), so a check can
          keep its ids in step with TalkBuddy's PartDetective.DownloadIds -->
     <Compile Include="../../TalkBuddyOnline/Services/HelperFiles.cs" Link="Linked/HelperFiles.cs" />
+    <Compile Include="../../TalkBuddyOnline/Services/OllamaPullOutput.cs" Link="Linked/OllamaPullOutput.cs" />
   </ItemGroup>
 </Project>
