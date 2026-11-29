@@ -12,7 +12,7 @@
             <controls:PresenceOrb x:Name="AboutOrb" Width="64" Height="64" HorizontalAlignment="Center" Margin="0,6,0,18"/>
             <TextBlock Text="TalkBuddy" FontFamily="{StaticResource DisplayFont}" FontSize="32" FontWeight="Light"
                        Foreground="{DynamicResource TextPrimary}" HorizontalAlignment="Center"/>
-            <TextBlock x:Name="VersionLabel" Text="v0.92.0" FontSize="13" Foreground="{DynamicResource TextMuted}"
+            <TextBlock x:Name="VersionLabel" Text="Version 1.0.0" FontSize="13" Foreground="{DynamicResource TextMuted}"
                        HorizontalAlignment="Center" Margin="0,4,0,0"/>
 
             <TextBlock Text="A private AI companion for chatting, talking, and making pictures and videos. Everything runs on this computer; your conversations never go to the cloud."
