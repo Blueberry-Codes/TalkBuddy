@@ -258,7 +258,7 @@ public partial class VideoStudioWindow
         var take = new Take
         {
             Path = path, N = _nextTakeNumber++, Mode = recipe?.Mode ?? "picture", Prompt = recipe?.Prompt ?? "",
-            Width = info.Value.Width, Height = info.Value.Height, Frames = info.Value.Frames, Fps = recipe?.Fps ?? 16, Seed = recipe?.Seed ?? 0,
+            Width = info.Value.Width, Height = info.Value.Height, Frames = info.Value.Frames, Fps = recipe?.Fps ?? AviClip.ReadFps(path) ?? 16, Seed = recipe?.Seed ?? 0,
             Styles = recipe?.Styles?.ToList() ?? [], Thumb = thumb, FromAlbum = true,
             Description = recipe?.Description, DescribedBy = recipe?.DescribedBy,
         };
@@ -283,6 +283,16 @@ public partial class VideoStudioWindow
         }
         catch { return []; }
     }
+
+    /// <summary>Opens a clip (from the Lightbox album) as a take, and plays it.</summary>
+    public void OpenClip(string path)
+    {
+        if (IsWorking) return;
+        _ = OpenClipAsync(path);
+    }
+
+    /// <summary>True for a TalkBuddy clip file (animated WebP, or AVI with sound).</summary>
+    internal static bool IsClipFile(string path) => IsClip(path);
 
     private static bool IsClip(string path) =>
         path.EndsWith(".webp", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".avi", StringComparison.OrdinalIgnoreCase);

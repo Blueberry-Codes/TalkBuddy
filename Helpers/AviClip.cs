@@ -115,6 +115,23 @@ public sealed class AviClip
 
     private static int IndexOf(byte[] data, ReadOnlySpan<byte> what) => data.AsSpan().IndexOf(what);
 
+    /// <summary>An AVI file's frame rate from its header, or null (not an AVI, or unreadable).</summary>
+    public static double? ReadFps(string path)
+    {
+        try
+        {
+            if (!path.EndsWith(".avi", StringComparison.OrdinalIgnoreCase)) return null;
+            using var file = File.OpenRead(path);
+            var head = new byte[Math.Min(4096, (int)file.Length)];
+            file.ReadExactly(head);
+            int at = IndexOf(head, "avih"u8);
+            if (!IsAvi(head) || at < 0 || at + 12 > head.Length) return null;
+            int microseconds = BitConverter.ToInt32(head, at + 8);
+            return microseconds > 0 ? 1_000_000.0 / microseconds : null;
+        }
+        catch { return null; }
+    }
+
     // ── Joining ──────────────────────────────────────────────────────────────
 
     /// <summary>

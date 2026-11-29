@@ -8,9 +8,10 @@ using Avalonia.Media.Imaging;
 
 namespace TalkBuddy.Views;
 
-// The Lightbox album: the newest pictures from the generations folder as thumbnails on the left
-// rail, like the chat journal. Each auto-saved picture gets a small "recipe" file beside it
-// (prompt, model, seed, size...) so choosing it from the album can bring the prompt back.
+// The Lightbox album: the newest pictures and video clips from the generations folder as thumbnails on
+// the left rail, like the chat journal. Each auto-saved picture gets a small "recipe" file beside it
+// (prompt, model, seed, size...) so choosing it from the album can bring the prompt back; a clip (with a
+// small play mark) opens in the Video Studio as a take.
 public partial class ImageGenWindow
 {
     private const int AlbumLimit = 7;
@@ -46,18 +47,22 @@ public partial class ImageGenWindow
         catch { return null; }
     }
 
-    /// <summary>The newest TalkBuddy pictures in the generations folder, newest first.</summary>
+    /// <summary>The newest TalkBuddy pictures and video clips in the generations folder, newest first.</summary>
     public static List<string> AlbumPictures(string folder, int limit)
     {
         try
         {
             if (!Directory.Exists(folder)) return [];
-            return new DirectoryInfo(folder).EnumerateFiles("talkbuddy*.png")
+            var dir = new DirectoryInfo(folder);
+            return dir.EnumerateFiles("talkbuddy*.png")
+                .Concat(dir.EnumerateFiles("talkbuddy_video_*.webp")).Concat(dir.EnumerateFiles("talkbuddy_video_*.avi"))
                 .OrderByDescending(f => f.LastWriteTimeUtc)
                 .Take(limit).Select(f => f.FullName).ToList();
         }
         catch { return []; }
     }
+
+    private static bool IsAlbumClip(string path) => VideoStudioWindow.IsClipFile(path);
 
     private async void RefreshAlbum()
     {
@@ -65,12 +70,18 @@ public partial class ImageGenWindow
         var folder = GenerationsFolderPath;
         var thumbs = await Task.Run(() =>
         {
-            var list = new List<(string Path, Bitmap? Thumb, PictureRecipe? Recipe)>();
+            var list = new List<(string Path, Bitmap? Thumb, PictureRecipe? Recipe, string? ClipWords)>();
             foreach (var path in AlbumPictures(folder, AlbumLimit))
             {
                 Bitmap? thumb = null;
+                if (IsAlbumClip(path))
+                {
+                    thumb = TalkBuddy.Helpers.AnimatedFrames.FirstFrameThumb(path, 96);
+                    list.Add((path, thumb, null, VideoStudioWindow.ReadRecipe(path)?.Prompt));
+                    continue;
+                }
                 try { using var fs = File.OpenRead(path); thumb = Bitmap.DecodeToWidth(fs, 96); } catch { }
-                list.Add((path, thumb, ReadRecipe(path)));
+                list.Add((path, thumb, ReadRecipe(path), null));
             }
             return list;
         });
@@ -81,34 +92,53 @@ public partial class ImageGenWindow
         }
 
         foreach (var old in AlbumThumbs.Items.OfType<Button>())
-            if (old.Content is Border { Child: Image { Source: Bitmap b } }) b.Dispose();
+            if (old.Content is Panel { Children: [Border { Child: Image { Source: Bitmap b } }, ..] }) b.Dispose();
         AlbumThumbs.Items.Clear();
-        foreach (var (path, thumb, recipe) in thumbs)
+        foreach (var (path, thumb, recipe, clipWords) in thumbs)
         {
             if (thumb is null) continue;
+            bool clip = IsAlbumClip(path);
             var when = File.GetLastWriteTime(path);
             var tip = new StackPanel { MaxWidth = 280, Spacing = 2 };
             tip.Children.Add(new TextBlock
             {
-                Text = recipe is { Prompt.Length: > 0 } ? recipe.Prompt : Path.GetFileNameWithoutExtension(path),
+                Text = recipe is { Prompt.Length: > 0 } ? recipe.Prompt : clipWords is { Length: > 0 } ? clipWords : Path.GetFileNameWithoutExtension(path),
                 TextWrapping = TextWrapping.Wrap, MaxLines = 3, TextTrimming = TextTrimming.CharacterEllipsis,
             });
             tip.Children.Add(new TextBlock
             {
-                Text = when.ToString("ddd d MMM, HH:mm") + (recipe is null ? "" : "  ·  " + Path.GetFileNameWithoutExtension(recipe.Model)),
-                FontSize = 11, Opacity = 0.7,
+                Text = when.ToString("ddd d MMM, HH:mm") + (recipe is null ? "" : "  ·  " + Path.GetFileNameWithoutExtension(recipe.Model))
+                     + (clip ? "  ·  a video clip: opens in the Video Studio" : ""),
+                FontSize = 11, Opacity = 0.7, TextWrapping = TextWrapping.Wrap,
             });
+            var frame = new Border
+            {
+                Width = 44, Height = 44, CornerRadius = new CornerRadius(8), ClipToBounds = true,
+                BorderThickness = new Thickness(1), BorderBrush = (IBrush?)this.FindResource("GlassEdge"),
+                Child = new Image { Source = thumb, Stretch = Stretch.UniformToFill },
+            };
+            var face = new Panel { Width = 44, Height = 44, Children = { frame } };
+            if (clip)
+            {
+                // A small play mark in the corner: this one moves
+                face.Children.Add(new Border
+                {
+                    Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Margin = new Thickness(0, 0, 3, 3),
+                    HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Bottom,
+                    Background = new SolidColorBrush(Color.FromArgb(200, 10, 12, 18)),
+                    Child = new TalkBuddy.Controls.HearthIcon
+                    {
+                        Data = this.FindResource("IconPlay") as Geometry, Size = 10, StrokeWidth = 2.2,
+                        HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                    },
+                });
+            }
             var btn = new Button
             {
                 Theme = (Avalonia.Styling.ControlTheme)Application.Current!.Resources["HearthRow"]!,
                 Padding = new Thickness(0), Width = 48, Height = 48, Tag = path,
                 HorizontalAlignment = HorizontalAlignment.Center,
-                Content = new Border
-                {
-                    Width = 44, Height = 44, CornerRadius = new CornerRadius(8), ClipToBounds = true,
-                    BorderThickness = new Thickness(1), BorderBrush = (IBrush?)this.FindResource("GlassEdge"),
-                    Child = new Image { Source = thumb, Stretch = Stretch.UniformToFill },
-                },
+                Content = face,
             };
             ToolTip.SetTip(btn, tip);
             btn.Click += AlbumThumb_Click;
@@ -119,6 +149,12 @@ public partial class ImageGenWindow
     private void AlbumThumb_Click(object? sender, RoutedEventArgs e)
     {
         if (_busy || sender is not Button { Tag: string path } || !File.Exists(path)) return;
+        if (IsAlbumClip(path))
+        {
+            ImgStatus.Text = "Opening the clip in the Video Studio…";
+            OpenVideoStudioRequested?.Invoke(path);
+            return;
+        }
         Bitmap picture;
         try { using var fs = File.OpenRead(path); picture = new Bitmap(fs); }
         catch (Exception ex) { ImgStatus.Text = $"Couldn't open that picture: {ex.Message}"; return; }

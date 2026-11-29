@@ -433,7 +433,7 @@ public partial class HowToWindow : Window
             • Instruct: type a change as an instruction, like "make it night." Needs an edit model.
 
             Around the picture:
-            • The album runs down the left side: your newest pictures, the folder icon for the whole album, and + to open a photo to edit.
+            • The album runs down the left side: your newest pictures and video clips (clips have a small play mark), the folder icon for the whole album, and + to open a photo to edit.
             • "Painting with" at the top shows the picture model. Click it to choose one or see what it needs.
             • "Video" at the top right opens the Video Studio.
             • "Simple" at the top left hides the Advanced options for a cleaner screen.
@@ -588,7 +588,7 @@ public partial class HowToWindow : Window
             """
             Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The rail down the left of the Lightbox shows the newest seven; the folder icon opens the whole album. Point at a picture to see its description, date and model.
 
-            Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps. Video Studio clips are saved in the same folder, and the Video Studio shows them in its own album.
+            Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps. Video Studio clips are saved in the same folder and show in the album too, with a small play mark: click one and it opens in the Video Studio as a take, ready to play or continue.
 
             Seeds: every picture starts from a number called a seed. The same model, description, settings and seed give the same picture again. The seed normally starts at -1, which means a new one each time, so that picture can't be made again exactly. To be able to repeat or vary a picture, put a number of your own (any number, like 1234) in Advanced, "Seed," before you Develop. Then change the description a little for variations, or set the seed back to -1 for something new each time.
             """),
@@ -630,7 +630,7 @@ public partial class HowToWindow : Window
 
             Describing the clip: under "What happens?", say how things look, then what happens, in order. One or two actions suit a few seconds. With prompt enhancement on, a sparkle note shows your words will be expanded first; see "Prompt Enhancement."
 
-            Takes: each time you press "Film it," a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), "Reuse words" (put its description back in the box), show the file, or delete it (it goes to the Recycle Bin). Every take is saved in your album folder as an animated picture, with its description beside it, and older clips in the album open as takes again.
+            Takes: each time you press "Film it," a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), "Reuse words" (put its description back in the box), show the file, or delete it (it goes to the Recycle Bin). Every take is saved in your album folder, as an animated picture (or, with sound, a .avi video), with its description beside it, and older clips in the album open as takes again.
 
             The player: play and pause, a frame back or forward, drag along the bar, loop, and 0.5×, 1× or 2× speed. Marks on the bar show where Keep going joined clips.
 
@@ -678,7 +678,7 @@ public partial class HowToWindow : Window
             What it needs:
             • The built-in picture engine (the online helper installs it: "Picture engine").
             • A Wan video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder: a "Video" folder next to your picture models folder. It uses the Video Studio's last Wan model, or the first one it finds.
-            • That model's VAE and the UMT5 text encoder. The window says exactly which files are missing; the Video Studio's Get buttons can fetch them.
+            • That model's VAE and the UMT5 text encoder. The window says exactly which files are missing, and "Get the missing files" asks the online helper to fetch them; come back when they're done and Bring to life picks them up.
             """),
 
         // ── Settings ────────────────────────────────────────────────────────

@@ -67,14 +67,22 @@ public partial class MotionWindow : Window
         _player.Tick += (_, _) => NextFrame();
         _clock.Tick += (_, _) => ElapsedText.Text = Elapsed();
         Opened += (_, _) => Prepare();
+        // Back from the online helper: look again, so freshly downloaded files count
+        Activated += (_, _) => { if (_awaitingHelperFiles && !IsWorking) { _awaitingHelperFiles = false; Prepare(); } };
         Closing += (_, _) => _cts?.Cancel();
         Closed += (_, _) => Cleanup();
     }
 
     // ── Setup ───────────────────────────────────────────────────────────────
 
+    /// <summary>Asks the online helper for helper files (download ids, the model they're for); null hides the Get button.</summary>
+    public Action<IReadOnlyList<string>, string>? GetHelperFilesRequested { get; set; }
+    private bool _awaitingHelperFiles;
+
     private void Prepare()
     {
+        GetFilesBtn.IsVisible = false;
+        GoBtn.IsEnabled = true;
         try
         {
             if (File.Exists(_sourcePath))
@@ -101,9 +109,27 @@ public partial class MotionWindow : Window
         }
         _plan = VideoModels.PlanFor(pick, _settings);
         if (_plan is null) { Block($"TalkBuddy doesn't know how to run {Path.GetFileName(pick)} yet (it knows Wan models so far)."); return; }
-        if (!_plan.Ready) { Block($"{_plan.Family} also needs {_plan.Missing}."); return; }
+        if (!_plan.Ready)
+        {
+            Block($"{_plan.Family} also needs {_plan.Missing}.");
+            if (_plan.MissingIds.Count > 0 && GetHelperFilesRequested is not null)
+            {
+                GetFilesText.Text = _plan.MissingIds.Count == 1 ? "Get the missing file" : "Get the missing files";
+                GetFilesBtn.IsVisible = true;
+            }
+            return;
+        }
         ModelNote.Text = $"{_plan.Family}. A 2-second clip takes about a minute and a half on a card like an RTX 5070.";
         MotionPrompt.Focus();
+    }
+
+    private void GetFilesBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_plan is not { MissingIds.Count: > 0 } plan || GetHelperFilesRequested is null) return;
+        _awaitingHelperFiles = true;
+        GetHelperFilesRequested.Invoke(plan.MissingIds, Path.GetFileNameWithoutExtension(plan.ModelPath));
+        ModelNote.Text = "The online helper is opening with the missing files ready. Press Download in each window there; "
+                       + "come back here when they're done and Bring to life picks them up.";
     }
 
     private void Block(string why)

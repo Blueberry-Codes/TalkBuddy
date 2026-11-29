@@ -24,9 +24,16 @@ public partial class MainWindow
     /// <summary>Opens the Video Studio (or brings it forward), optionally starting from a picture.</summary>
     internal void OpenVideoStudio(string? picture = null)
     {
+        // A clip (from the Lightbox album) opens as a take; a picture becomes the start
+        void Use(VideoStudioWindow studio)
+        {
+            if (picture is null) return;
+            if (VideoStudioWindow.IsClipFile(picture)) studio.OpenClip(picture);
+            else studio.UsePicture(picture);
+        }
         if (ToolWindows.Bring(_videoStudio))
         {
-            if (picture is not null) _videoStudio!.UsePicture(picture);
+            Use(_videoStudio!);
             return;
         }
         var win = new VideoStudioWindow(_settings, _saveSettings, PrepareGpuForVideoStudioAsync,
@@ -37,7 +44,7 @@ public partial class MainWindow
             GetHelperFilesRequested = CompanionAvailable ? GetHelperFiles : null,
             DescribeRequested = DescribeVideoAsync,
         };
-        if (picture is not null) win.UsePicture(picture);
+        Use(win);
         _videoStudio = win;
         win.Closed += (_, _) =>
         {

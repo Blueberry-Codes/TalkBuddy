@@ -1449,6 +1449,32 @@ Check("Bring to life explains what's missing and asks for a description first", 
     Require(busy.Count == 0, "Nothing should be reported busy before starting.");
     window.Close();
 
+    // A Wan model missing its text encoder: the Get button asks the online helper for exactly that (needs the engine installed)
+    if (PictureEngineHost.FindServer() is not null)
+    {
+        string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
+        var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
+        File.WriteAllText(System.IO.Path.Combine(video, "Wan2.2-TI2V-5B-Q8_0.gguf"), "x");
+        File.WriteAllText(System.IO.Path.Combine(vae, "wan2.2_vae.safetensors"), "x");
+        var wanSettings = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te };
+        var asked = new List<(IReadOnlyList<string> Ids, string Model)>();
+        var wan = new MotionWindow(wanSettings, png, () => { }, () => Task.CompletedTask, _ => { }, f.Root)
+        {
+            GetHelperFilesRequested = (ids, model) => asked.Add((ids, model)),
+        };
+        wan.Show(); Drain();
+        var get = Find<AButton>(wan, "GetFilesBtn");
+        Require(get.IsVisible && !Find<AButton>(wan, "GoBtn").IsEnabled && (Find<TextBlock>(wan, "ModelNote").Text ?? "").Contains("UMT5"),
+            "A missing helper file is named, with a Get button: " + Find<TextBlock>(wan, "ModelNote").Text);
+        Click(get);
+        Require(asked.Count == 1 && asked[0].Ids.SequenceEqual(["umt5"]), "Get asks the online helper for the missing file.");
+        wan.Close(); Drain();
+        var noHelper = new MotionWindow(wanSettings, png, () => { }, () => Task.CompletedTask, _ => { }, f.Root);
+        noHelper.Show(); Drain();
+        Require(!Find<AButton>(noHelper, "GetFilesBtn").IsVisible, "Without the online helper, no Get button.");
+        noHelper.Close(); Drain();
+    }
+
     using var bmp = new SkiaSharp.SKBitmap(8, 8);
     bmp.Erase(SkiaSharp.SKColors.Coral);
     using var webp = SkiaSharp.SKImage.FromBitmap(bmp).Encode(SkiaSharp.SKEncodedImageFormat.Webp, 90);
@@ -1706,6 +1732,57 @@ Check("Clips with sound: LTX's AVIs are read, joined and written back, its sound
         Until(() => (Find<TextBlock>(win, "FrameText").Text ?? "").Contains("of 4"));
         Require(!soundBtn.IsVisible, "A silent clip has no sound button.");
         win.Close(); Drain();
+    }
+    finally { soundOutputProp.SetValue(null, soundOutputWas); }
+});
+
+Check("The Lightbox album shows video clips too, marked as clips, and one opens in the Video Studio as a take", () =>
+{
+    using var f = new Fixture();
+    var album = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(album);
+    var picture = System.IO.Path.Combine(album, "talkbuddy_20261128_100000_harbour.png");
+    File.Move(WritePng(f, "harbour.png", 320, 200), picture);
+    File.SetLastWriteTime(picture, DateTime.Now.AddMinutes(-3));
+    var bitmaps = Enumerable.Range(0, 3).Select(i => { var b = new SkiaSharp.SKBitmap(96, 64); b.Erase(new SkiaSharp.SKColor(60, (byte)(i * 70), 120)); return b; }).ToList();
+    var webp = System.IO.Path.Combine(album, "talkbuddy_video_20261128_110000_lantern.webp");
+    File.WriteAllBytes(webp, TalkBuddy.Helpers.AnimatedWebpWriter.Write(bitmaps, 62));
+    File.SetLastWriteTime(webp, DateTime.Now.AddMinutes(-2));
+    var jpegs = bitmaps.Select(b => { using var i = SkiaSharp.SKImage.FromBitmap(b); return i.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90).ToArray(); }).ToList();
+    foreach (var b in bitmaps) b.Dispose();
+    var avi = System.IO.Path.Combine(album, "talkbuddy_video_20261128_120000_meow.avi");
+    File.WriteAllBytes(avi, new TalkBuddy.Helpers.AviClip { Width = 96, Height = 64, Fps = 24, Frames = [.. jpegs, .. jpegs, .. jpegs], Sound = new byte[48000 * 4 / 8] }.Write());
+
+    var opened = new List<string?>();
+    var lightbox = new ImageGenWindow(new AppSettings { GenerationsFolder = album }, imgGen: new ImageGenService(),
+        saveSettings: () => { }, reloadSettings: () => { }) { OpenVideoStudioRequested = opened.Add };
+    lightbox.Show(); Drain();
+    var thumbs = Find<ItemsControl>(lightbox, "AlbumThumbs");
+    Until(() => thumbs.Items.Count == 3);
+    var buttons = thumbs.Items.Cast<AButton>().ToList();
+    Require(buttons.Select(b => System.IO.Path.GetFileName((string)b.Tag!)).SequenceEqual(new[] { System.IO.Path.GetFileName(avi), System.IO.Path.GetFileName(webp), System.IO.Path.GetFileName(picture) }),
+        "Newest first: the AVI, the WebP clip, the picture.");
+    Require(buttons.Take(2).All(b => b.Content is Avalonia.Controls.Panel { Children.Count: 2 }) && buttons[2].Content is Avalonia.Controls.Panel { Children.Count: 1 },
+        "Clips carry a play mark; pictures don't.");
+    Click(buttons[0]);
+    Require(opened.SequenceEqual(new string?[] { avi }), "Clicking a clip asks for the Video Studio with that clip.");
+    Click(buttons[2]);
+    Require(opened.Count == 1, "A picture still opens in the Lightbox itself, not the studio.");
+    lightbox.Close(); Drain();
+
+    // The studio opens the clip as a take, at the AVI's own frame rate
+    var soundOutputProp = typeof(VideoStudioWindow).GetProperty("SoundOutput", BindingFlags.NonPublic | BindingFlags.Static)!;
+    var soundOutputWas = soundOutputProp.GetValue(null);
+    soundOutputProp.SetValue(null, (Func<NAudio.Wave.IWavePlayer>)(() => new SilentPlayer()));
+    try
+    {
+        var studio = new VideoStudioWindow(new AppSettings { GenerationsFolder = album, VideoModelsFolder = System.IO.Path.Combine(f.Root, "Video") },
+            () => { }, () => Task.CompletedTask, _ => { }, () => null);
+        studio.Show(); Drain();
+        studio.OpenClip(avi);
+        Until(() => (Find<TextBlock>(studio, "FrameText").Text ?? "").Contains("of 9"));
+        Require(Find<TextBlock>(studio, "TakeCountText").Text == "1 take" && (Find<TextBlock>(studio, "PlayBadgeText").Text ?? "").Contains("0.3 s"),
+            "The clip is a take, timed at 24 frames a second: " + Find<TextBlock>(studio, "PlayBadgeText").Text);
+        studio.Close(); Drain();
     }
     finally { soundOutputProp.SetValue(null, soundOutputWas); }
 });

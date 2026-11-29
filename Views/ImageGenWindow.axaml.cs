@@ -96,7 +96,10 @@ public partial class ImageGenWindow : Window
             _motionBusy = busy;
             InferenceStateChanged?.Invoke();
             RefreshChatAvailability();
-        }, GenerationsFolderPath);
+        }, GenerationsFolderPath)
+        {
+            GetHelperFilesRequested = CanGetHelperFiles?.Invoke() == true ? GetHelperFilesRequested : null,
+        };
         _motion = motion;
         // An ordinary window, so the Lightbox stays usable while a clip is made (it won't paint
         // while the video has the graphics card; Generate says so)

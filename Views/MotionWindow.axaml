@@ -61,6 +61,14 @@
                 <TextBlock x:Name="ModelNote" Grid.Column="1" Margin="14,0" VerticalAlignment="Center" FontSize="12"
                            Foreground="{DynamicResource TextMuted}" TextWrapping="Wrap"/>
                 <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8">
+                    <!-- Shown when the video model still needs helper files and the online helper can fetch them -->
+                    <Button x:Name="GetFilesBtn" Theme="{StaticResource HearthPill}" IsVisible="False" Click="GetFilesBtn_Click"
+                            ToolTip.Tip="Opens the online helper with the missing files ready to download">
+                        <StackPanel Orientation="Horizontal" Spacing="7">
+                            <controls:HearthIcon Data="{StaticResource IconDownload}" Size="14"/>
+                            <TextBlock x:Name="GetFilesText" Text="Get the missing files" FontSize="13" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
                     <Button x:Name="ShowFileBtn" Theme="{StaticResource HearthPill}" IsVisible="False" Click="ShowFileBtn_Click"
                             ToolTip.Tip="Show the saved clip in its folder">
                         <StackPanel Orientation="Horizontal" Spacing="7">
