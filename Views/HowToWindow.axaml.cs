@@ -588,7 +588,7 @@ public partial class HowToWindow : Window
             """
             Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The rail down the left of the Lightbox shows the newest seven; the album icon at its top (also in the More menu, "Album") opens the whole album. Point at a picture to see its description, date and model.
 
-            The Album window shows everything, newest first, under Today, Yesterday, Earlier this week, and then by month. More appear as you scroll. Show All, only Pictures, only Clips, or your Favorites. Point at a picture for its buttons: the star keeps it as a favorite, the chat bubble puts it in your chat message so you can ask the model about it, and the bin moves it to the Recycle Bin (you can bring it back from there). Right-click for the same, and "Show in folder." Click a picture to open it in the Lightbox, or a clip to open it in the Video Studio. "Open folder" opens the album folder itself.
+            The Album window shows everything, newest first, under Today, Yesterday, Earlier this week, and then by month. More appear as you scroll. Show All, only Pictures, only Clips, or your Favorites. Point at a picture for its buttons: the star keeps it as a favorite, the chat bubble puts it in your chat message so you can ask the model about it, and the bin moves it to the Recycle Bin (you can bring it back from there). Right-click for the same, "Show in folder," and for a clip "Save as MP4." Click a picture to open it in the Lightbox, or a clip to open it in the Video Studio. "Open folder" opens the album folder itself.
 
             Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps. Video Studio clips are saved in the same folder and show in the album too, with a small play mark: click one and it opens in the Video Studio as a take, ready to play or continue.
 
@@ -632,7 +632,9 @@ public partial class HowToWindow : Window
 
             Describing the clip: under "What happens?", say how things look, then what happens, in order. One or two actions suit a few seconds. With prompt enhancement on, a sparkle note shows your words will be expanded first; see "Prompt Enhancement."
 
-            Takes: each time you press "Film it," a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), "Reuse words" (put its description back in the box), show the file, or delete it (it goes to the Recycle Bin). Every take is saved in your album folder, as an animated picture (or, with sound, a .avi video), with its description beside it, and older clips in the album open as takes again.
+            Takes: each time you press "Film it," a new take appears on the right, so you can compare tries. Under the chosen take: Keep going, Last frame (start a new clip from its last frame), "Reuse words" (put its description back in the box), "Save as MP4", show the file, or delete it (it goes to the Recycle Bin).
+
+            Save as MP4 makes a copy as an MP4 video, with its sound: the kind phones, chat apps and websites play. Choose where to save it (Videos to begin with). It's made with Windows' own video maker, takes a few seconds, and needs nothing extra (on Windows N editions, Microsoft's free Media Feature Pack adds it). Every take is saved in your album folder, as an animated picture (or, with sound, a .avi video), with its description beside it, and older clips in the album open as takes again.
 
             The player: play and pause, a frame back or forward, drag along the bar, loop, and 0.5×, 1× or 2× speed. Marks on the bar show where Keep going joined clips.
 

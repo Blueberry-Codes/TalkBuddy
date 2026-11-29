@@ -2582,6 +2582,52 @@ Check("The feature dock: Pictures, Video, Souls and Settings beside the journal,
     main.Close(); Drain();
 });
 
+Check("Save as MP4: a clip with sound becomes an H.264 + AAC MP4, a WebP one becomes video only, and nothing half-made is left", () =>
+{
+    using var f = new Fixture();
+    byte[] Jpeg(int i) { using var b = new SkiaSharp.SKBitmap(96, 64); b.Erase(new SkiaSharp.SKColor((byte)(i * 9), 80, 160)); using var img = SkiaSharp.SKImage.FromBitmap(b); return img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 85).ToArray(); }
+    var avi = System.IO.Path.Combine(f.Root, "talkbuddy_video_test.avi");
+    File.WriteAllBytes(avi, new AviClip { Width = 96, Height = 64, Fps = 24, Frames = Enumerable.Range(0, 24).Select(Jpeg).ToList(), Sound = new byte[48000 * 4] }.Write());
+    var bitmaps = Enumerable.Range(0, 16).Select(i => { var b = new SkiaSharp.SKBitmap(96, 64); b.Erase(new SkiaSharp.SKColor(200, (byte)(i * 12), 40)); return b; }).ToList();
+    var webp = System.IO.Path.Combine(f.Root, "talkbuddy_video_test.webp");
+    File.WriteAllBytes(webp, AnimatedWebpWriter.Write(bitmaps, 63));
+    foreach (var b in bitmaps) b.Dispose();
+    Require(ClipExport.FpsOf(webp) == 16, $"63 ms frames read as 16 fps: {ClipExport.FpsOf(webp)}");
+
+    // The boxes at the top of an MP4 file, and how many tracks it holds
+    (string[] Top, int Tracks) Boxes(string path)
+    {
+        var data = File.ReadAllBytes(path);
+        var top = new List<string>(); int at = 0, tracks = 0;
+        while (at + 8 <= data.Length)
+        {
+            long size = (data[at] << 24) | (data[at + 1] << 16) | (data[at + 2] << 8) | data[at + 3];
+            var kind = Encoding.ASCII.GetString(data, at + 4, 4);
+            top.Add(kind);
+            if (kind == "moov") for (int i = at + 8; i + 4 <= at + size; i++) if (data[i] == 't' && data[i + 1] == 'r' && data[i + 2] == 'a' && data[i + 3] == 'k') tracks++;
+            if (size < 8) break;
+            at += (int)size;
+        }
+        return (top.ToArray(), tracks);
+    }
+
+    var withSound = System.IO.Path.Combine(f.Root, "with sound.mp4");
+    double last = 0;
+    Pump(ClipExport.ExportAsync(avi, withSound, new Progress<double>(p => last = p)));
+    var (top, tracks) = Boxes(withSound);
+    Require(top.FirstOrDefault() == "ftyp" && top.Contains("moov") && top.Contains("mdat") && tracks == 2, $"An MP4 with picture and sound: {string.Join(",", top)}, {tracks} tracks");
+
+    var silent = System.IO.Path.Combine(f.Root, "silent.mp4");
+    Pump(ClipExport.ExportAsync(webp, silent));
+    (top, tracks) = Boxes(silent);
+    Require(top.FirstOrDefault() == "ftyp" && tracks == 1, $"A WebP clip gives a picture-only MP4: {tracks} track(s)");
+
+    using var stop = new CancellationTokenSource(); stop.Cancel();
+    var stopped = System.IO.Path.Combine(f.Root, "stopped.mp4");
+    try { Pump(ClipExport.ExportAsync(avi, stopped, null, stop.Token)); } catch (OperationCanceledException) { }
+    Require(!File.Exists(stopped) && !Directory.GetFiles(f.Root, "*.making.mp4").Any(), "A stopped export leaves nothing behind.");
+});
+
 Check("The Album shows every picture and clip by date, more as it scrolls, with favorites, filters, delete and ask-about", () =>
 {
     using var f = new Fixture();

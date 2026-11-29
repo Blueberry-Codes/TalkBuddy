@@ -7,6 +7,8 @@
     <RootNamespace>TalkBuddy</RootNamespace>
     <AssemblyName>TalkBuddy</AssemblyName>
     <Version>0.92.0</Version>
+    <!-- Helpers/Mp4Writer.cs calls Windows' Media Foundation through its function tables -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Avalonia's source generator needs this -->
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Assembly info is generated from <Version> (the window shows it); no hand-written AssemblyInfo exists -->

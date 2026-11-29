@@ -103,6 +103,45 @@ public static class AnimatedFrames
         return frames;
     }
 
+    /// <summary>
+    /// A clip's frames one at a time (for saving it as an MP4): only the current frame and the one it builds on are
+    /// in memory. Each bitmap is disposed once the next is asked for, so use it before moving on.
+    /// </summary>
+    public static IEnumerable<SKBitmap> EachFrame(byte[] data)
+    {
+        if (AviClip.IsAvi(data))
+        {
+            foreach (var jpeg in AviClip.Read(data).Frames)
+            {
+                using var bmp = SKBitmap.Decode(jpeg);
+                if (bmp is not null) yield return bmp;
+            }
+            yield break;
+        }
+        using var codec = SKCodec.Create(new MemoryStream(data));
+        if (codec is null) yield break;
+        var info = new SKImageInfo(codec.Info.Width, codec.Info.Height, SKColorType.Rgba8888, SKAlphaType.Premul);
+        var frameInfo = codec.FrameInfo;
+        int count = Math.Max(1, codec.FrameCount);
+        SKBitmap? prev = null; int prevIndex = -1;
+        try
+        {
+            for (int i = 0; i < count; i++)
+            {
+                var bmp = new SKBitmap(info);
+                int required = i < frameInfo.Length ? frameInfo[i].RequiredFrame : -1;
+                if (required >= 0 && required != prevIndex) required = -1;
+                if (required >= 0) prev!.CopyTo(bmp);
+                var result = codec.GetPixels(info, bmp.GetPixels(), new SKCodecOptions(i, required));
+                if (result is not (SKCodecResult.Success or SKCodecResult.IncompleteInput)) { bmp.Dispose(); break; }
+                prev?.Dispose();
+                prev = bmp; prevIndex = i;
+                yield return bmp;
+            }
+        }
+        finally { prev?.Dispose(); }
+    }
+
     /// <summary>The last frame of a clip as a PNG (where "Keep going" starts the next part), or null.</summary>
     public static byte[]? LastFramePng(byte[] data)
     {

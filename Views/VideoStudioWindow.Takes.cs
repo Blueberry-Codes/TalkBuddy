@@ -154,6 +154,12 @@ public partial class VideoStudioWindow
                     reuse.Click += (_, _) => ReuseWords(take);
                     actions.Children.Add(reuse);
                 }
+                if (ClipExport.Available)
+                {
+                    var mp4 = SmallPill("IconDownload", "Save as MP4", "Save this take as an MP4 video (with its sound): plays on phones, in chat apps and on websites", on: false);
+                    mp4.Click += async (_, _) => await SaveMp4Async(take.Path);
+                    actions.Children.Add(mp4);
+                }
                 actions.Children.Add(show); actions.Children.Add(del);
                 card.Children.Add(actions);
 
@@ -198,6 +204,42 @@ public partial class VideoStudioWindow
         };
         ToolTip.SetTip(b, tip);
         return b;
+    }
+
+    private bool _savingMp4;
+
+    /// <summary>"Save as MP4": asks where (Videos to start with), then writes it in the background.</summary>
+    private async Task SaveMp4Async(string clipPath)
+    {
+        if (_savingMp4) { SetStatus("Already saving an MP4; one moment."); return; }
+        if (!File.Exists(clipPath)) { SetStatus("That take's file isn't there any more."); return; }
+        var target = await AskMp4Path(this, clipPath);
+        if (target is null) return;
+        _savingMp4 = true;
+        try
+        {
+            SetStatus("Saving as MP4…");
+            await ClipExport.ExportAsync(clipPath, target, new Progress<double>(p => SetStatus($"Saving as MP4… {p:P0}")));
+            SetStatus($"Saved {Path.GetFileName(target)} in {Path.GetDirectoryName(target)}.");
+        }
+        catch (Exception ex) { SetStatus("Couldn't save the MP4. " + ex.Message); }
+        finally { _savingMp4 = false; }
+    }
+
+    /// <summary>Where to save an MP4: a save dialog starting in Videos, named after the clip. Null when cancelled.</summary>
+    internal static async Task<string?> AskMp4Path(TopLevel owner, string clipPath)
+    {
+        var videos = await owner.StorageProvider.TryGetWellKnownFolderAsync(Avalonia.Platform.Storage.WellKnownFolder.Videos);
+        var file = await owner.StorageProvider.SaveFilePickerAsync(new Avalonia.Platform.Storage.FilePickerSaveOptions
+        {
+            Title = "Save the clip as an MP4",
+            SuggestedFileName = Path.GetFileNameWithoutExtension(clipPath) + ".mp4",
+            DefaultExtension = "mp4",
+            FileTypeChoices = [new Avalonia.Platform.Storage.FilePickerFileType("MP4 video") { Patterns = ["*.mp4"] }],
+            SuggestedStartLocation = videos,
+            ShowOverwritePrompt = true,
+        });
+        return file?.TryGetLocalPath();
     }
 
     private void DeleteTake(Take take)
@@ -300,7 +342,7 @@ public partial class VideoStudioWindow
         {
             using var codec = SkiaSharp.SKCodec.Create(path);
             int ms = codec?.FrameInfo is { Length: > 0 } info ? info[0].Duration : 0;
-            return ms > 0 ? 1000.0 / ms : null;
+            return ms > 0 ? ClipExport.Tidy(1000.0 / ms) : null;
         }
         catch { return null; }
     }

@@ -337,6 +337,7 @@ public partial class AlbumWindow : Window
         menu.Opening += (_, _) => fav.Header = IsFavorite(item.Path) ? "Take out of favorites" : "Keep as a favorite";
         menu.Items.Add(fav);
         if (!item.Clip && AskAboutRequested is not null) Add("Ask about it in chat", () => AskAbout(item));
+        if (item.Clip && ClipExport.Available) Add("Save as MP4…", () => _ = SaveMp4Async(item));
         Add("Show in folder", () => ShowInFolder(item.Path));
         menu.Items.Add(new Separator());
         Add("Move to the Recycle Bin", () => Delete(item));
@@ -425,6 +426,24 @@ public partial class AlbumWindow : Window
         }
         RefreshCounts();
         MaybePlaceMore();
+    }
+
+    private bool _savingMp4;
+
+    private async Task SaveMp4Async(Item item)
+    {
+        if (_savingMp4) { StatusText.Text = "Already saving an MP4; one moment."; return; }
+        var target = await VideoStudioWindow.AskMp4Path(this, item.Path);
+        if (target is null) return;
+        _savingMp4 = true;
+        try
+        {
+            StatusText.Text = "Saving as MP4…";
+            await ClipExport.ExportAsync(item.Path, target, new Progress<double>(p => StatusText.Text = $"Saving as MP4… {p:P0}"));
+            StatusText.Text = $"Saved {Path.GetFileName(target)}.";
+        }
+        catch (Exception ex) { StatusText.Text = "Couldn't save the MP4. " + ex.Message; }
+        finally { _savingMp4 = false; }
     }
 
     private void ShowInFolder(string path)
