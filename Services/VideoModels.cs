@@ -8,7 +8,7 @@ using TalkBuddy.Models;
 namespace TalkBuddy.Services;
 
 /// <summary>
-/// Video models for "Bring to life" and the Video Studio, and the helper files each one needs.
+/// Video models for the Video Studio, and the helper files each one needs.
 /// Video models live in their own folder (<see cref="AppSettings.VideoModelsFolder"/>, or a "Video"
 /// folder next to the picture models); their text encoder and VAE come from the same folders the
 /// Lightbox uses. TalkBuddy knows the Wan family (2.1 and 2.2, tested with Wan 2.2 TI2V 5B on an RTX 5070), and
@@ -39,7 +39,7 @@ public static class VideoModels
         catch { return []; }
     }
 
-    /// <summary>What a video model needs, and the files found for it (Bring to life).</summary>
+    /// <summary>What a Wan video model needs, and the files found for it.</summary>
     public sealed record Plan(string ModelPath, string Family, string Vae, string TextEncoder,
         int FrameStep, double Fps, int LongSide, int Steps, double Cfg, double FlowShift, string Missing)
     {

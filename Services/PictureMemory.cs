@@ -7,7 +7,7 @@ namespace TalkBuddy.Services;
 
 /// <summary>
 /// Load balancing between the chat model and a picture or video model: one rule, used by /picture,
-/// the Lightbox and Bring to life, for whether the chat model should step aside while painting.
+/// the Lightbox and the Video Studio, for whether the chat model should step aside while painting.
 /// </summary>
 public static class PictureMemory
 {

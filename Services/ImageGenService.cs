@@ -850,7 +850,7 @@ public class ImageGenService : IDisposable
     public int EngineIdleReleaseSeconds { get; set; } = -1;
 
     /// <summary>
-    /// Stops the picture engine and frees its graphics memory (for "Bring to life", which runs a video
+    /// Stops the picture engine and frees its graphics memory (for the Video Studio, which runs a video
     /// model in its own engine). The next picture simply starts it again.
     /// </summary>
     public void ReleaseEngine()

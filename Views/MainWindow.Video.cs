@@ -113,7 +113,7 @@ public partial class MainWindow
         if (!_isIdle) return "Chat is replying. Film when the reply is done, or stop it.";
         if (_loadingChatModel) return "A chat model is loading. Film when it's ready.";
         if (_soulSampleActive) return "A soul is saying hello. Film in a moment.";
-        if (StudioIsWorking) return "The Lightbox is busy (painting, or Bring to life is filming). Film when it's done.";
+        if (StudioIsWorking) return "The Lightbox is busy painting. Film when it's done.";
         return null;
     }
 

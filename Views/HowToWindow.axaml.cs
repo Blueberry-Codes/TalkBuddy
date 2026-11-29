@@ -29,7 +29,7 @@ public partial class HowToWindow : Window
             • Chat by typing, or talk out loud and hear the replies read back.
             • Give TalkBuddy a personality, called a soul, or forge one of your own.
             • Make and change pictures in the Lightbox, or right in the chat with /picture.
-            • Make short video clips in the Video Studio ("Video" on the left, or type /video), or turn a picture into a moving one with Bring to life.
+            • Make short video clips in the Video Studio ("Video" on the left, or type /video), or turn a picture into a moving one with "Bring to life" under any picture in the Lightbox (it opens the Video Studio with that picture).
             • Attach documents and ask about them.
             • Keep notes TalkBuddy can use across conversations in "What I remember."
             • Let TalkBuddy work with files in one folder you choose, with Tools.
@@ -439,7 +439,7 @@ public partial class HowToWindow : Window
             • "Simple" at the top left hides the Advanced options for a cleaner screen.
             • Under the prompt: "history," "keep prompt," "library," "styles" and "enhance." Beside it: Advanced (size, sampler, seed and more) and Develop.
 
-            Under a finished picture: "Edit this picture," "Bring to life" and "Video Studio." After an edit: "Show before," "Edit this result," "Bring to life" and "Video Studio." The floppy disk on the print saves a copy somewhere else.
+            Under a finished picture: "Edit this picture," "Bring to life" (the Video Studio opens with the picture) and "Ask about it" (the picture goes into your chat message). After an edit: "Show before," "Edit this result," "Bring to life" and "Ask about it." The floppy disk on the print saves a copy somewhere else.
 
             Pictures need their own model, separate from chat models. See "Choosing a Picture Model." A graphics card makes a very big difference: a picture takes seconds on a good card and minutes without one.
             """),
@@ -668,21 +668,14 @@ public partial class HowToWindow : Window
 
             Getting the helper files: when the online helper is installed (and "Stay completely offline" is off), each model that needs files has a Get button, and the banner above the shapes offers to get the missing files too. It opens the helper with a downloader ready for each file; nothing downloads until you press Download. Come back to the studio and it finds them by itself. The video models themselves come from the helper's Browse or Link (see "Downloading Models").
 
-            Bring to life in the Lightbox uses Wan models only; everything else films in the Video Studio.
+            "Bring to life" under a Lightbox picture opens the Video Studio on "From a picture" with that picture, with whichever model you choose.
             """),
 
         ["Bring to Life"] = new("Bring to Life",
             """
-            "Bring to life" is the quick way to turn a picture into a short moving clip. Click it under any finished picture in the Lightbox. For more choices (sizes, takes, other models), use "Video Studio" instead.
+            "Bring to life" turns a picture into a short moving clip. Click it under any finished picture in the Lightbox (or open a picture from your album there first), and the Video Studio opens on "From a picture" with that picture as the start.
 
-            Describe what should happen ("the fox wakes up, stretches and looks around while snow falls"), choose a length (2, 3 or 5 seconds), and start. The clip plays on a loop when it's done and is saved as an animated picture in your album folder; "Show file" opens it there.
-
-            It takes about a minute and a half for 2 seconds on a 12 GB graphics card, longer for 5 seconds. The chat model rests while the clip is made (unless Settings say Never) and comes back with your next message, or when the Lightbox closes.
-
-            What it needs:
-            • The built-in picture engine (the online helper installs it: "Picture engine").
-            • A Wan video model, such as Wan 2.2 TI2V 5B (about 5 GB), in your video folder: a "Video" folder next to your picture models folder. It uses the Video Studio's last Wan model, or the first one it finds.
-            • That model's VAE and the UMT5 text encoder. The window says exactly which files are missing, and "Get the missing files" asks the online helper to fetch them; come back when they're done and Bring to life picks them up.
+            Describe what should happen ("the fox wakes up, stretches and looks around while snow falls"), choose a length and size, and press "Film it." The clip plays when it's done, is saved in your album, and can be kept going, filmed again as another take, or saved as an MP4. See "Video Studio" for everything it can do, and "Video Models" for what to download.
             """),
 
         // ── Settings ────────────────────────────────────────────────────────
@@ -897,9 +890,6 @@ public partial class HowToWindow : Window
 
             The Video Studio won't film
             Check the "Filming with" menu: a model marked "Needs files" says which, and "Also in the folder" explains files that can't film at all. LTX-2.3 needs Gemma 3 12B; a Gemma 4 file won't work with it.
-
-            Bring to life won't start
-            It needs the built-in picture engine, a Wan video model in your video folder, and that model's VAE and UMT5 text encoder. The window says which are missing. See "Bring to Life."
 
             Errors in the Lightbox end with where the full log is; see "Health Check and Logs."
             """),

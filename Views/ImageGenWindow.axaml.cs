@@ -26,15 +26,12 @@ public partial class ImageGenWindow : Window
     private readonly Action _reloadSettings;
     private bool _enhancing;
     private bool _reloadingChat;
-    public bool IsUsingInference => _busy || _enhancing || _reloadingChat || _motionBusy;
+    public bool IsUsingInference => _busy || _enhancing || _reloadingChat;
     public bool IsClosed { get; private set; }
     public event Action? InferenceStateChanged;
-    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); _motion?.CancelWork(); }
+    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); }
 
-    // ── Bring to life (video) ─────────────────────────────────────────────
-
-    private MotionWindow? _motion;
-    private bool _motionBusy;
+    // ── Video ───────────────────────────────────────────────────────────────
 
     /// <summary>Why painting must wait for other work on the graphics card (the Video Studio), or null.</summary>
     public Func<string?>? OtherGpuWork { get; set; }
@@ -71,8 +68,8 @@ public partial class ImageGenWindow : Window
 
     private void VideoStudioBtn_Click(object? sender, RoutedEventArgs e) => OpenVideoStudioRequested?.Invoke(null);
 
-    /// <summary>"Video Studio" under a finished picture: the studio opens with this picture to start from.</summary>
-    private void PictureToVideoStudioBtn_Click(object? sender, RoutedEventArgs e)
+    /// <summary>The picture on the print goes to the Video Studio to start a clip from (Bring to life).</summary>
+    private void HandPictureToVideoStudio()
     {
         if (_lastBitmap is null) { OpenVideoStudioRequested?.Invoke(null); return; }
         try
@@ -113,62 +110,12 @@ public partial class ImageGenWindow : Window
         catch (Exception ex) { ImgStatus.Text = "Couldn't hand the picture over: " + ex.Message; }
     }
 
-    private void BringToLifeBtn_Click(object? sender, RoutedEventArgs e)
-    {
-        if (Helpers.ToolWindows.Bring(_motion)) return;
-        if (_busy || _lastBitmap is null) return;
-        string source;
-        try
-        {
-            var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
-            Directory.CreateDirectory(dir);
-            source = Path.Combine(dir, "bring-to-life-source.png");
-            _lastBitmap.Save(source, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-        }
-        catch (Exception ex) { ImgStatus.Text = "Couldn't prepare the picture: " + ex.Message; return; }
-
-        var motion = new MotionWindow(_settings, source, _saveSettings, PrepareGpuForVideoAsync, busy =>
-        {
-            _motionBusy = busy;
-            InferenceStateChanged?.Invoke();
-            RefreshChatAvailability();
-        }, GenerationsFolderPath)
-        {
-            GetHelperFilesRequested = CanGetHelperFiles?.Invoke() == true ? GetHelperFilesRequested : null,
-        };
-        _motion = motion;
-        // An ordinary window, so the Lightbox stays usable while a clip is made (it won't paint
-        // while the video has the graphics card; Generate says so)
-        motion.Closed += (_, _) =>
-        {
-            if (ReferenceEquals(_motion, motion)) _motion = null;
-            if (!IsClosed) RefreshAlbum();
-        };
-        Helpers.ToolWindows.Show(motion, this);
-    }
-
     /// <summary>
-    /// Video needs the whole graphics card: stop the Lightbox's picture engine, and pause the chat model
-    /// (it comes back when the Lightbox closes, the same as after a Low VRAM picture).
+    /// "Bring to life": the picture goes to the Video Studio's "From a picture" tab, where it's filmed (one place for
+    /// every clip: sizes, lengths, models, takes, sound, MP4).
     /// </summary>
-    private async Task PrepareGpuForVideoAsync()
-    {
-        // Never mid-work: letting go of the engine (or the chat model) under a running job breaks it, and with the
-        // classic engine can take TalkBuddy down. Bring to life shows the reason and waits.
-        if (_busy || _enhancing || _reloadingChat)
-            throw new InvalidOperationException("The Lightbox is busy. Press Bring to life again when it's done.");
-        if (_chatBusy())
-            throw new InvalidOperationException("Chat is replying. Press Bring to life again when the reply has finished.");
-        if (OtherGpuWork?.Invoke() is { } other)
-            throw new InvalidOperationException(other);
-        _imgGen.ReleaseEngine();
-        // Video needs the whole card, so the chat model pauses unless Settings say Never.
-        if (_llmBackend?.IsModelLoaded == true && _settings.PauseChatWhilePainting != "Never")
-        {
-            await Task.Run(() => _llmBackend.UnloadModel());
-            _llmWasUnloadedThisSession = true;
-        }
-    }
+    private void BringToLifeBtn_Click(object? sender, RoutedEventArgs e) => HandPictureToVideoStudio();
+
     public void SetChatBackend(ILocalModelBackend? backend)
     {
         if (IsUsingInference)
@@ -265,10 +212,9 @@ public partial class ImageGenWindow : Window
         // throw it away, and don't cancel this close: that would cancel the app's exit too.
         bool appClosing = e.CloseReason is WindowCloseReason.OwnerWindowClosing or WindowCloseReason.ApplicationShutdown
                           || Helpers.ToolWindows.IsClosingWithApp(this);
-        _motion?.Close();   // Bring to life belongs to this Lightbox picture; it stops with it
         if (!appClosing && _llmWasUnloadedThisSession && _llmBackend != null
             && !_llmBackend.IsModelLoaded && !string.IsNullOrEmpty(_settings.LastModelPath)
-            && !_busy && !_chatBusy() && !_motionBusy && !_enhancing)   // a video still letting go of the card, or an enhance waking it: chat wakes on its own
+            && !_busy && !_chatBusy() && !_enhancing)   // an enhance still waking it: chat wakes on its own
         {
             // Reload the chat model before closing so the main chat window is ready immediately
             e.Cancel = true;
@@ -1276,7 +1222,7 @@ public partial class ImageGenWindow : Window
     {
         bool chatBusy = _chatBusy();
         bool videoBusy = OtherGpuWork?.Invoke() is not null;
-        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !_motionBusy && !videoBusy);
+        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !videoBusy);
         EnhanceBtn.IsEnabled = _enhancing || (!chatBusy && !IsUsingInference && !videoBusy);   // while enhancing it stops
         if (chatBusy && !IsUsingInference)
             ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
@@ -1297,11 +1243,6 @@ public partial class ImageGenWindow : Window
         if (_chatBusy() || _enhancing || _reloadingChat)
         {
             ImgStatus.Text = "Wait for the current reply to finish or stop it before generating. Browsing options is available now.";
-            return;
-        }
-        if (_motionBusy)
-        {
-            ImgStatus.Text = "Bring to life is making a video with the graphics card. You can paint again when it's done.";
             return;
         }
         if (OtherGpuWork?.Invoke() is { } videoWork) { ImgStatus.Text = videoWork; return; }

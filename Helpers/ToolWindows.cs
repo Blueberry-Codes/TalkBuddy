@@ -8,7 +8,7 @@ using Avalonia.Threading;
 namespace TalkBuddy.Helpers;
 
 /// <summary>
-/// Tool windows (Settings, Souls, the Lightbox, Memory, Help, Bring to life...) open as ordinary
+/// Tool windows (Settings, Souls, the Lightbox, the Album, Memory, Help...) open as ordinary
 /// windows: never modal, never owned, each with its own taskbar button. Every window behind them
 /// stays usable, and none of them is pinned on top of another. They open centred over the window
 /// that asked for them, kept on that window's screen.

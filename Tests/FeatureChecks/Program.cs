@@ -1432,55 +1432,21 @@ Check("Video models: Wan gets its own VAE and encoder, clips follow 4n+1 frames,
     Require(VideoModels.PlanFor(System.IO.Path.Combine(video, "mystery-video.gguf"), settings) is null, "Unknown families aren't guessed.");
 });
 
-Check("Bring to life explains what's missing and asks for a description first", () =>
+Check("Bring to life hands the Lightbox's picture to the Video Studio (one place for every clip)", () =>
 {
     using var f = new Fixture();
-    var png = WritePng(f, "picture.png", 640, 480);
-    var settings = new AppSettings { ImageModelsFolder = System.IO.Path.Combine(f.Root, "NoPictures") };
-    var busy = new List<bool>();
-    var window = new MotionWindow(settings, png, () => { }, () => Task.CompletedTask, busy.Add, f.Root);
-    window.Show(); Drain();
-    var note = Find<TextBlock>(window, "ModelNote").Text ?? "";
-    Require(!Find<AButton>(window, "GoBtn").IsEnabled, "Bring to life must wait for a video model and the engine.");
-    Require(note.Contains("No video model") || note.Contains("picture engine"), $"Unexpected note: {note}");
-    Require(Find<Image>(window, "StageImage").Source is not null, "The picture should be shown.");
-    Click(Find<AButton>(window, "Len5"));
-    Require(Find<AButton>(window, "Len5").Theme == window.FindResource("HearthChipOn"), "The chosen length should light up.");
-    Require(busy.Count == 0, "Nothing should be reported busy before starting.");
-    window.Close();
-
-    // A Wan model missing its text encoder: the Get button asks the online helper for exactly that (needs the engine installed)
-    if (PictureEngineHost.FindServer() is not null)
-    {
-        string Dir(string name) { var d = System.IO.Path.Combine(f.Root, name); Directory.CreateDirectory(d); return d; }
-        var video = Dir("Video"); var vae = Dir("VAE"); var te = Dir("TE");
-        File.WriteAllText(System.IO.Path.Combine(video, "Wan2.2-TI2V-5B-Q8_0.gguf"), "x");
-        File.WriteAllText(System.IO.Path.Combine(vae, "wan2.2_vae.safetensors"), "x");
-        var wanSettings = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te };
-        var asked = new List<(IReadOnlyList<string> Ids, string Model)>();
-        var wan = new MotionWindow(wanSettings, png, () => { }, () => Task.CompletedTask, _ => { }, f.Root)
-        {
-            GetHelperFilesRequested = (ids, model) => asked.Add((ids, model)),
-        };
-        wan.Show(); Drain();
-        var get = Find<AButton>(wan, "GetFilesBtn");
-        Require(get.IsVisible && !Find<AButton>(wan, "GoBtn").IsEnabled && (Find<TextBlock>(wan, "ModelNote").Text ?? "").Contains("UMT5"),
-            "A missing helper file is named, with a Get button: " + Find<TextBlock>(wan, "ModelNote").Text);
-        Click(get);
-        Require(asked.Count == 1 && asked[0].Ids.SequenceEqual(["umt5"]), "Get asks the online helper for the missing file.");
-        wan.Close(); Drain();
-        var noHelper = new MotionWindow(wanSettings, png, () => { }, () => Task.CompletedTask, _ => { }, f.Root);
-        noHelper.Show(); Drain();
-        Require(!Find<AButton>(noHelper, "GetFilesBtn").IsVisible, "Without the online helper, no Get button.");
-        noHelper.Close(); Drain();
-    }
-
-    using var bmp = new SkiaSharp.SKBitmap(8, 8);
-    bmp.Erase(SkiaSharp.SKColors.Coral);
-    using var webp = SkiaSharp.SKImage.FromBitmap(bmp).Encode(SkiaSharp.SKEncodedImageFormat.Webp, 90);
-    var frames = TalkBuddy.Helpers.AnimatedFrames.Decode(webp.ToArray());
-    Require(frames.Count == 1 && frames[0].Picture.PixelSize.Width == 8, "A still WebP decodes to one frame.");
-    Require(TalkBuddy.Helpers.AnimatedFrames.Decode([1, 2, 3]).Count == 0, "Garbage decodes to nothing, not a crash.");
+    var handed = new List<string?>();
+    var lightbox = new ImageGenWindow(new AppSettings { GenerationsFolder = System.IO.Path.Combine(f.Root, "Album") }, imgGen: new ImageGenService(),
+        saveSettings: () => { }, reloadSettings: () => { }) { OpenVideoStudioRequested = handed.Add };
+    lightbox.Show(); Drain();
+    var picture = WritePng(f, "made.png", 320, 200);
+    lightbox.ShowAlbumPicture(picture); Drain();
+    var bring = Find<AButton>(lightbox, "BringToLifeBtn");
+    Require(bring.IsVisible && lightbox.GetVisualDescendants().OfType<AButton>().All(b => b.Name != "PictureToVideoStudioBtn"),
+        "Under a picture: one Bring to life button, no separate Video Studio one.");
+    Click(bring);
+    Require(handed.Count == 1 && handed[0] is { } path && File.Exists(path), "Bring to life asks for the Video Studio with the picture.");
+    lightbox.Close(); Drain();
 });
 
 Check("Animated WebP: TalkBuddy's own writer reads back, and Keep going joins clips without repeating the shared frame", () =>
