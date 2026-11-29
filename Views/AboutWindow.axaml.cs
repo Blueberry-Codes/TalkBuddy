@@ -20,4 +20,14 @@ public partial class AboutWindow : Window
     }
 
     private void CloseBtn_Click(object? sender, RoutedEventArgs e) => Close();
+
+    /// <summary>The notices file that travels next to TalkBuddy.exe, opened in the usual text viewer.</summary>
+    internal static string NoticesPath =>
+        Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory, "THIRD-PARTY-NOTICES.txt");
+
+    private void LicencesBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(NoticesPath) { UseShellExecute = true }); }
+        catch { LicencesBtn.Content = "Licences: see THIRD-PARTY-NOTICES.txt next to TalkBuddy"; }
+    }
 }

@@ -45,7 +45,7 @@ function Write-Step($text) { Write-Host "== $text" -ForegroundColor Cyan }
 function Get-NewestInstall($folder, $exe) {
     if (-not (Test-Path $folder)) { return $null }
     Get-ChildItem $folder -Directory |
-        Where-Object { -not $_.Name.EndsWith('.installing') -and (Test-Path (Join-Path $_.FullName $exe)) } |
+        Where-Object { -not $_.Name.Contains('.installing') -and (Test-Path (Join-Path $_.FullName $exe)) } |
         Sort-Object LastWriteTime -Descending | Select-Object -First 1
 }
 
@@ -107,6 +107,7 @@ Write-Step "Tidying"
 Get-ChildItem $out -Recurse -Filter *.pdb | Remove-Item
 if (-not (Test-Path (Join-Path $out 'Souls\default.md'))) { throw "The Souls folder is missing from the package." }
 if (-not (Test-Path (Join-Path $out 'TalkBuddy.exe'))) { throw "TalkBuddy.exe is missing from the package." }
+if (-not (Test-Path (Join-Path $out 'THIRD-PARTY-NOTICES.txt')) -or -not (Test-Path (Join-Path $out 'Licenses\LGPL-2.1.txt'))) { throw "The licence notices are missing from the package." }
 if (-not $Offline -and -not (Test-Path (Join-Path $out 'TalkBuddyOnline.exe'))) { throw "TalkBuddyOnline.exe is missing from the package." }
 
 $size = (Get-ChildItem $out -Recurse -File | Measure-Object Length -Sum).Sum

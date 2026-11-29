@@ -45,6 +45,9 @@
 
   <!-- Soul files -->
   <ItemGroup>
+    <None Update="LICENSE;THIRD-PARTY-NOTICES.txt;Licenses\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
     <None Update="Souls\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

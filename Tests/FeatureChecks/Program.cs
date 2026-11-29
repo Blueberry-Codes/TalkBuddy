@@ -2582,6 +2582,20 @@ Check("The feature dock: Pictures, Video, Souls and Settings beside the journal,
     main.Close(); Drain();
 });
 
+Check("The open-source notices travel with TalkBuddy, with every licence text they name", () =>
+{
+    var dir = AppContext.BaseDirectory;
+    var notices = System.IO.Path.Combine(dir, "THIRD-PARTY-NOTICES.txt");
+    Require(File.Exists(notices) && File.Exists(System.IO.Path.Combine(dir, "LICENSE")), "THIRD-PARTY-NOTICES.txt and LICENSE are copied next to TalkBuddy.");
+    var text = File.ReadAllText(notices);
+    var named = System.Text.RegularExpressions.Regex.Matches(text, @"Licenses\\([\w.-]+\.txt)").Select(m => m.Groups[1].Value).Distinct().ToList();
+    Require(named.Count >= 7, $"The notices name the licence files: {string.Join(", ", named)}");
+    foreach (var file in named) Require(File.Exists(System.IO.Path.Combine(dir, "Licenses", file)), "Licenses\\" + file + " is there.");
+    Require(!text.Contains('\u2014'), "No em dashes in the notices.");
+    foreach (var lib in new[] { "HPPH", "OpenAL Soft", "llama.cpp", "stable-diffusion.cpp", "whisper.cpp", "KokoroSharp", "Kokoro-82M", "NAudio", "Avalonia", "Fraunces", "PdfPig" })
+        Require(text.Contains(lib), $"The notices mention {lib}.");
+});
+
 Check("Album thumbnails read only a clip's first frame, and Ollama's redraws go to a progress bar, not the log", () =>
 {
     using var f = new Fixture();

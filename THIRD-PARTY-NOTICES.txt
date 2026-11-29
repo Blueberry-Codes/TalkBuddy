@@ -1,0 +1,164 @@
+TalkBuddy third-party notices
+=============================
+
+TalkBuddy itself is released under the MIT licence (see LICENSE). It is built on
+the work of many open-source projects, listed below with their licences. Full
+licence texts are at the end of this file and in the Licenses folder.
+
+Models you download (chat, picture, video and voice models) are not part of
+TalkBuddy. Each comes with its own licence, shown on the page you download it
+from; it says what you may do with the model and what it makes.
+
+
+1. Included in TalkBuddy and its online helper
+-----------------------------------------------
+
+MIT licence (text in section 4)
+
+  Avalonia UI 12.2 (Avalonia, Desktop, Themes.Fluent, Fonts.Inter, Skia,
+    HarfBuzz, Win32, Native, X11, FreeDesktop, Remote.Protocol, BuildServices)
+    Copyright (c) The AvaloniaUI Project
+    https://github.com/AvaloniaUI/Avalonia
+  MicroCom.Runtime 0.11.7      Copyright (c) 2021 Nikita Tsukanov
+    https://github.com/kekekeks/MicroCom
+  Tmds.DBus.Protocol 0.95.2    Copyright (c) Tom Deseyn
+    https://github.com/tmds/Tmds.DBus
+  SkiaSharp 3.119 and HarfBuzzSharp 8.3 (the .NET parts)
+    Copyright (c) Microsoft Corporation
+    https://github.com/mono/SkiaSharp
+  .NET runtime and libraries (the self-contained release carries them)
+    Copyright (c) .NET Foundation and Contributors
+    https://github.com/dotnet/runtime
+    Its own third-party notices:
+    https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+  CommunityToolkit.HighPerformance 8.4    Copyright (c) .NET Foundation and Contributors
+    https://github.com/CommunityToolkit/dotnet
+  JetBrains.Annotations 2025.2    Copyright (c) 2016-2025 JetBrains s.r.o.
+    https://github.com/JetBrains/JetBrains.Annotations
+  LLamaSharp 0.30 and its backends    Copyright (c) SciSharp STACK
+    https://github.com/SciSharp/LLamaSharp
+  llama.cpp and ggml (inside the LLamaSharp and Whisper.net backends)
+    Copyright (c) 2023-2026 The ggml authors
+    https://github.com/ggml-org/llama.cpp
+  StableDiffusion.NET 7.0 and its backends    Copyright (c) 2024 Darth Affe
+    https://github.com/DarthAffe/StableDiffusion.NET
+  stable-diffusion.cpp (inside the StableDiffusion.NET backends)
+    Copyright (c) 2023 leejet
+    https://github.com/leejet/stable-diffusion.cpp
+  Whisper.net 1.9    Copyright (c) 2024 sandrohanea
+    https://github.com/sandrohanea/whisper.net
+  whisper.cpp (inside Whisper.net's runtime)    Copyright (c) 2023-2026 The ggml authors
+    https://github.com/ggml-org/whisper.cpp
+  KokoroSharp 0.8.5    Copyright (c) Lyrcaxis
+    https://github.com/Lyrcaxis/KokoroSharp
+  ONNX Runtime 1.22    Copyright (c) Microsoft Corporation
+    https://github.com/microsoft/onnxruntime
+    Its own third-party notices: Licenses\onnxruntime-ThirdPartyNotices.txt
+  NAudio 2.2.1 (Core, WinMM)    Copyright (c) 2023 Mark Heath and contributors
+    https://github.com/naudio/NAudio
+  OpenAI .NET 2.15 and System.ClientModel    Copyright (c) 2026 OpenAI; Copyright (c) Microsoft Corporation
+    https://github.com/openai/openai-dotnet
+  Open XML SDK 3.5 (DocumentFormat.OpenXml)    Copyright (c) Microsoft Corporation
+    https://github.com/dotnet/Open-XML-SDK
+  System.Linq.Async and System.Interactive.Async 7.0    Copyright (c) .NET Foundation and Contributors
+    https://github.com/dotnet/reactive
+
+MIT-style ("Old MIT") licence
+
+  HarfBuzz (the native text shaping library)    Copyright (c) Google, Inc. and others
+    https://github.com/harfbuzz/harfbuzz/blob/main/COPYING
+
+BSD 3-clause licence (texts in Licenses\)
+
+  Skia (the native drawing library inside SkiaSharp)    Copyright (c) 2011 Google Inc.
+    https://skia.org    (Licenses\Skia-BSD-3-Clause.txt)
+  ANGLE (Avalonia.Angle.Windows.Natives)    Copyright 2018 The ANGLE Project Authors
+    https://chromium.googlesource.com/angle/angle    (Licenses\ANGLE-LICENSE.txt)
+  Microsoft Edge WebView2 SDK (online helper only)    Copyright (c) Microsoft Corporation
+    https://aka.ms/webview    (Licenses\WebView2-LICENSE.txt, Licenses\WebView2-NOTICE.txt)
+
+Apache License 2.0 (text in Licenses\Apache-2.0.txt)
+
+  PdfPig 0.1.16    Copyright (c) UglyToad and the PdfPig contributors
+    https://github.com/UglyToad/PdfPig
+  MisakiSharp 2.2.0    Copyright (c) Lyrcaxis
+    https://github.com/Lyrcaxis/MisakiSharp
+  NumSharp 0.30.0    Copyright (c) 2021 SciSharp STACK Team
+    https://github.com/SciSharp/NumSharp
+
+GNU Lesser General Public License (text in Licenses\LGPL-2.1.txt)
+
+  These two libraries are separate files next to TalkBuddy (HPPH.dll and
+  soft_oal.dll). You may replace them with your own builds of the same
+  libraries. Their source code is available from the links below.
+
+  HPPH 1.0.0 (used by StableDiffusion.NET), LGPL 2.1 only
+    Copyright (c) 2024 Darth Affe
+    Source: https://github.com/DarthAffe/HPPH
+  OpenAL Soft 1.23.1 (Silk.NET.OpenAL.Soft.Native, used by KokoroSharp),
+    LGPL 2.0 or later (provided here under version 2.1)
+    Copyright (c) the OpenAL Soft authors
+    Source: https://github.com/kcat/openal-soft
+
+SIL Open Font License 1.1 (text in Licenses\OFL-1.1.txt)
+
+  Fraunces    Copyright 2018 The Fraunces Project Authors
+    https://github.com/undercasetype/Fraunces
+  Inter (through Avalonia.Fonts.Inter)    Copyright (c) 2016 The Inter Project Authors
+    https://github.com/rsms/inter
+
+
+2. Downloaded by the online helper, or included in packages that carry them
+---------------------------------------------------------------------------
+
+  llama.cpp's llama-server (the built-in chat engine), MIT licence
+    Copyright (c) 2023-2026 The ggml authors
+    https://github.com/ggml-org/llama.cpp
+  stable-diffusion.cpp's sd-server (the picture and video engine), MIT licence
+    Copyright (c) 2023 leejet
+    https://github.com/leejet/stable-diffusion.cpp
+  NVIDIA CUDA runtime libraries (cudart, cuBLAS, cuBLASLt), which come with
+    the engines' CUDA builds. Distributed under the NVIDIA CUDA Toolkit
+    End User License Agreement, which lists them as redistributable.
+    https://docs.nvidia.com/cuda/eula/
+  Kokoro-82M speaking model, Apache License 2.0
+    Copyright (c) hexgrad
+    https://huggingface.co/hexgrad/Kokoro-82M
+    (converted for KokoroSharp: https://github.com/Lyrcaxis/KokoroSharpBinaries)
+  Whisper listening models, MIT licence
+    Copyright (c) 2022 OpenAI
+    https://github.com/openai/whisper
+    (converted for whisper.cpp: https://huggingface.co/ggerganov/whisper.cpp)
+
+
+3. Microsoft Edge WebView2 Runtime
+----------------------------------
+
+  The online helper's model browser uses the WebView2 Runtime that comes
+  with Windows. It is Microsoft's, under Microsoft's own terms, and is not
+  part of TalkBuddy.
+
+
+4. The MIT licence
+------------------
+
+The MIT licence below applies to each MIT-licensed project above, with that
+project's own copyright line.
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

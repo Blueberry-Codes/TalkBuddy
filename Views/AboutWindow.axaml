@@ -15,7 +15,7 @@
             <TextBlock x:Name="VersionLabel" Text="v0.92.0" FontSize="13" Foreground="{DynamicResource TextMuted}"
                        HorizontalAlignment="Center" Margin="0,4,0,0"/>
 
-            <TextBlock Text="A private AI companion for chatting and making pictures. Everything runs on this computer; your conversations never go to the cloud."
+            <TextBlock Text="A private AI companion for chatting, talking, and making pictures and videos. Everything runs on this computer; your conversations never go to the cloud."
                        FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="15" LineHeight="23"
                        Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center"
                        Margin="0,22,0,22"/>
@@ -24,7 +24,7 @@
                     CornerRadius="16" Padding="18,14">
                 <StackPanel Spacing="8">
                     <TextBlock Text="Built with" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"/>
-                    <TextBlock Text="llama.cpp, LLamaSharp, stable-diffusion.cpp (StableDiffusion.NET), Avalonia UI and the Fraunces typeface."
+                    <TextBlock Text="llama.cpp, LLamaSharp, stable-diffusion.cpp (StableDiffusion.NET), whisper.cpp (Whisper.net), Kokoro (KokoroSharp), NAudio, Avalonia UI and the Fraunces typeface."
                                FontSize="12.5" Foreground="{DynamicResource TextPrimary}" TextWrapping="Wrap"/>
                     <Rectangle Height="1" Fill="{DynamicResource GlassEdge}" Margin="0,4"/>
                     <TextBlock Text="Your data lives in" FontSize="12" FontWeight="SemiBold" Foreground="{DynamicResource TextMuted}"/>
@@ -32,8 +32,11 @@
                 </StackPanel>
             </Border>
 
-            <Button Content="Close" Click="CloseBtn_Click" Theme="{StaticResource HearthPill}"
-                    HorizontalAlignment="Center" Margin="0,20,0,0" Padding="28,0"/>
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,20,0,0">
+                <Button x:Name="LicencesBtn" Content="Open-source licences" Click="LicencesBtn_Click" Theme="{StaticResource HearthPill}"
+                        Padding="18,0" ToolTip.Tip="The projects TalkBuddy is built on, and their licences"/>
+                <Button Content="Close" Click="CloseBtn_Click" Theme="{StaticResource HearthPill}" Padding="28,0"/>
+            </StackPanel>
         </StackPanel>
     </StackPanel>
 </Window>

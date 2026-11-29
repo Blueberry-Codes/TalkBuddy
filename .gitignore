@@ -1,6 +1,8 @@
 /*
 !/.gitignore
 !/LICENSE
+!/THIRD-PARTY-NOTICES.txt
+!/Licenses/
 !/README.md
 !/ROADMAP.md
 !/package.ps1
