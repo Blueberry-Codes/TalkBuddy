@@ -115,7 +115,7 @@
 
                 <!-- ══ Header: back to the Lightbox, title and tabs, the model ══ -->
                 <!-- The last column keeps the chip clear of the window's minimise / maximise / close buttons -->
-                <Grid Grid.Row="0" ColumnDefinitions="*,Auto,*,130" Margin="0,0,0,8">
+                <Grid x:Name="StudioHeader" Grid.Row="0" ColumnDefinitions="*,Auto,*,130" Margin="0,0,0,8">
                     <Button x:Name="LightboxBtn" Grid.Column="0" Theme="{StaticResource HearthPill}" Classes="small" HorizontalAlignment="Left"
                             VerticalAlignment="Top" Margin="0,8,0,0" Click="LightboxBtn_Click" ToolTip.Tip="Open the Lightbox (pictures)">
                         <StackPanel Orientation="Horizontal" Spacing="6">
@@ -149,7 +149,7 @@
                                     </LinearGradientBrush>
                                 </Border.Background>
                             </Border>
-                            <TextBlock Text="Filming with" Foreground="{DynamicResource TextMuted}" FontSize="13" VerticalAlignment="Center"/>
+                            <TextBlock x:Name="FilmingLabel" Text="Filming with" Foreground="{DynamicResource TextMuted}" FontSize="13" VerticalAlignment="Center"/>
                             <TextBlock x:Name="ModelChipText" Text="no video model yet" FontSize="13" FontWeight="SemiBold"
                                        Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center" MaxWidth="170" TextTrimming="CharacterEllipsis"/>
                             <controls:HearthIcon Data="{StaticResource IconChevron}" Size="12" StrokeWidth="2.4" VerticalAlignment="Center"/>
@@ -245,7 +245,7 @@
                                 <StackPanel x:Name="TakesList" Spacing="6"/>
                             </ScrollViewer>
                             <TextBlock Grid.Row="2" Classes="hint" FontSize="11.5" Margin="6,8,6,0"
-                                       Text="Every take is saved in your album as an animated picture."/>
+                                       Text="Every take is saved in your album, with sound when the model makes it. Save as MP4 makes a copy that plays anywhere."/>
                         </Grid>
                     </Border>
                 </Grid>

@@ -113,7 +113,7 @@
         </Border>
 
         <!-- ══ Top: title, modes, "Painting with" ══ -->
-        <Grid Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto,*,150" Margin="20,14,10,4">
+        <Grid x:Name="LightboxHeader" Grid.Row="0" Grid.Column="1" ColumnDefinitions="*,Auto,*,150" Margin="20,14,10,4">
             <ToggleSwitch x:Name="SimpleModeSwitch" Grid.Column="0" VerticalAlignment="Top"
                           OffContent="Simple" OnContent="Simple" FontSize="12"
                           Foreground="{DynamicResource TextSecondary}"
@@ -159,7 +159,7 @@
                                 </LinearGradientBrush>
                             </Border.Background>
                         </Border>
-                        <TextBlock Text="Painting with" Foreground="{DynamicResource TextMuted}" FontSize="13" VerticalAlignment="Center"/>
+                        <TextBlock x:Name="PaintingLabel" Text="Painting with" Foreground="{DynamicResource TextMuted}" FontSize="13" VerticalAlignment="Center"/>
                         <TextBlock x:Name="PaintingText" Text="no model yet" FontSize="13" FontWeight="SemiBold"
                                    Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"
                                    MaxWidth="150" TextTrimming="CharacterEllipsis"/>

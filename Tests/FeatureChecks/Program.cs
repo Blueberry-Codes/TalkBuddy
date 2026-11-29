@@ -735,7 +735,7 @@ Check("Hearth main window: presence, popup chips, tools pill, slash commands, jo
     // Empty page: big orb + greeting, header orb hidden.
     Require(Find<StackPanel>(main, "EmptyState").IsVisible && !Find<PresenceOrb>(main, "HeaderOrb").IsVisible, "Empty state not shown.");
     Require(Find<TextBlock>(main, "SoulNameText").Text == Find<TextBlock>(main, "SoulChipText").Text, "Header and popup disagree about the soul.");
-    Require(Find<TextBlock>(main, "VersionText").Text!.StartsWith("v0.", StringComparison.Ordinal), "Version not shown.");
+    Require(System.Text.RegularExpressions.Regex.IsMatch(Find<TextBlock>(main, "VersionText").Text ?? "", @"^v\d+\.\d+\.\d+$"), "Version not shown: " + Find<TextBlock>(main, "VersionText").Text);
 
     // Presence popup opens from the name.
     Click(Find<AButton>(main, "PresenceBtn"));
@@ -1430,6 +1430,32 @@ Check("Video models: Wan gets its own VAE and encoder, clips follow 4n+1 frames,
     var missing = VideoModels.PlanFor(model, settings)!;
     Require(!missing.Ready && missing.Missing.Contains("UMT5"), "A missing encoder must be named.");
     Require(VideoModels.PlanFor(System.IO.Path.Combine(video, "mystery-video.gguf"), settings) is null, "Unknown families aren't guessed.");
+});
+
+Check("A long model name fits its header chip instead of running under the window buttons", () =>
+{
+    using var f = new Fixture();
+    var lightbox = new ImageGenWindow(new AppSettings { GenerationsFolder = f.Root }, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { })
+    { Width = 1180, Height = 860 };
+    lightbox.Show(); Drain();
+    Find<TextBlock>(lightbox, "PaintingText").Text = "qwen_image_edit_fp8_e4m3fn_scaled_with_a_long_name";
+    lightbox.Width = 1179; Drain(); lightbox.UpdateLayout(); Drain();
+    var header = Find<Grid>(lightbox, "LightboxHeader");
+    var chip = Find<AButton>(lightbox, "PaintingBtn");
+    double right = chip.TranslatePoint(new Point(chip.Bounds.Width, 0), header)!.Value.X;
+    Require(right <= header.Bounds.Width - 150 + 1, $"The Lightbox chip ends at {right:0} of {header.Bounds.Width:0} (the last 150 are the window's buttons).");
+    lightbox.Close(); Drain();
+
+    var studio = new VideoStudioWindow(new AppSettings { GenerationsFolder = f.Root, VideoModelsFolder = f.Root }, () => { }, () => Task.CompletedTask, _ => { }, () => null)
+    { Width = 1000, Height = 800 };
+    studio.Show(); Drain();
+    Find<TextBlock>(studio, "ModelChipText").Text = "LTX-2.3 distilled with a much longer name";
+    studio.Width = 999; Drain(); studio.UpdateLayout(); Drain();
+    var studioHeader = Find<Grid>(studio, "StudioHeader");
+    var modelChip = Find<AButton>(studio, "ModelChip");
+    double room = studioHeader.ColumnDefinitions[2].ActualWidth;
+    Require(modelChip.DesiredSize.Width <= room + 1, $"The studio chip wants {modelChip.DesiredSize.Width:0} of {room:0}: it would be cut off.");
+    studio.Close(); Drain();
 });
 
 Check("Bring to life hands the Lightbox's picture to the Video Studio (one place for every clip)", () =>
@@ -2632,6 +2658,10 @@ Check("The Album shows every picture and clip by date, more as it scrolls, with 
     Require(album.SectionNames.Take(3).SequenceEqual(["Today", "Yesterday", "Earlier this week"]), "Headings: " + string.Join(", ", album.SectionNames));
     Require(Find<TextBlock>(album, "CountText").Text == "60 pictures  ·  1 clip", "Counts: " + Find<TextBlock>(album, "CountText").Text);
     if (args.Contains("--previews")) { album.ToggleFavorite(AlbumWindow.List(folder)[1]); Drain(); SavePreview(album, "album.png"); album.ToggleFavorite(AlbumWindow.List(folder)[1]); saves = 0; }
+    var tileButtons = album.GetVisualDescendants().OfType<AButton>().Where(b => b.Classes.Contains("tileOpen")).ToList();
+    Click(tileButtons[0]); Click(tileButtons[1]);
+    Require(opened.SequenceEqual([clip, pictures[0]]), "Tiles are buttons: the clip opens in the studio, the picture in the Lightbox.");
+    Require(Avalonia.Automation.AutomationProperties.GetName(tileButtons[1]).StartsWith("Picture from "), "Each tile says what it is to screen readers.");
 
     var scroller = Find<ScrollViewer>(album, "Scroller");
     scroller.Offset = new Vector(0, scroller.Extent.Height);

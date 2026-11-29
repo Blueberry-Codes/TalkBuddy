@@ -36,6 +36,18 @@
             <Setter Property="RenderTransform" Value="scale(1.03)"/>
             <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
         </Style>
+        <Style Selector="Button.tileOpen">
+            <Setter Property="Template">
+                <ControlTemplate>
+                    <ContentPresenter Name="PART_ContentPresenter" Content="{TemplateBinding Content}"
+                                      Padding="0" Background="Transparent"/>
+                </ControlTemplate>
+            </Setter>
+        </Style>
+        <Style Selector="Button.tileOpen:focus-visible Border.frame">
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+            <Setter Property="BorderThickness" Value="2"/>
+        </Style>
         <Style Selector="Button.tileAction">
             <Setter Property="Width" Value="30"/>
             <Setter Property="Height" Value="30"/>

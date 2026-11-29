@@ -75,6 +75,7 @@ public partial class VideoStudioWindow : Window
         Action<bool> busyChanged, Func<string?> gpuBusyReason)
     {
         InitializeComponent();
+        Helpers.HeaderFit.Attach(StudioHeader, 2, [], FilmingLabel, ModelChipText);
         _settings = settings;
         _saveSettings = saveSettings;
         _prepareGpu = prepareGpu;

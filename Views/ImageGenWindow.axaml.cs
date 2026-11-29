@@ -176,6 +176,7 @@ public partial class ImageGenWindow : Window
         Func<bool>? chatBusy = null, Action? saveSettings = null, Action? reloadSettings = null)
     {
         InitializeComponent();
+        Helpers.HeaderFit.Attach(LightboxHeader, 2, [VideoStudioBtn], PaintingLabel, PaintingText);
         _settings   = settings;
         _chatBusy = chatBusy ?? (() => false);
         _saveSettings = saveSettings ?? settings.Save;

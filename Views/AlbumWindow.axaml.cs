@@ -258,17 +258,24 @@ public partial class AlbumWindow : Window
         {
             Width = TileSize, Height = TileSize, CornerRadius = new CornerRadius(14), ClipToBounds = true,
             BorderThickness = new Thickness(1), BorderBrush = Res("GlassEdge"), Background = Res("InputBg"),
-            Child = image, Cursor = new Cursor(StandardCursorType.Hand), Focusable = true,
-            RenderTransformOrigin = RelativePoint.Center,
+            Child = image, RenderTransformOrigin = RelativePoint.Center,
         };
         frame.Classes.Add("frame");
-        frame.Tapped += (_, _) => Open(item);
-        frame.KeyDown += (_, e) => { if (e.Key is Key.Enter or Key.Space) { Open(item); e.Handled = true; } };
-        AutomationProperties.SetName(frame, item.Clip ? "A clip from " + item.When.ToString("d MMMM") : "A picture from " + item.When.ToString("d MMMM"));
+        // A real button (keyboard, screen readers and Windows' accessibility tools can open it); the star, chat and
+        // bin sit beside it in the tile, not inside it
+        var open = new Button
+        {
+            Content = frame, Padding = new Thickness(0), Background = Brushes.Transparent, BorderThickness = new Thickness(0),
+            CornerRadius = new CornerRadius(14), Cursor = new Cursor(StandardCursorType.Hand),
+            HorizontalContentAlignment = HorizontalAlignment.Stretch, VerticalContentAlignment = VerticalAlignment.Stretch,
+        };
+        open.Classes.Add("tileOpen");
+        open.Click += (_, _) => Open(item);
+        AutomationProperties.SetName(open, (item.Clip ? "Clip from " : "Picture from ") + item.When.ToString("d MMMM, HH:mm"));
 
         var root = new Panel { Width = TileSize, Height = TileSize, Margin = new Thickness(0, 0, 14, 14) };
         root.Classes.Add("tile");
-        root.Children.Add(frame);
+        root.Children.Add(open);
 
         if (item.Clip)
         {
