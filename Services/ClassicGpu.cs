@@ -86,7 +86,7 @@ public static class ClassicGpu
             {
                 var root = Path.Combine(appData, sub);
                 if (Directory.Exists(root))
-                    candidates.AddRange(Directory.GetDirectories(root).Where(d => !d.EndsWith(".installing", StringComparison.OrdinalIgnoreCase))
+                    candidates.AddRange(Directory.GetDirectories(root).Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))
                                                  .OrderByDescending(Directory.GetLastWriteTimeUtc));
             }
             catch { }

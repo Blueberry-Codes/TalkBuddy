@@ -118,8 +118,11 @@ public static class ChatPictures
             var existing = pictures.Where(File.Exists).ToList();
             var kept = existing.TakeLast(Math.Min(budget, existing.Count)).ToList();
             budget -= kept.Count;
-            int dropped = existing.Count - kept.Count;
-            var content = dropped > 0 ? (message.Content + "\n\n" + Note(dropped, canSee)).Trim() : message.Content;
+            int dropped = existing.Count - kept.Count, gone = pictures.Count - existing.Count;
+            var content = message.Content;
+            if (dropped > 0) content = (content + "\n\n" + Note(dropped, canSee)).Trim();
+            if (gone > 0) content = (content + "\n\n" + (gone == 1 ? "[A picture was shared here, but its file is no longer on this computer.]"
+                                                                     : $"[{gone} pictures were shared here, but their files are no longer on this computer.]")).Trim();
             result.Add(message with { Content = content, Pictures = kept.Count > 0 ? kept : null });
         }
         result.Reverse();

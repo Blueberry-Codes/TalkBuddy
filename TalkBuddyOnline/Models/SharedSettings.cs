@@ -83,7 +83,7 @@ public class SharedSettings
             root["ThemeName"]    = ThemeName;
             root["OfflineMode"]  = OfflineMode;
 
-            var tmp = FilePath + ".tmp";
+            var tmp = $"{FilePath}.{Environment.ProcessId}.tmp";   // TalkBuddy writes this file too
             File.WriteAllText(tmp, root.ToJsonString(new JsonSerializerOptions { WriteIndented = true }));
             File.Move(tmp, FilePath, overwrite: true);
         }

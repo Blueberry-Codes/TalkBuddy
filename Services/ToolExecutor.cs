@@ -72,6 +72,7 @@ public class ToolExecutor
         var path = RequireString(args, "path");
         var full = WorkspaceGuard.Validate(path, _settings);
         if (!File.Exists(full)) return $"File not found: {path}";
+        if (TooBigToRead(full) is { } tooBig) return tooBig;
 
         var content  = File.ReadAllText(full);
         int offset   = Math.Clamp(OptionalInt(args, "offset", 0), 0, content.Length);
@@ -96,6 +97,7 @@ public class ToolExecutor
 
         var full = WorkspaceGuard.Validate(path, _settings);
         if (!File.Exists(full)) return $"File not found: {path}";
+        if (TooBigToRead(full) is { } tooBig) return tooBig;
 
         var content = File.ReadAllText(full);
         int count = 0, idx = 0;
@@ -253,6 +255,7 @@ public class ToolExecutor
         ".html", ".htm", ".xhtml", ".mht", ".mhtml", ".svg",
         ".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm", ".ppam", ".xlam",
         ".settingcontent-ms", ".library-ms", ".chm", ".ws",
+        ".iqy", ".slk", ".mdb", ".accdb", ".ade", ".adp", ".theme", ".themepack", ".xbap", ".jnlp", ".website", ".search-ms",
     };
 
     private string OpenFile(JsonElement args)
@@ -384,6 +387,17 @@ public class ToolExecutor
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     private const long MaxSearchFileBytes = 2_000_000;
+
+    /// <summary>Text files bigger than this aren't read or edited whole (a video or database would load gigabytes).</summary>
+    private const long MaxReadFileBytes = 20_000_000;
+
+    private static string? TooBigToRead(string full)
+    {
+        var size = new FileInfo(full).Length;
+        return size > MaxReadFileBytes
+            ? $"That file is {size / 1_000_000:N0} MB, too big to read or change here (the limit is {MaxReadFileBytes / 1_000_000} MB). It may not be a text file."
+            : null;
+    }
 
     private static readonly HashSet<string> _unsearchableExtensions = new(StringComparer.OrdinalIgnoreCase)
     {

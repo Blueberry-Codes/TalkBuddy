@@ -51,7 +51,9 @@ public static class SplitParts
         if (FromFileName(last) is not { } info) return null;
 
         var m = (info.Kind == Kind.GgufSplit ? GgufSplit : ByteSplit).Match(last);
+        // The name comes from the link: "..%5C..%5CStartup%5Cx" would unescape into a path out of the models folder
         var stem = m.Groups["stem"].Value;
+        if (stem.Length == 0 || stem != Path.GetFileName(stem) || stem.Contains("..")) return null;
         int width = m.Groups["i"].Value.Length;
         var count = m.Groups["n"].Value;
 

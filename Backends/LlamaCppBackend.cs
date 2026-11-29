@@ -41,7 +41,9 @@ public class LlamaCppBackend : ILLMBackend
                 // The server usually returns "id" as a real local path to the loaded GGUF,
                 // if so we can get its exact size (needed for tool-tiering); otherwise 0
                 // (ToolTiering treats unknown size as "assume Standard").
-                var sizeBytes = File.Exists(id) ? new FileInfo(id).Length : 0;
+                // A \\server\share path would make Windows connect to that computer just to look: local paths only
+                bool local = Path.IsPathFullyQualified(id) && !id.StartsWith(@"\\", StringComparison.Ordinal) && !id.StartsWith("//", StringComparison.Ordinal);
+                var sizeBytes = local && File.Exists(id) ? new FileInfo(id).Length : 0;
                 list.Add(new ModelInfo(id, displayName, "llama.cpp", BackendType.LlamaCpp, SizeBytes: sizeBytes));
             }
             return list;

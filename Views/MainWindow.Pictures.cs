@@ -250,12 +250,12 @@ public partial class MainWindow
     /// a picture model is set up (the Lightbox's last one, as for /picture), the chat engine talks with tools (built-in,
     /// Ollama, llama.cpp server) and the model takes tools.
     /// </summary>
-    private async Task<int> PaintOfferAsync(string text, bool fileToolsOn)
+    private async Task<int> PaintOfferAsync(string text, bool fileToolsOn, CancellationToken ct)
     {
         if (!_settings.SoulCanPaint || !_agentRunner.ServerCanRun || _backend is not { } backend) return 0;
         if (ChatPictureModelPath() is not { } pictureModel) return 0;
         if (!fileToolsOn && !SoundsLikeAPictureRequest(text)) return 0;
-        if (!await backend.TakesToolsAsync(CancellationToken.None)) return 0;
+        if (!await backend.TakesToolsAsync(ct)) return 0;
         try { return PictureWordLimit(ModelInspector.Inspect(pictureModel)); }
         catch { return LongPictureWords; }
     }
@@ -267,7 +267,13 @@ public partial class MainWindow
     private async void StartSoulPainting(string description)
     {
         if (PaintForChecks is { } check) { check(description); return; }
-        if (ChatPictureModelPath() is not { } modelPath) return;
+        if (ChatPictureModelPath() is not { } modelPath)
+        {
+            // The picture model went away during the reply: say so, and don't leave a hands-free conversation waiting
+            SetStatus("The picture model isn't there any more, so nothing was painted. Pick one in the Lightbox.");
+            EndHandsFree(null);
+            return;
+        }
         var soul = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
         try { await PaintReplyAsync(modelPath, description, soul); }
         catch (Exception ex) { SetStatus("Couldn't paint the picture: " + ex.Message); }

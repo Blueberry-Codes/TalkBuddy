@@ -92,7 +92,11 @@ public sealed class EngineBackend : ILocalModelBackend
     public bool CanSkipThinking => true;
 
     /// <summary>The chat model's vision file (mmproj), or null when it has none (also while the model rests for pictures).</summary>
-    public string? VisionFile => VisionFiles.FindFor(_host.ModelPath ?? _settings.LastModelPath);
+    public string? VisionFile => VisionFiles.FindFor(_host.ModelPath ?? _settings.LastModelPath) is { } found
+        && !string.Equals(found, _visionThatFailed, StringComparison.OrdinalIgnoreCase) ? found : null;
+
+    // A vision file the engine refused: not offered again this session (each try costs two model loads)
+    private string? _visionThatFailed;
 
     public Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(VisionFile is not null);
 
@@ -113,11 +117,22 @@ public sealed class EngineBackend : ILocalModelBackend
             await _host.StartAsync(model, context, ct, s => OnLoadStatus?.Invoke(s), p => OnLoadProgress?.Invoke(p), vision);
             Active = this;
         }
-        catch (Exception ex) when (ex is not OperationCanceledException)
+        catch (OperationCanceledException)
         {
+            // Stopped while restarting: no half-started engine is left holding the card; the next message reloads the model
+            _host.Stop();
+            throw;
+        }
+        catch (Exception ex)
+        {
+            _visionThatFailed = vision;
             status?.Invoke("The picture reader didn't start; bringing the model back without it…");
-            await _host.StartAsync(model, context, ct, s => OnLoadStatus?.Invoke(s), p => OnLoadProgress?.Invoke(p));
-            Active = this;
+            try
+            {
+                await _host.StartAsync(model, context, ct, s => OnLoadStatus?.Invoke(s), p => OnLoadProgress?.Invoke(p));
+                Active = this;
+            }
+            catch { _host.Stop(); throw; }
             throw new InvalidOperationException($"the model couldn't open its picture reader ({ex.Message})");
         }
     }

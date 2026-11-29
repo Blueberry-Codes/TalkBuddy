@@ -178,36 +178,63 @@ public class AppSettings
 
     public static AppSettings Load()
     {
-        try
+        if (File.Exists(FilePath))
         {
-            if (File.Exists(FilePath))
-            {
-                var json = File.ReadAllText(FilePath);
-                var s = JsonSerializer.Deserialize<AppSettings>(json, _jsonOpts) ?? new AppSettings();
-                // Migrate old string-only history to paired entries
-                if (s.PromptHistory.Count == 0 && s.ImagePromptHistory?.Count > 0)
-                    s.PromptHistory = s.ImagePromptHistory
-                        .Select(p => new PromptHistoryEntry { Prompt = p })
-                        .ToList();
-                s.Normalize();
-                return s;
-            }
+            if (ReadFile() is { } saved) return saved;
+            // Damaged (or unreadable for longer than a moment): keep a copy before defaults are ever saved over it
+            try { File.Copy(FilePath, $"{FilePath}.unreadable-{DateTime.Now:yyyyMMdd-HHmmss}", overwrite: false); } catch { }
+            return new AppSettings();
         }
-        catch { /* corrupted settings: fall back to defaults */ }
         // A brand-new install uses the built-in engine when one is present (bundled or installed).
         var fresh = new AppSettings();
-        if (!File.Exists(FilePath) && TalkBuddy.Services.EngineHost.FindServer() is not null)
-            fresh.BackendType = BackendType.BuiltIn;
+        if (TalkBuddy.Services.EngineHost.FindServer() is not null) fresh.BackendType = BackendType.BuiltIn;
         return fresh;
     }
 
+    /// <summary>
+    /// The saved settings, or null when the file can't be read or understood. A moment's lock (the online helper or
+    /// a virus scanner holding it) is waited out with a few quick tries.
+    /// </summary>
+    private static AppSettings? ReadFile()
+    {
+        string json;
+        for (int attempt = 0; ; attempt++)
+        {
+            try { json = File.ReadAllText(FilePath); break; }
+            catch (IOException) when (attempt < 5) { Thread.Sleep(60); }
+            catch { return null; }
+        }
+        try
+        {
+            var s = JsonSerializer.Deserialize<AppSettings>(json, _jsonOpts);
+            if (s is null) return null;
+            // Migrate old string-only history to paired entries
+            if (s.PromptHistory.Count == 0 && s.ImagePromptHistory?.Count > 0)
+                s.PromptHistory = s.ImagePromptHistory
+                    .Select(p => new PromptHistoryEntry { Prompt = p })
+                    .ToList();
+            s.Normalize();
+            return s;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Writes the settings: to a temporary file of this program's own (the online helper writes the same file), then a
+    /// quick swap, tried again if another program holds the file a moment. Throws when it still can't be saved.
+    /// </summary>
     public void Save()
     {
         var dir = Path.GetDirectoryName(FilePath)!;
         Directory.CreateDirectory(dir);
-        var tmp = FilePath + ".tmp";
+        var tmp = $"{FilePath}.{Environment.ProcessId}.tmp";
         File.WriteAllText(tmp, JsonSerializer.Serialize(this, _jsonOpts));
-        File.Move(tmp, FilePath, overwrite: true);
+        for (int attempt = 0; ; attempt++)
+        {
+            try { File.Move(tmp, FilePath, overwrite: true); return; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException && attempt < 5) { Thread.Sleep(80); }
+            catch { try { File.Delete(tmp); } catch { } throw; }
+        }
     }
 
     // Re-reads settings.json into the current instance so stale in-memory values
@@ -218,11 +245,34 @@ public class AppSettings
     {
         try
         {
-            var fresh = Load();
-            foreach (var p in SettingProperties)
-                p.SetValue(this, p.GetValue(fresh));
+            // Only a file that really reads: a damaged or busy one must not turn everything back to defaults
+            if (!File.Exists(FilePath) || ReadFile() is not { } fresh) return;
+            foreach (var p in SettingProperties) Assign(p, this, p.GetValue(fresh));
         }
         catch { }
+    }
+
+    /// <summary>
+    /// Sets one setting. Lists and dictionaries are refilled in place, so windows holding them (the Souls window keeps
+    /// the favourite and locked souls) keep seeing the live ones.
+    /// </summary>
+    private static void Assign(System.Reflection.PropertyInfo p, AppSettings target, object? value)
+    {
+        var current = p.GetValue(target);
+        if (ReferenceEquals(current, value)) return;
+        if (current is System.Collections.IList list && value is System.Collections.IList items
+            && current.GetType() == value.GetType() && !list.IsReadOnly && !list.IsFixedSize)
+        {
+            list.Clear();
+            foreach (var item in items) list.Add(item);
+        }
+        else if (current is System.Collections.IDictionary map && value is System.Collections.IDictionary entries
+                 && current.GetType() == value.GetType() && !map.IsReadOnly)
+        {
+            map.Clear();
+            foreach (System.Collections.DictionaryEntry e in entries) map[e.Key] = e.Value;
+        }
+        else p.SetValue(target, value);
     }
 
     /// <summary>Every setting's value as JSON text, to tell later which ones changed.</summary>
@@ -258,7 +308,7 @@ public class AppSettings
         {
             if (!whenOpened.TryGetValue(p.Name, out var opened) || !beforeSave.TryGetValue(p.Name, out var before)) continue;
             if (now[p.Name] == opened && before != opened)
-                p.SetValue(this, p.GetValue(valuesBeforeSave));
+                Assign(p, this, p.GetValue(valuesBeforeSave));
         }
     }
 

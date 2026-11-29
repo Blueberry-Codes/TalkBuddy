@@ -212,6 +212,13 @@ public partial class VideoStudioWindow : Window
         _unusable = survey.Unusable;
         _readyPaths = new(_models.Where(m => VideoModels.SetupFor(m, _settings).Ready).Select(m => m.Path), StringComparer.OrdinalIgnoreCase);
         _styles = VideoStyles.Find(_settings);
+        // The chosen styles point at the old list's entries: map them onto the new ones by file (dropping any that went)
+        for (int i = _chosen.Count - 1; i >= 0; i--)
+        {
+            var fresh = _styles.FirstOrDefault(s => string.Equals(s.File, _chosen[i].Style.File, StringComparison.OrdinalIgnoreCase));
+            if (fresh is null) _chosen.RemoveAt(i);
+            else _chosen[i] = (fresh, _chosen[i].Strength);
+        }
         RefreshModel();
         RefreshStylesUi();
         RefreshChoices();

@@ -87,7 +87,8 @@ public class WebView2Host : NativeControlHost
     {
         try
         {
-            var env = await CoreWebView2Environment.CreateAsync();
+            var dataFolder = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Browser");
+            var env = await CoreWebView2Environment.CreateAsync(null, dataFolder);
             _controller = await env.CreateCoreWebView2ControllerAsync(hwnd);
 
             _controller.CoreWebView2.Settings.IsStatusBarEnabled           = false;
@@ -130,6 +131,8 @@ public class WebView2Host : NativeControlHost
         {
             var path = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "browser.log");
             if (System.IO.File.Exists(path) && new System.IO.FileInfo(path).Length > 200_000) System.IO.File.Delete(path);
+            // Signed download links carry tokens after "?": never written down
+            line = System.Text.RegularExpressions.Regex.Replace(line, @"(https?://[^\s?#]+)[?#][^\s]*", "$1?…");
             System.IO.File.AppendAllText(path, $"{DateTime.Now:HH:mm:ss.fff} {line}{Environment.NewLine}");
         }
         catch { }

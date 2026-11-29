@@ -78,7 +78,7 @@ public sealed class PictureEngineHost : IDisposable
         {
             if (Directory.Exists(root))
                 candidates.AddRange(Directory.GetDirectories(root)
-                    .Where(d => !d.EndsWith(".installing", StringComparison.OrdinalIgnoreCase))
+                    .Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))
                     .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(Directory.GetLastWriteTimeUtc)
                     .Select(d => Path.Combine(d, ExeName)));
         }

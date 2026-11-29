@@ -920,7 +920,9 @@ public partial class SoulsWindow : Window
     {
         var idx = list.FindIndex(x => x.Equals(oldName, StringComparison.OrdinalIgnoreCase));
         if (idx < 0) return;
-        if (list.Any(x => x.Equals(newName, StringComparison.OrdinalIgnoreCase))) list.RemoveAt(idx);
+        // "Luna" to "luna" is the same soul: the entry is renamed, not dropped as a duplicate
+        bool sameIgnoringCase = oldName.Equals(newName, StringComparison.OrdinalIgnoreCase);
+        if (!sameIgnoringCase && list.Any(x => x.Equals(newName, StringComparison.OrdinalIgnoreCase))) list.RemoveAt(idx);
         else list[idx] = newName;
     }
 

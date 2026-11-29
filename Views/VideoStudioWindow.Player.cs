@@ -36,16 +36,17 @@ public partial class VideoStudioWindow
     /// <summary>Decodes a take and starts playing it from the beginning.</summary>
     private async Task ShowTake(Take take)
     {
+        StopPlayback();   // (stopping bumps the generation itself: take ours after it)
         int generation = ++_loadGeneration;
-        StopPlayback();
         EmptyStage.IsVisible = false;
         StageImage.Source = take.Thumb;
         List<AnimatedFrames.Frame> frames;
-        byte[] data;
+        AviClip? sound;
         try
         {
-            data = await Task.Run(() => File.ReadAllBytes(take.Path));
+            var data = await Task.Run(() => File.ReadAllBytes(take.Path));
             frames = await Task.Run(() => AnimatedFrames.Decode(data, (int)Math.Round(1000 / Math.Max(1, take.Fps))));
+            sound = await Task.Run(() => SoundOf(data));
         }
         catch (Exception ex)
         {
@@ -61,7 +62,7 @@ public partial class VideoStudioWindow
 
         _frames = frames;
         _frameIndex = 0;
-        LoadSound(data);
+        LoadSound(sound);
         take.Frames = frames.Count;
         _settingSlider = true;
         ScrubSlider.Maximum = Math.Max(1, frames.Count - 1);
@@ -94,7 +95,9 @@ public partial class VideoStudioWindow
     private void NextFrame()
     {
         if (_frames.Count == 0 || !_playing) { _player.Stop(); return; }
-        int due = _clockFrom + (int)(_frameClock.Elapsed.TotalSeconds * FrameRate * _speed);
+        // With sound playing, the picture waits out the sound card's delay before the sound is heard
+        double seconds = _frameClock.Elapsed.TotalSeconds - (_sound?.PlaybackState == NAudio.Wave.PlaybackState.Playing ? SoundDelaySeconds : 0);
+        int due = _clockFrom + (int)(Math.Max(0, seconds) * FrameRate * _speed);
         if (due >= _frames.Count)
         {
             if (!_loop)
@@ -129,6 +132,7 @@ public partial class VideoStudioWindow
 
     private void StopPlayback()
     {
+        ++_loadGeneration;   // a take still being read stays unplayed (Film it or Delete came first)
         _player.Stop();
         StopSound();
         var old = _frames;
@@ -231,6 +235,9 @@ public partial class VideoStudioWindow
     /// <summary>Makes the sound output. Checks swap in a silent one: they must never play through the speakers.</summary>
     internal static Func<NAudio.Wave.IWavePlayer> SoundOutput { get; set; } = () => new NAudio.Wave.WaveOutEvent { DesiredLatency = 120 };
 
+    /// <summary>How long the sound card takes before a sound is heard (about its buffer, DesiredLatency above).</summary>
+    private const double SoundDelaySeconds = 0.12;
+
     private NAudio.Wave.IWavePlayer? _sound;
     private NAudio.Wave.RawSourceWaveStream? _soundStream;
     private int _soundBytesPerSecond = 1, _soundBlock = 4;
@@ -238,12 +245,19 @@ public partial class VideoStudioWindow
     /// <summary>True when the shown take has sound (the sound button shows).</summary>
     internal bool TakeHasSound => _soundStream is not null;
 
-    private void LoadSound(byte[] data)
+    /// <summary>A clip's sound, read in the background (null for a silent clip).</summary>
+    private static AviClip? SoundOf(byte[] data)
+    {
+        try { return AviClip.IsAvi(data) && AviClip.Read(data) is { HasSound: true } clip ? new AviClip { Sound = clip.Sound, SampleRate = clip.SampleRate, Channels = clip.Channels } : null; }
+        catch { return null; }
+    }
+
+    private void LoadSound(AviClip? clip)
     {
         StopSound();
         try
         {
-            if (AviClip.IsAvi(data) && AviClip.Read(data) is { HasSound: true } clip)
+            if (clip is { HasSound: true })
             {
                 _soundStream = new NAudio.Wave.RawSourceWaveStream(new MemoryStream(clip.Sound),
                     new NAudio.Wave.WaveFormat(clip.SampleRate, 16, clip.Channels));

@@ -614,6 +614,8 @@
         <!-- ══ Save / Cancel ══ -->
         <Border Grid.Row="1" Grid.Column="1" Padding="34,12,34,16">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Spacing="10">
+                <TextBlock x:Name="SaveProblem" IsVisible="False" TextWrapping="Wrap" MaxWidth="420" FontSize="12"
+                           VerticalAlignment="Center" Foreground="#E8B54A"/>
                 <Button Content="Cancel" Click="CancelBtn_Click" Theme="{StaticResource HearthPill}" Padding="20,0"/>
                 <Button Content="Save" Click="SaveBtn_Click" Theme="{StaticResource HearthAccent}" Height="40" Padding="26,0"/>
             </StackPanel>

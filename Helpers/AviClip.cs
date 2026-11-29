@@ -56,6 +56,7 @@ public sealed class AviClip
                 if (size < 0 || body + size > data.Length) size = Math.Max(0, data.Length - body);
                 if (id is "RIFF" or "LIST")
                 {
+                    if (body + 4 > data.Length) throw new InvalidDataException("The clip file is cut short.");
                     var kind = Encoding.ASCII.GetString(data, body, 4);
                     Walk(body + 4, body + size, inMovi || kind == "movi");
                 }
@@ -82,7 +83,7 @@ public sealed class AviClip
                     if (BitConverter.ToInt16(data, body) != 1 || BitConverter.ToInt16(data, body + 14) != 16)
                         throw new InvalidDataException("The clip's sound isn't plain 16-bit sound.");
                 }
-                else if (inMovi && id == videoId) frames.Add(data.AsSpan(body, size).ToArray());
+                else if (inMovi && id == videoId && size > 0) frames.Add(data.AsSpan(body, size).ToArray());   // an empty one is a dropped frame
                 else if (inMovi && id == soundId) sound.Write(data, body, size);
                 off = body + size + (size & 1);
             }
@@ -149,12 +150,16 @@ public sealed class AviClip
 
         byte[] SoundFor(AviClip clip, int skipFrames)
         {
-            // The sound for this part's frames: its own, or silence as long as its frames last
-            long wanted = (long)Math.Round((clip.Frames.Count - skipFrames) / fps * rate) * block;
-            if (!clip.HasSound || clip.SampleRate != rate || clip.Channels != channels) return new byte[Math.Max(0, wanted)];
+            // The sound for this part's frames: its own, cut or padded with silence to exactly as long as its frames
+            // last, so each join starts the next part's sound on its first frame
+            long wanted = Math.Max(0, (long)Math.Round((clip.Frames.Count - skipFrames) / fps * rate) * block);
+            var part = new byte[wanted];
+            if (!clip.HasSound || clip.SampleRate != rate || clip.Channels != channels) return part;
             long skip = (long)Math.Round(skipFrames / fps * rate) * block;
             skip = Math.Min(skip, clip.Sound.Length - clip.Sound.Length % block);
-            return clip.Sound.AsSpan((int)skip).ToArray();
+            var own = clip.Sound.AsSpan((int)skip);
+            own[..(int)Math.Min(own.Length, wanted)].CopyTo(part);
+            return part;
         }
 
         bool anySound = first.HasSound || second.HasSound;

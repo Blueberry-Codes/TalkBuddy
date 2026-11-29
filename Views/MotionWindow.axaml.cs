@@ -243,8 +243,15 @@ public partial class MotionWindow : Window
 
     // ── Playback ────────────────────────────────────────────────────────────
 
+    private bool _closed;
+
     private void Play(List<AnimatedFrames.Frame> frames, PictureEngineHost.VideoResult result)
     {
+        if (_closed)
+        {
+            foreach (var f in frames) f.Picture.Dispose();
+            return;
+        }
         StopPlayback();
         if (frames.Count == 0) { StatusText.Text = "The clip was saved, but TalkBuddy couldn't play it here."; return; }
         _frames = frames;
@@ -303,6 +310,7 @@ public partial class MotionWindow : Window
 
     private void Cleanup()
     {
+        _closed = true;
         _clock.Stop();
         StopPlayback();
         _engine?.Dispose();

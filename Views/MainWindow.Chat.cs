@@ -107,6 +107,7 @@ public partial class MainWindow
                 }
             }
 
+            if (reloadStopped || loadError is not null) EndHandsFree(null);
             if (reloadStopped)
             {
                 SetSendingState(false);
@@ -216,7 +217,15 @@ public partial class MainWindow
         Action detach;
         var think = ThinkThisTurn;   // the composer's "think" chip (the classic engine always thinks)
         // The painting tool, when the soul may paint this turn (0 = not offered; the classic engine's runner can't)
-        var paintWords = _gbnfRunner.IsActive ? 0 : await PaintOfferAsync(text, _agentRunner.IsActive);
+        int paintWords = 0;
+        if (!_gbnfRunner.IsActive)
+        {
+            // A local server answers in milliseconds; a hung one mustn't hold the turn (Stop works meanwhile)
+            using var offerLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            offerLimit.CancelAfter(TimeSpan.FromSeconds(5));
+            try { paintWords = await PaintOfferAsync(text, _agentRunner.IsActive, offerLimit.Token); }
+            catch { paintWords = 0; }   // no painting this turn; the reply goes on
+        }
         if (_gbnfRunner.IsActive)
         {
             var runner = _gbnfRunner;

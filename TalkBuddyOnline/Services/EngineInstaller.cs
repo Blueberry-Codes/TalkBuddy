@@ -29,6 +29,22 @@ public sealed class EngineInstaller
     public static string EngineRoot => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "Engine");
 
+    /// <summary>
+    /// Removes work folders left by installs that were interrupted (closed, power cut) more than six hours ago. Each
+    /// install unpacks into a folder of its own, so a later install no longer reuses (and so cleans up) an old one.
+    /// </summary>
+    private static void CleanStaleWork(string root)
+    {
+        try
+        {
+            if (!Directory.Exists(root)) return;
+            foreach (var dir in Directory.GetDirectories(root, "*.installing*"))
+                if (DateTime.UtcNow - Directory.GetLastWriteTimeUtc(dir) > TimeSpan.FromHours(6))
+                    try { Directory.Delete(dir, recursive: true); } catch { }
+        }
+        catch { }
+    }
+
     /// <summary>The newest installed engine's llama-server.exe, or null.</summary>
     public static string? Installed()
     {
@@ -36,6 +52,7 @@ public sealed class EngineInstaller
         {
             if (!Directory.Exists(EngineRoot)) return null;
             return Directory.GetDirectories(EngineRoot)
+                .Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))   // still unpacking (or left from an interrupted install)
                 .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(Directory.GetLastWriteTimeUtc)
                 .Select(d => Path.Combine(d, "llama-server.exe"))
                 .FirstOrDefault(File.Exists);
@@ -77,8 +94,10 @@ public sealed class EngineInstaller
             var psi = new ProcessStartInfo("nvidia-smi") { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
             using var p = Process.Start(psi);
             if (p is null) return null;
-            var output = p.StandardOutput.ReadToEnd();
-            p.WaitForExit(5000);
+            // Read alongside the wait: ReadToEnd first would wait forever on a hung nvidia-smi (a driver reset)
+            var read = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(5000)) { try { p.Kill(); } catch { } return null; }
+            var output = read.Wait(1000) ? read.Result : "";
             // Newer drivers print "CUDA UMD Version: 13.5" (the old "CUDA Version" is deprecated).
             var m = Regex.Match(output, @"CUDA (?:UMD )?Version:\s*(\d+)\.(\d+)");
             return m.Success ? new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value)) : null;
@@ -181,8 +200,8 @@ public sealed class EngineInstaller
             return Path.Combine(finalDir, "llama-server.exe");
         }
 
-        var work = finalDir + ".installing";
-        if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+        CleanStaleWork(Path.GetDirectoryName(finalDir)!);
+        var work = $"{finalDir}.installing-{Environment.ProcessId}-{Guid.NewGuid():N}";   // its own: another install may be running
         Directory.CreateDirectory(work);
         try
         {
@@ -223,7 +242,7 @@ public sealed class EngineInstaller
         {
             if (!Directory.Exists(PictureEngineRoot)) return null;
             return Directory.GetDirectories(PictureEngineRoot)
-                .Where(d => !d.EndsWith(".installing", StringComparison.OrdinalIgnoreCase))
+                .Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))
                 .OrderByDescending(PictureBuildNumber).ThenBy(KindRank).ThenByDescending(Directory.GetLastWriteTimeUtc)
                 .Select(d => Path.Combine(d, "sd-server.exe"))
                 .FirstOrDefault(File.Exists);
@@ -267,8 +286,8 @@ public sealed class EngineInstaller
             return Path.Combine(finalDir, "sd-server.exe");
         }
 
-        var work = finalDir + ".installing";
-        if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+        CleanStaleWork(Path.GetDirectoryName(finalDir)!);
+        var work = $"{finalDir}.installing-{Environment.ProcessId}-{Guid.NewGuid():N}";   // its own: another install may be running
         Directory.CreateDirectory(work);
         try
         {
@@ -361,8 +380,8 @@ public sealed class EngineInstaller
             if (asset is null) { Log?.Invoke($"No CUDA {major} runtime in the current release; skipped."); continue; }
 
             var finalDir = Path.Combine(ClassicRuntimeRoot, major.ToString());
-            var work = finalDir + ".installing";
-            if (Directory.Exists(work)) Directory.Delete(work, recursive: true);
+            CleanStaleWork(Path.GetDirectoryName(finalDir)!);
+            var work = $"{finalDir}.installing-{Environment.ProcessId}-{Guid.NewGuid():N}";   // its own: another install may be running
             Directory.CreateDirectory(work);
             try
             {

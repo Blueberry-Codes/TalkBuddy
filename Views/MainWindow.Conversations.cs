@@ -113,7 +113,12 @@ public partial class MainWindow
             SaveChatTurn();
 
             var record = _store.Load(vm.Id);
-            if (record is null) return;
+            if (record is null)
+            {
+                SetStatus("That conversation couldn't be opened.");
+                Avalonia.Threading.Dispatcher.UIThread.Post(SelectCurrentInSidebar);
+                return;
+            }
 
             _currentConvo = record;
             _chat.LoadHistory(record.Messages);
@@ -176,7 +181,14 @@ public partial class MainWindow
 
     private void ConvoList_SelectionChanged(object? sender, SelectionChangedEventArgs e)
     {
-        if (_suppressConvoChange || _loadingConversation || !_isIdle) return;
+        if (_suppressConvoChange || _loadingConversation) return;
+        if (!_isIdle)
+        {
+            // The chat shown can't change mid-reply: keep the highlight on it, so the journal and the chat agree
+            SetStatus("Wait for the reply to finish, then open another conversation.");
+            Avalonia.Threading.Dispatcher.UIThread.Post(SelectCurrentInSidebar);
+            return;
+        }
         if (ConvoList.SelectedItem is not ConversationItemVM vm) return;
         if (vm.Id == _currentConvo?.Id) return;
         LoadConversation(vm);
@@ -225,7 +237,8 @@ public partial class MainWindow
         var record = _store.Load(vm.Id);
         if (record is null) return;
         record.Title = vm.Title;
-        _store.Save(record);
+        try { _store.Save(record); }
+        catch (Exception ex) { SetStatus($"Couldn't save the new name: {ex.Message}"); }
 
         _suppressConvoChange = true;
         FilterConversations(ConvoSearch.Text ?? string.Empty);
@@ -246,7 +259,8 @@ public partial class MainWindow
                   ?? (async item => await new DeleteConversationDialog(item.Title).ShowDialog<bool?>(this) == true);
         if (!await ask(vm) || !_isIdle) return;
 
-        _store.Delete(vm.Id);
+        try { _store.Delete(vm.Id); }
+        catch (Exception ex) { SetStatus($"Couldn't delete it: {ex.Message}. Another program may be using the file; try again in a moment."); return; }
         _allConvos.Remove(vm);
         _filteredConvos.Remove(vm);
 

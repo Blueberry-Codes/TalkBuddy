@@ -13,6 +13,7 @@ namespace TalkBuddy.Views;
 public partial class SettingsWindow
 {
     private List<string> _listeningFiles = [];
+    private int _voiceAtStart = -1, _listeningAtStart = -1;   // what the lists showed on opening
     private VoiceOut? _sampleVoice;
 
     private void LoadVoiceValues()
@@ -20,6 +21,7 @@ public partial class SettingsWindow
         ReadAloudChk.IsChecked = _settings.ReadRepliesAloud;
         VoiceCombo.ItemsSource = VoiceFiles.EnglishVoices.Select(v => $"{v.Name}, {v.Description}").ToList();
         VoiceCombo.SelectedIndex = Math.Max(0, VoiceFiles.EnglishVoices.ToList().FindIndex(v => v.Id == _settings.VoiceName));
+        _voiceAtStart = VoiceCombo.SelectedIndex;
         VoiceSpeedSlider.Value = Math.Clamp(_settings.VoiceSpeed, 0.7, 1.4);
         VoiceSpeedLabel.Text = SpeedText(VoiceSpeedSlider.Value);
         AfterSpeakingCombo.SelectedIndex = _settings.HandsFree ? 2 : _settings.SendAfterSpeaking ? 1 : 0;
@@ -31,6 +33,7 @@ public partial class SettingsWindow
         ListeningCombo.IsEnabled = _listeningFiles.Count > 1;
         ListeningCombo.SelectedIndex = Math.Max(0, _listeningFiles.FindIndex(f =>
             Path.GetFileName(f).Equals(_settings.ListeningModelName, StringComparison.OrdinalIgnoreCase)));
+        _listeningAtStart = ListeningCombo.SelectedIndex;
 
         bool speaking = VoiceOut.Available, listening = _listeningFiles.Count > 0;
         VoiceFilesStatus.Text = (speaking, listening) switch
@@ -46,11 +49,14 @@ public partial class SettingsWindow
     private void SaveVoiceValues()
     {
         _settings.ReadRepliesAloud = ReadAloudChk.IsChecked == true;
-        if (VoiceCombo.SelectedIndex >= 0) _settings.VoiceName = VoiceFiles.EnglishVoices[VoiceCombo.SelectedIndex].Id;
+        // Only a choice the person made is written: an unset or unknown voice, or "the quickest listening model found",
+        // stays as it was instead of being pinned to whatever the list showed first
+        if (VoiceCombo.SelectedIndex >= 0 && VoiceCombo.SelectedIndex != _voiceAtStart)
+            _settings.VoiceName = VoiceFiles.EnglishVoices[VoiceCombo.SelectedIndex].Id;
         _settings.VoiceSpeed = (float)Math.Round(VoiceSpeedSlider.Value, 2);
         _settings.SendAfterSpeaking = AfterSpeakingCombo.SelectedIndex >= 1;
         _settings.HandsFree = AfterSpeakingCombo.SelectedIndex == 2;
-        if (_listeningFiles.Count > 0 && ListeningCombo.SelectedIndex >= 0)
+        if (_listeningFiles.Count > 0 && ListeningCombo.SelectedIndex >= 0 && ListeningCombo.SelectedIndex != _listeningAtStart)
             _settings.ListeningModelName = Path.GetFileName(_listeningFiles[ListeningCombo.SelectedIndex]);
         _sampleVoice?.Stop();
     }

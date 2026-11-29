@@ -105,11 +105,14 @@ public static class OpenAICompat
         var stream = client.CompleteChatStreamingAsync(messages, options(think), ct).GetAsyncEnumerator(ct);
         bool more;
         try { more = await stream.MoveNextAsync(); }
-        catch (ClientResultException) when (!think && !ct.IsCancellationRequested)
+        // A chat template refusing the switch answers 400 or 500; a missing model, a wrong key or a stopped server
+        // would fail the same way again, so those aren't asked twice
+        catch (ClientResultException ex) when (!think && !ct.IsCancellationRequested && ex.Status is 400 or 422 or 500)
         {
             await stream.DisposeAsync();
             stream = client.CompleteChatStreamingAsync(messages, options(true), ct).GetAsyncEnumerator(ct);
-            more = await stream.MoveNextAsync();
+            try { more = await stream.MoveNextAsync(); }
+            catch { await stream.DisposeAsync(); throw; }
         }
         try
         {

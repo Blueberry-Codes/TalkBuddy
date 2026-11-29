@@ -34,7 +34,7 @@ public partial class SettingsWindow : Window
         _extraFolders.Clear();
         _extraFolders.AddRange(_settings.ExtraModelsFolders ?? []);
         RenderExtraFolders();
-        GpuLayersSlider.Value    = _settings.GpuLayers;
+        GpuLayersSlider.Value    = _settings.GpuLayers;   // (the sliders can't show every value: see _slidersAtStart)
         GpuLayersLabel.Text      = $"{_settings.GpuLayers} layers";
         ContextSlider.Value      = _settings.ContextSize;
         ContextLabel.Text        = $"{_settings.ContextSize}";
@@ -42,6 +42,7 @@ public partial class SettingsWindow : Window
         ShowContextMode();
         RepeatSlider.Value       = Math.Round(_settings.RepeatPenalty / 0.05) * 0.05;
         RepeatLabel.Text         = $"{_settings.RepeatPenalty:F2}";
+        _slidersAtStart = (GpuLayersSlider.Value, ContextSlider.Value, RepeatSlider.Value);
 
         GentleAnimChk.IsChecked = _settings.GentleAnimations;
         LoadVoiceValues();
@@ -406,6 +407,8 @@ public partial class SettingsWindow : Window
 
     // ── Save / Cancel ─────────────────────────────────────────────────────
 
+    private (double Gpu, double Context, double Repeat) _slidersAtStart = (double.NaN, double.NaN, double.NaN);
+
     private void SaveBtn_Click(object? sender, RoutedEventArgs e)
     {
         // This window stays open beside the app, so other settings may have changed meanwhile
@@ -419,10 +422,12 @@ public partial class SettingsWindow : Window
         _settings.GpuMode       = RadioCpu.IsChecked == true    ? "CPU"
                                 : RadioHybrid.IsChecked == true ? "Hybrid"
                                 : "GPU";
-        _settings.GpuLayers    = (int)GpuLayersSlider.Value;
-        _settings.ContextSize  = (uint)ContextSlider.Value;
+        // A slider can't show every saved value (a hand-edited 1024 context, a 0.9 repeat penalty) and snaps it on
+        // opening; only a slider the person moved writes its value back
+        if (GpuLayersSlider.Value != _slidersAtStart.Gpu) _settings.GpuLayers = (int)GpuLayersSlider.Value;
+        if (ContextSlider.Value != _slidersAtStart.Context) _settings.ContextSize = (uint)ContextSlider.Value;
         _settings.ContextAuto  = ContextAutoChk.IsChecked == true;
-        _settings.RepeatPenalty = (float)RepeatSlider.Value;
+        if (RepeatSlider.Value != _slidersAtStart.Repeat) _settings.RepeatPenalty = (float)RepeatSlider.Value;
 
         // External server (the shared URL box belongs to whichever backend is selected)
         SyncUrlBox();
@@ -477,7 +482,15 @@ public partial class SettingsWindow : Window
         BackendTypeChanged = _settings.BackendType != valuesBeforeSave.BackendType;
         App.ApplyFontSize(_settings.ChatFontSize);
         App.ApplyTheme(_settings.ThemeName);
-        _settings.Save();
+        try { _settings.Save(); }
+        catch (Exception ex)
+        {
+            // Another program holding the file, or a full disk: say so and stay open, so nothing chosen here is lost
+            Title = "Settings: couldn't save just now";
+            SaveProblem.Text = $"Your settings couldn't be saved ({ex.Message}). They're used for now; press Save again in a moment.";
+            SaveProblem.IsVisible = true;
+            return;
+        }
         _saved = true;
         Close(true);
     }

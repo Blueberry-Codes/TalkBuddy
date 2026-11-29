@@ -143,6 +143,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             DisposeVoice();   // NAudio plays and records on threads of its own; don't leave them running
+            ChatPictures.Delete(_pendingPictures);   // copies of pictures that never went with a message
             // Let go of the chat model, the engine and chat's picture helper. Only when nothing is
             // mid-reply or mid-picture: a native call cut off halfway can crash on the way out, and
             // the process ending cleans that case up anyway.

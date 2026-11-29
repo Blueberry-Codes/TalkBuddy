@@ -247,10 +247,19 @@ public partial class VideoStudioWindow
     }
 
     /// <summary>A clip from the album becomes a take here (if it isn't one already) and plays.</summary>
+    private readonly HashSet<string> _opening = new(StringComparer.OrdinalIgnoreCase);
+
     private async Task OpenClipAsync(string path)
     {
         var existing = _takes.FirstOrDefault(t => string.Equals(t.Path, path, StringComparison.OrdinalIgnoreCase));
         if (existing is not null) { SelectTake(existing); return; }
+        if (!_opening.Add(path)) return;   // already on its way (a quick second click)
+        try { await OpenNewClipAsync(path); }
+        finally { _opening.Remove(path); }
+    }
+
+    private async Task OpenNewClipAsync(string path)
+    {
         var recipe = ReadRecipe(path);
         var thumb = await Task.Run(() => AnimatedFrames.FirstFrameThumb(path, 160));
         var info = await Task.Run(() => AnimatedFrames.Info(path));
@@ -258,7 +267,7 @@ public partial class VideoStudioWindow
         var take = new Take
         {
             Path = path, N = _nextTakeNumber++, Mode = recipe?.Mode ?? "picture", Prompt = recipe?.Prompt ?? "",
-            Width = info.Value.Width, Height = info.Value.Height, Frames = info.Value.Frames, Fps = recipe?.Fps ?? AviClip.ReadFps(path) ?? 16, Seed = recipe?.Seed ?? 0,
+            Width = info.Value.Width, Height = info.Value.Height, Frames = info.Value.Frames, Fps = recipe?.Fps ?? AviClip.ReadFps(path) ?? WebpFps(path) ?? 16, Seed = recipe?.Seed ?? 0,
             Styles = recipe?.Styles?.ToList() ?? [], Thumb = thumb, FromAlbum = true,
             Description = recipe?.Description, DescribedBy = recipe?.DescribedBy,
         };
@@ -282,6 +291,18 @@ public partial class VideoStudioWindow
                 .OrderByDescending(f => f.LastWriteTimeUtc).Take(limit).Select(f => f.FullName).ToList();
         }
         catch { return []; }
+    }
+
+    /// <summary>An animated WebP's frame rate from its first frame's length, or null.</summary>
+    private static double? WebpFps(string path)
+    {
+        try
+        {
+            using var codec = SkiaSharp.SKCodec.Create(path);
+            int ms = codec?.FrameInfo is { Length: > 0 } info ? info[0].Duration : 0;
+            return ms > 0 ? 1000.0 / ms : null;
+        }
+        catch { return null; }
     }
 
     /// <summary>Opens a clip (from the Lightbox album) as a take, and plays it.</summary>

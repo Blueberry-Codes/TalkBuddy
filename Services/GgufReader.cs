@@ -45,17 +45,23 @@ public static class GgufReader
 {
     private const uint MagicLE = 0x46554747; // "GGUF" little-endian
 
-    private static readonly Dictionary<string, GgufMetadata> _cache = new();
+    // Read from the UI thread and from background work at once, so it's locked; kept with the file's size and time, so a
+    // file replaced under the same name is read again
+    private static readonly Dictionary<string, (long Length, DateTime Written, GgufMetadata Meta)> _cache = new(StringComparer.OrdinalIgnoreCase);
 
     public static GgufMetadata? Read(string filePath)
     {
-        if (_cache.TryGetValue(filePath, out var hit)) return hit;
+        long length; DateTime written;
+        try { var info = new FileInfo(filePath); length = info.Exists ? info.Length : -1; written = info.Exists ? info.LastWriteTimeUtc : default; }
+        catch { return null; }
+        lock (_cache)
+            if (_cache.TryGetValue(filePath, out var hit) && hit.Length == length && hit.Written == written) return hit.Meta;
         var meta = ReadInternal(filePath);
-        if (meta != null) _cache[filePath] = meta;
+        if (meta != null) lock (_cache) _cache[filePath] = (length, written, meta);
         return meta;
     }
 
-    public static void InvalidateCache(string filePath) => _cache.Remove(filePath);
+    public static void InvalidateCache(string filePath) { lock (_cache) _cache.Remove(filePath); }
 
     private static GgufMetadata? ReadInternal(string filePath)
     {

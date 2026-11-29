@@ -15,8 +15,16 @@ public static class GpuInfo
 {
     private static List<DiscreteGpu>? _detected; // null = not yet detected
 
-    public static IReadOnlyList<DiscreteGpu> DiscreteGpus =>
-        _detected ??= DetectAll();
+    private static readonly object DetectGate = new();
+
+    public static IReadOnlyList<DiscreteGpu> DiscreteGpus
+    {
+        get
+        {
+            if (_detected is { } known) return known;
+            lock (DetectGate) return _detected ??= DetectAll();
+        }
+    }
 
     /// <summary>
     /// NVIDIA GPUs only, ordered by nvidia-smi DeviceIndex. The app ships only the CUDA backend,

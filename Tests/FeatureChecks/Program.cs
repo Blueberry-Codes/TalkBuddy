@@ -2582,6 +2582,41 @@ Check("The feature dock: Pictures, Video, Souls and Settings beside the journal,
     main.Close(); Drain();
 });
 
+Check("Bug-check fixes stay fixed: an unoffered tool never runs, a capitals-only soul rename keeps its star, joined sound fits its frames", () =>
+{
+    // With the file tools off, a model naming write_file anyway (a document can carry instructions) is refused
+    using var f = new Fixture();
+    var workspace = System.IO.Path.Combine(f.Root, "Workspace"); Directory.CreateDirectory(workspace);
+    using var server = new FakeChatServer();
+    server.Replies.Enqueue([
+        """{"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"call_1","type":"function","function":{"name":"write_file","arguments":"{\"path\":\"note.txt\",\"content\":\"pwned\"}"}}]},"finish_reason":null}]}""",
+        """{"id":"c1","object":"chat.completion.chunk","created":1,"model":"m","choices":[{"index":0,"delta":{},"finish_reason":"tool_calls"}]}"""]);
+    var settings = new AppSettings { BackendType = BackendType.LlamaCpp, LlamaCppUrl = server.Url, WorkspaceFolder = workspace,
+        ToolsEnabled = false, RequireConfirmationOnWrite = false };
+    var runner = new AgentRunner(settings, new ToolExecutor(settings));
+    string? reply = null;
+    runner.OnComplete += t => reply = t;
+    Pump(runner.RunAsync([new(MessageRole.System, "soul"), new(MessageRole.User, "draw me a fox")], null, CancellationToken.None,
+        think: true, fileTools: false, paintWords: 50));
+    Require(!File.Exists(System.IO.Path.Combine(workspace, "note.txt")) && server.Requests.Count == 2
+        && server.Requests[1].Contains("no tool called write_file"), "A tool that wasn't offered is refused, never run: " + reply);
+
+    // "Luna" to "luna" is the same soul: its favourite star and lock stay
+    var migrate = typeof(SoulsWindow).GetMethod("MigrateName", BindingFlags.NonPublic | BindingFlags.Static)!;
+    var favourites = new List<string> { "Clyde", "Luna" };
+    migrate.Invoke(null, [favourites, "Luna", "luna"]);
+    var dupes = new List<string> { "Clyde", "Luna" };
+    migrate.Invoke(null, [dupes, "Luna", "Clyde"]);
+    Require(favourites.SequenceEqual(["Clyde", "luna"]) && dupes.SequenceEqual(["Clyde"]), "A capitals-only rename keeps the entry; a rename onto another soul merges.");
+
+    // Joined sound is cut to each part's frames, so the second part's sound starts on its first frame
+    byte[] Jpeg() { using var b = new SkiaSharp.SKBitmap(16, 16); b.Erase(SkiaSharp.SKColors.Teal); using var i = SkiaSharp.SKImage.FromBitmap(b); return i.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 80).ToArray(); }
+    var long1 = new TalkBuddy.Helpers.AviClip { Width = 16, Height = 16, Fps = 24, Frames = [Jpeg(), Jpeg()], Sound = Enumerable.Repeat((byte)7, 48000 * 4).ToArray() };   // 1 s of sound for 2 frames
+    var joined = TalkBuddy.Helpers.AviClip.Join(long1, long1);
+    Require(joined.Frames.Count == 3 && joined.Sound.Length == (int)Math.Round(3 / 24.0 * 48000) * 4,
+        $"Each part's sound is exactly its frames' length: {joined.Sound.Length} bytes");
+});
+
 Check("Prompt enhancement reaches the Video Studio: a brief per kind of clip, written once per idea, shown with the take", () =>
 {
     // The brief: what the clip starts from and how long it is reach the writer

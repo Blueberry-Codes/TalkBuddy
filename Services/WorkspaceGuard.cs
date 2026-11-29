@@ -33,8 +33,11 @@ public static class WorkspaceGuard
         {
             try
             {
+                // OneDrive's files (and other cloud or deduplicated ones) are reparse points too, but aren't links:
+                // only a symlink or junction has a target to lead elsewhere
                 if ((File.Exists(current) || Directory.Exists(current))
-                    && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
+                    && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0
+                    && (Directory.Exists(current) ? new DirectoryInfo(current).LinkTarget : new FileInfo(current).LinkTarget) is not null)
                 {
                     throw new UnauthorizedAccessException(
                         "That path goes through a shortcut or linked folder (symlink/junction), " +

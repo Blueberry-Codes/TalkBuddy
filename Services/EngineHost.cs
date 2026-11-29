@@ -61,6 +61,7 @@ public sealed class EngineHost : IDisposable
         {
             if (Directory.Exists(root))
                 candidates.AddRange(Directory.GetDirectories(root)
+                    .Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))   // still unpacking, or left by an interrupted install
                     .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(d => Directory.GetLastWriteTimeUtc(d))
                     .Select(d => Path.Combine(d, exe)));
         }
@@ -119,6 +120,7 @@ public sealed class EngineHost : IDisposable
         {
             status?.Invoke("Working out how much conversation memory fits…");
             ContextSize = await ContextPlanner.AutomaticAsync(modelPath, ContextPlanner.CacheArgs(tuning.Args), ct);
+            ct.ThrowIfCancellationRequested();   // the fit returns quietly on Stop: don't go on to start the engine
             memoryWhy = ContextPlanner.LastReason;
         }
         var args = new List<string>

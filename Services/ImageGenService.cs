@@ -194,13 +194,17 @@ public class ImageGenService : IDisposable
         // .gguf included: modern diffusion-only models (Flux, Z-Image, Qwen-Image)
         // are frequently distributed as gguf quants. They load via the diffusion-model
         // path with external VAE + text encoder (see ModelInspector / Base()).
-        return [.. Directory.GetFiles(folder, "*.safetensors")
-            .Concat(Directory.GetFiles(folder, "*.ckpt"))
-            .Concat(Directory.GetFiles(folder, "*.gguf"))
-            .Select(Path.GetFileName)
-            .Where(n => n != null)
-            .Select(n => n!)
-            .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)];
+        try
+        {
+            return [.. Directory.GetFiles(folder, "*.safetensors")
+                .Concat(Directory.GetFiles(folder, "*.ckpt"))
+                .Concat(Directory.GetFiles(folder, "*.gguf"))
+                .Select(Path.GetFileName)
+                .Where(n => n != null)
+                .Select(n => n!)
+                .OrderBy(n => n, StringComparer.OrdinalIgnoreCase)];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return []; }   // an unplugged drive
     }
 
     // Cached architecture inspection (reading a model header costs a file open + JSON parse).
@@ -211,12 +215,22 @@ public class ImageGenService : IDisposable
     /// Detects what a model file is and what companion files it needs, by reading the
     /// real tensor names. Result is cached per path. Never throws.
     /// </summary>
+    private (long, DateTime) _archInspectedStamp;
+
     public ModelArchInfo InspectModel(string fullPath)
     {
-        if (_archInspectedPath == fullPath && _archInfo is not null) return _archInfo;
+        var stamp = Stamp(fullPath);
+        if (_archInspectedPath == fullPath && _archInspectedStamp == stamp && _archInfo is not null) return _archInfo;
         _archInfo = ModelInspector.Inspect(fullPath);
         _archInspectedPath = fullPath;
+        _archInspectedStamp = stamp;
         return _archInfo;
+
+        static (long, DateTime) Stamp(string path)
+        {
+            try { var info = new FileInfo(path); return info.Exists ? (info.Length, info.LastWriteTimeUtc) : (-1, default); }
+            catch { return (-1, default); }
+        }
     }
 
     public ImageGenService() { }

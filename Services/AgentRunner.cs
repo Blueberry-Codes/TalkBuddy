@@ -54,6 +54,9 @@ public class AgentRunner
 
     public const string PaintToolName = "create_picture";
 
+    /// <summary>The most of one tool result sent back to the model (the classic engine's runner keeps the same limit).</summary>
+    private const int MaxToolResultChars = 8000;
+
     /// <summary>What the model is told when it can paint (alone, or after the file tools' etiquette).</summary>
     public const string PaintEtiquette =
         "You can paint pictures: when the person asks you to draw, paint, sketch or make a picture, call create_picture with a " +
@@ -89,7 +92,12 @@ public class AgentRunner
                 return options;
             }
 
-            await AgenticLoop(chatClient, messages, Options, think, maxTier, ct);
+            // Only what was offered may run: with Tools off the model sees just the painting tool, and a file tool it
+            // names anyway (a document can carry instructions) is refused, never run
+            var offered = new HashSet<string>(fileTools ? ToolTiering.ToolsForTier(maxTier).Select(t => t.Name) : [], StringComparer.Ordinal);
+            if (paintWords > 0) offered.Add(PaintToolName);
+
+            await AgenticLoop(chatClient, messages, Options, think, maxTier, offered, ct);
         }
         catch (OperationCanceledException)
         {
@@ -109,6 +117,7 @@ public class AgentRunner
         Func<bool, bool, ChatCompletionOptions> options,   // (think, tools) -> the request's options
         bool                    think,
         int                     maxTier,
+        IReadOnlySet<string>    offered,
         CancellationToken       ct)
     {
         const int maxRounds = 10;  // safety cap: prevents infinite tool loops
@@ -168,7 +177,7 @@ public class AgentRunner
 
             // Painting ends the reply: the picture follows it in the chat (no second round, so the chat model isn't needed
             // again while the picture model has the graphics card)
-            if (completedCalls.FirstOrDefault(c => c.Name == PaintToolName) is { } paint)
+            if (offered.Contains(PaintToolName) && completedCalls.FirstOrDefault(c => c.Name == PaintToolName) is { } paint)
             {
                 thinking.Flush();
                 var description = ExtractStringArg(paint.Args.ToString(), "description").Trim();
@@ -188,6 +197,12 @@ public class AgentRunner
             foreach (var call in completedCalls)
             {
                 ct.ThrowIfCancellationRequested();
+
+                if (!offered.Contains(call.Name))
+                {
+                    messages.Add(new ToolChatMessage(call.Id, $"There's no tool called {call.Name} here. Reply in the chat instead."));
+                    continue;
+                }
 
                 if (!ToolTiering.IsAllowed(call.Name, maxTier))
                 {
@@ -230,6 +245,9 @@ public class AgentRunner
 
                 var summary = BuildSummary(call.Name, argsJson, result);
                 OnToolActivity?.Invoke($"✅ {summary}");
+                // A huge result (a folder of thousands of files) would overflow the model's memory for the conversation
+                if (result.Length > MaxToolResultChars)
+                    result = result[..MaxToolResultChars] + Environment.NewLine + $"[Cut here: the result was {result.Length:N0} characters, more than fit.]";
                 messages.Add(new ToolChatMessage(call.Id, result));
             }
             // Loop: send tool results back to the model

@@ -117,6 +117,14 @@ public partial class ImageGenWindow : Window
     /// </summary>
     private async Task PrepareGpuForVideoAsync()
     {
+        // Never mid-work: letting go of the engine (or the chat model) under a running job breaks it, and with the
+        // classic engine can take TalkBuddy down. Bring to life shows the reason and waits.
+        if (_busy || _enhancing || _reloadingChat)
+            throw new InvalidOperationException("The Lightbox is busy. Press Bring to life again when it's done.");
+        if (_chatBusy())
+            throw new InvalidOperationException("Chat is replying. Press Bring to life again when the reply has finished.");
+        if (OtherGpuWork?.Invoke() is { } other)
+            throw new InvalidOperationException(other);
         _imgGen.ReleaseEngine();
         // Video needs the whole card, so the chat model pauses unless Settings say Never.
         if (_llmBackend?.IsModelLoaded == true && _settings.PauseChatWhilePainting != "Never")
@@ -224,7 +232,7 @@ public partial class ImageGenWindow : Window
         _motion?.Close();   // Bring to life belongs to this Lightbox picture; it stops with it
         if (!appClosing && _llmWasUnloadedThisSession && _llmBackend != null
             && !_llmBackend.IsModelLoaded && !string.IsNullOrEmpty(_settings.LastModelPath)
-            && !_busy && !_chatBusy() && !_motionBusy)   // a video still letting go of the card: chat wakes on the next message
+            && !_busy && !_chatBusy() && !_motionBusy && !_enhancing)   // a video still letting go of the card, or an enhance waking it: chat wakes on its own
         {
             // Reload the chat model before closing so the main chat window is ready immediately
             e.Cancel = true;
@@ -985,7 +993,10 @@ public partial class ImageGenWindow : Window
         try
         {
             Directory.CreateDirectory(folder);
-            await Task.Run(() => File.Copy(sourcePath, destPath));
+            // Copied under a temporary name first: a full disk or a removed drive leaves no half model in the list
+            var partial = destPath + ".copying";
+            try { await Task.Run(() => { File.Copy(sourcePath, partial, overwrite: true); File.Move(partial, destPath); }); }
+            catch { try { File.Delete(partial); } catch { } throw; }
             AddModelStatus.Text = "Done. Refreshing the model list…";
             ScanModels();
 
@@ -1011,11 +1022,12 @@ public partial class ImageGenWindow : Window
     private void OpenGenerationsBtn_Click(object? sender, RoutedEventArgs e)
     {
         var folder = GenerationsFolderPath;
-        Directory.CreateDirectory(folder);
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder)
+        try
         {
-            UseShellExecute = true
-        });
+            Directory.CreateDirectory(folder);
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
+        }
+        catch (Exception ex) { ImgStatus.Text = $"Couldn't open the album folder ({folder}): {ex.Message}"; }
     }
 
     // ── Progress + time remaining ─────────────────────────────────────────
@@ -1354,14 +1366,15 @@ public partial class ImageGenWindow : Window
                 if (SwapPanel.IsVisible) SwapStatus.Text = "Loading image model…";
                 StartLoadAnim();
                 await _imgGen.LoadModelAsync(modelPath, _generateCts.Token);
+                _generateCts.Token.ThrowIfCancellationRequested();   // a load stopped part-way returns quietly
                 StopLoadAnim();
             }
 
             if (SwapPanel.IsVisible) SwapStatus.Text = "Generating image…";
 
-            var width   = int.TryParse(WidthBox.Text,  out var w)  ? w  : 512;
-            var height  = int.TryParse(HeightBox.Text, out var h)   ? h  : 512;
-            var steps   = int.TryParse(StepsBox.Text,  out var st)  ? st : 20;
+            var width   = Math.Clamp(int.TryParse(WidthBox.Text,  out var w)  ? w  : 512, 64, 4096) / 8 * 8;
+            var height  = Math.Clamp(int.TryParse(HeightBox.Text, out var h)   ? h  : 512, 64, 4096) / 8 * 8;
+            var steps   = Math.Clamp(int.TryParse(StepsBox.Text,  out var st)  ? st : 20, 1, 150);
             var seed    = int.TryParse(SeedBox.Text,   out var sd)  ? sd : -1;
             var sampler = SamplerCombo.SelectedItem as string ?? ImageGenService.SamplerNames[0];
 
@@ -1431,6 +1444,7 @@ public partial class ImageGenWindow : Window
                                    .Trim().Replace(' ', '_');
                 var prefix   = editing ? "talkbuddy_edit" : "talkbuddy";
                 var autoPath = Path.Combine(genFolder, $"{prefix}_{stamp}_{safe}.png");
+                for (int n = 2; File.Exists(autoPath); n++) autoPath = Path.Combine(genFolder, $"{prefix}_{stamp}_{safe}_{n}.png");
                 await Task.Run(() => { using var fs = File.Create(autoPath); bmp.Save(fs, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default); });
                 autoSaved = true;
                 if (editing) _editSavedPath = autoPath; else _createSavedPath = autoPath;

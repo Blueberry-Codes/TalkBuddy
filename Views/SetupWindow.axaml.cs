@@ -33,7 +33,10 @@ public partial class SetupWindow : Window
     }
 
     private async void Window_Loaded(object? sender, EventArgs e)
-        => await RunAllChecksAsync();
+    {
+        try { await RunAllChecksAsync(); }
+        catch (Exception ex) { FooterNote.Text = "The check couldn't finish: " + ex.Message; }   // a folder on a missing drive, say
+    }
 
     // ── Orchestration ─────────────────────────────────────────────────────────
 

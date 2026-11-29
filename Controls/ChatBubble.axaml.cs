@@ -101,6 +101,8 @@ public partial class ChatBubble : UserControl
     /// <summary>The person's pictures, small, above their words. A missing file is left out.</summary>
     private void UpdateUserPictures()
     {
+        foreach (var old in UserPicturesPanel.Children.OfType<Border>())
+            if (old.Child is Image { Source: Avalonia.Media.Imaging.Bitmap b }) { ((Image)old.Child).Source = null; b.Dispose(); }
         UserPicturesPanel.Children.Clear();
         var paths = _vm is { Role: MessageRole.User, UserPictures: { Count: > 0 } list } ? list : [];
         foreach (var path in paths)

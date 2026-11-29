@@ -509,6 +509,7 @@ public partial class ModelDownloaderWindow : Window
                 if (plan.JoinedName is { } joinedName)
                 {
                     var joined = Path.Combine(folder, joinedName);
+                    if (!PathIsUnderFolder(joined, folder)) throw new InvalidOperationException("That link's file name isn't safe to save.");
                     SetStatus("Joining the parts into one model…");
                     ShowLog($"Joining the {plan.Count} parts into {joinedName}…");
                     Track(joined + ".joining");
@@ -683,7 +684,9 @@ public partial class ModelDownloaderWindow : Window
 
         // Last safety net: a GGUF model that arrived without its .gguf name still gets one, so
         // TalkBuddy (which lists *.gguf) can see it.
-        if (!finalPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && StartsWithGguf(destPath))
+        // (Not the first part of a byte-split model: it starts like one, but is only a part until the parts are joined)
+        if (!finalPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && StartsWithGguf(destPath)
+            && SplitParts.FromFileName(Path.GetFileName(finalPath)) is not { Kind: SplitParts.Kind.ByteSplit })
         {
             finalPath += ".gguf";
             ShowLog($"Named it {Path.GetFileName(finalPath)} (it's a GGUF model).");
