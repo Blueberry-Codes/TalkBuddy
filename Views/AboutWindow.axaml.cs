@@ -28,6 +28,6 @@ public partial class AboutWindow : Window
     private void LicencesBtn_Click(object? sender, RoutedEventArgs e)
     {
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(NoticesPath) { UseShellExecute = true }); }
-        catch { LicencesBtn.Content = "Licences: see THIRD-PARTY-NOTICES.txt next to TalkBuddy"; }
+        catch { LicencesBtn.Content = "Licenses: see THIRD-PARTY-NOTICES.txt next to TalkBuddy"; }
     }
 }

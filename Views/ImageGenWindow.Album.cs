@@ -148,7 +148,21 @@ public partial class ImageGenWindow
 
     private void AlbumThumb_Click(object? sender, RoutedEventArgs e)
     {
-        if (_busy || sender is not Button { Tag: string path } || !File.Exists(path)) return;
+        if (sender is Button { Tag: string path }) ShowAlbumPicture(path);
+    }
+
+    private bool _openedOnce;
+    private string? _pendingAlbumPicture;
+
+    /// <summary>
+    /// Shows a picture from the album on the print, its description back in the box (a clip opens in the Video
+    /// Studio instead). Used by the rail and by the Album window; waits for the Lightbox to open if it hasn't yet.
+    /// </summary>
+    public void ShowAlbumPicture(string path)
+    {
+        if (!_openedOnce) { _pendingAlbumPicture = path; return; }
+        if (!File.Exists(path)) { ImgStatus.Text = "That picture isn't in the album any more."; return; }
+        if (_busy) { ImgStatus.Text = "The Lightbox is busy. Open the picture again when it's done."; return; }
         if (IsAlbumClip(path))
         {
             ImgStatus.Text = "Opening the clip in the Video Studio…";

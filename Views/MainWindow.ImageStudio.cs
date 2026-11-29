@@ -29,6 +29,8 @@ public partial class MainWindow
         _imageStudio = studio;
         studio.OtherGpuWork = LightboxVideoBusyReason;
         studio.OpenVideoStudioRequested = OpenVideoStudio;
+        studio.OpenAlbumRequested = () => OpenAlbum();
+        studio.AskAboutRequested = AskAboutPicture;
         studio.EnhanceRequested = EnhanceLightboxPromptAsync;
         studio.GetHelperFilesRequested = GetHelperFiles;
         studio.CanGetHelperFiles = () => CompanionAvailable;   // asked each time, so Settings changes count

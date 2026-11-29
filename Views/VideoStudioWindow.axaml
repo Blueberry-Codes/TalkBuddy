@@ -93,7 +93,7 @@
                     <StackPanel Margin="0,18,0,18" Spacing="10" HorizontalAlignment="Center">
                         <Button x:Name="AlbumFolderBtn" Theme="{StaticResource HearthGhost}" BorderThickness="0"
                                 Width="44" Height="44" CornerRadius="12" HorizontalAlignment="Center"
-                                Click="AlbumFolderBtn_Click" ToolTip.Tip="Open your album folder (every clip and picture is saved there)">
+                                Click="AlbumFolderBtn_Click" ToolTip.Tip="Your album: every clip and picture">
                             <controls:HearthIcon Data="{StaticResource IconAlbum}" Size="21"/>
                         </Button>
                         <Button x:Name="OpenPictureBtn" Theme="{StaticResource HearthPill}" Classes="on" Width="38" Height="38" Padding="0" CornerRadius="19"

@@ -45,6 +45,9 @@
 
   <!-- Soul files -->
   <ItemGroup>
+    <!-- The headless checks reach TalkBuddy's internal members directly -->
+    <InternalsVisibleTo Include="FeatureChecks" />
+    <InternalsVisibleTo Include="MemoryChecks" />
     <None Update="LICENSE;THIRD-PARTY-NOTICES.txt;Licenses\**\*">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>

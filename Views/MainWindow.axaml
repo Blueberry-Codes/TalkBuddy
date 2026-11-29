@@ -422,6 +422,12 @@
                                     <TextBlock Text="Soul Forge" FontSize="14" VerticalAlignment="Center"/>
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="AlbumBtn" Theme="{StaticResource HearthRow}" Click="AlbumBtn_Click">
+                                <StackPanel Orientation="Horizontal" Spacing="12">
+                                    <controls:HearthIcon Data="{StaticResource IconPicture}" Size="15" Opacity="0.85"/>
+                                    <TextBlock Text="Album" FontSize="14" VerticalAlignment="Center"/>
+                                </StackPanel>
+                            </Button>
                             <Button x:Name="VideoStudioBtn" Theme="{StaticResource HearthRow}" Click="VideoStudioBtn_Click">
                                 <StackPanel Orientation="Horizontal" Spacing="12">
                                     <controls:HearthIcon Data="{StaticResource IconPlay}" Size="15" Opacity="0.85"/>

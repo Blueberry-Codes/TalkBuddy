@@ -40,6 +40,7 @@ public partial class MainWindow
             busy => { _videoBusy = busy; UpdateChatAvailability(); }, VideoGpuBusyReason)
         {
             OpenLightboxRequested = OpenImageStudio,
+            OpenAlbumRequested = () => OpenAlbum(),
             GetModelsRequested = CompanionAvailable ? () => LaunchCompanion() : null,
             GetHelperFilesRequested = CompanionAvailable ? GetHelperFiles : null,
             DescribeRequested = DescribeVideoAsync,

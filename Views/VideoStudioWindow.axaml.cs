@@ -44,6 +44,12 @@ public partial class VideoStudioWindow : Window
     /// <summary>Opens the Lightbox (set by the main window).</summary>
     public Action? OpenLightboxRequested { get; set; }
 
+    /// <summary>The album button: the whole album (the Album window). Without it, the folder opens in Explorer.</summary>
+    public Action? OpenAlbumRequested { get; set; }
+
+    /// <summary>Something in the album changed elsewhere (the Album window deleted a clip): look again.</summary>
+    public void AlbumChangedElsewhere() => RefreshAlbum();
+
     /// <summary>Opens the online helper on its downloads (set by the main window; null when offline).</summary>
     public Action? GetModelsRequested { get; set; }
 
@@ -690,7 +696,11 @@ public partial class VideoStudioWindow : Window
 
     private void SetStatus(string text) => StatusText.Text = text;
 
-    private void AlbumFolderBtn_Click(object? sender, RoutedEventArgs e) => OpenFolder(AlbumFolder, null);
+    private void AlbumFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (OpenAlbumRequested is { } album) album();
+        else OpenFolder(AlbumFolder, null);
+    }
 
     private static void OpenFolder(string folder, string? select)
     {

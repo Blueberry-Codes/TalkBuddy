@@ -97,6 +97,8 @@ public class AppSettings
     public List<string> FavoriteChatModels  { get; set; } = new();
     public List<string> FavoriteLoraFiles   { get; set; } = new();
     public List<string> FavoriteSouls       { get; set; } = new();
+    /// <summary>File names of the album's favorite pictures and clips (the Album window's stars).</summary>
+    public List<string> AlbumFavorites      { get; set; } = new();
 
     // User-locked souls (cannot be deleted until unlocked)
     public List<string> LockedSouls { get; set; } = new();

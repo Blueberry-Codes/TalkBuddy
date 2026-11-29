@@ -433,7 +433,7 @@ public partial class HowToWindow : Window
             • Instruct: type a change as an instruction, like "make it night." Needs an edit model.
 
             Around the picture:
-            • The album runs down the left side: your newest pictures and video clips (clips have a small play mark), the folder icon for the whole album, and + to open a photo to edit.
+            • The album runs down the left side: your newest pictures and video clips (clips have a small play mark), the album icon for the whole album, and + to open a photo to edit.
             • "Painting with" at the top shows the picture model. Click it to choose one or see what it needs.
             • "Video" at the top right opens the Video Studio.
             • "Simple" at the top left hides the Advanced options for a cleaner screen.
@@ -586,7 +586,9 @@ public partial class HowToWindow : Window
 
         ["Your Album and Seeds"] = new("Your Album and Seeds",
             """
-            Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The rail down the left of the Lightbox shows the newest seven; the folder icon opens the whole album. Point at a picture to see its description, date and model.
+            Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The rail down the left of the Lightbox shows the newest seven; the album icon at its top (also in the More menu, "Album") opens the whole album. Point at a picture to see its description, date and model.
+
+            The Album window shows everything, newest first, under Today, Yesterday, Earlier this week, and then by month. More appear as you scroll. Show All, only Pictures, only Clips, or your Favorites. Point at a picture for its buttons: the star keeps it as a favorite, the chat bubble puts it in your chat message so you can ask the model about it, and the bin moves it to the Recycle Bin (you can bring it back from there). Right-click for the same, and "Show in folder." Click a picture to open it in the Lightbox, or a clip to open it in the Video Studio. "Open folder" opens the album folder itself.
 
             Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps. Video Studio clips are saved in the same folder and show in the album too, with a small play mark: click one and it opens in the Video Studio as a take, ready to play or continue.
 

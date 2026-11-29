@@ -33,8 +33,8 @@
             </Border>
 
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Center" Spacing="10" Margin="0,20,0,0">
-                <Button x:Name="LicencesBtn" Content="Open-source licences" Click="LicencesBtn_Click" Theme="{StaticResource HearthPill}"
-                        Padding="18,0" ToolTip.Tip="The projects TalkBuddy is built on, and their licences"/>
+                <Button x:Name="LicencesBtn" Content="Open-source licenses" Click="LicencesBtn_Click" Theme="{StaticResource HearthPill}"
+                        Padding="18,0" ToolTip.Tip="The projects TalkBuddy is built on, and their licenses"/>
                 <Button Content="Close" Click="CloseBtn_Click" Theme="{StaticResource HearthPill}" Padding="28,0"/>
             </StackPanel>
         </StackPanel>

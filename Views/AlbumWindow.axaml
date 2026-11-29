@@ -1,0 +1,104 @@
+<Window x:Class="TalkBuddy.Views.AlbumWindow"
+        xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:TalkBuddy.Controls"
+        x:CompileBindings="False"
+        Title="Album" Width="1060" Height="740" MinWidth="560" MinHeight="440"
+        WindowStartupLocation="CenterOwner"
+        Classes="hearth">
+
+    <!-- The whole album: every picture and clip TalkBuddy made, newest first, grouped by when they were made.
+         Tiles are built in code (AlbumWindow.axaml.cs); more load as the list scrolls. -->
+
+    <Window.Resources>
+        <StreamGeometry x:Key="IconAlbum">M7 3h12a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z M3 7v12a2 2 0 0 0 2 2h12 M21 13l-4 -4l-6 6</StreamGeometry>
+        <StreamGeometry x:Key="IconTrash">M4.5 7h15 M9.5 7v-2.5h5v2.5 M6.5 7l1 12.5h9l1 -12.5 M10.5 10.5v6 M13.5 10.5v6</StreamGeometry>
+    </Window.Resources>
+
+    <Window.Styles>
+        <!-- A tile's buttons show while the pointer is on it (and stay for keyboard focus) -->
+        <Style Selector="Panel.tile StackPanel.actions">
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="Transitions">
+                <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.14"/></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Panel.tile:pointerover StackPanel.actions, Panel.tile:focus-within StackPanel.actions">
+            <Setter Property="Opacity" Value="1"/>
+        </Style>
+        <Style Selector="Panel.tile Border.frame">
+            <Setter Property="RenderTransform" Value="scale(1)"/>
+            <Setter Property="Transitions">
+                <Transitions><TransformOperationsTransition Property="RenderTransform" Duration="0:0:0.18"/></Transitions>
+            </Setter>
+        </Style>
+        <Style Selector="Panel.tile:pointerover Border.frame">
+            <Setter Property="RenderTransform" Value="scale(1.03)"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource AccentBorder}"/>
+        </Style>
+        <Style Selector="Button.tileAction">
+            <Setter Property="Width" Value="30"/>
+            <Setter Property="Height" Value="30"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="CornerRadius" Value="15"/>
+            <Setter Property="Background" Value="#C80A0C12"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+        </Style>
+    </Window.Styles>
+
+    <Panel>
+        <controls:HearthTitleBar ShowTitle="False" VerticalAlignment="Top"/>
+        <Grid RowDefinitions="Auto,Auto,*">
+
+            <!-- ══ Heading ══ -->
+            <Grid Grid.Row="0" ColumnDefinitions="*,Auto,150" Margin="30,16,10,4">
+                <StackPanel Spacing="2">
+                    <StackPanel Orientation="Horizontal" Spacing="12">
+                        <controls:HearthIcon Data="{StaticResource IconAlbum}" Size="24" VerticalAlignment="Center"/>
+                        <TextBlock Text="Album" FontFamily="{StaticResource DisplayFont}" FontSize="28"
+                                   Foreground="{DynamicResource TextPrimary}" VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock x:Name="CountText" Text="Looking through your album…" FontSize="12.5"
+                               Foreground="{DynamicResource TextMuted}"/>
+                </StackPanel>
+                <Button x:Name="OpenFolderBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" VerticalAlignment="Center"
+                        Click="OpenFolderBtn_Click" ToolTip.Tip="Open the folder every picture and clip is saved in">
+                    <StackPanel Orientation="Horizontal" Spacing="7">
+                        <controls:HearthIcon Data="{StaticResource IconFolder}" Size="14"/>
+                        <TextBlock Text="Open folder" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
+            </Grid>
+
+            <!-- ══ What to show ══ -->
+            <Grid Grid.Row="1" ColumnDefinitions="Auto,*" Margin="28,8,28,6">
+                <StackPanel Orientation="Horizontal" Spacing="6">
+                    <Button x:Name="ShowAllBtn" Theme="{StaticResource HearthTabOn}" Content="All" Click="FilterBtn_Click" Tag="All"/>
+                    <Button x:Name="ShowPicturesBtn" Theme="{StaticResource HearthTab}" Content="Pictures" Click="FilterBtn_Click" Tag="Pictures"/>
+                    <Button x:Name="ShowClipsBtn" Theme="{StaticResource HearthTab}" Content="Clips" Click="FilterBtn_Click" Tag="Clips"/>
+                    <Button x:Name="ShowFavoritesBtn" Theme="{StaticResource HearthTab}" Click="FilterBtn_Click" Tag="Favorites">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                            <controls:HearthIcon Data="{StaticResource IconStar}" Size="12"/>
+                            <TextBlock Text="Favorites" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+                <TextBlock x:Name="StatusText" Grid.Column="1" FontSize="12" Foreground="{DynamicResource TextSecondary}"
+                           HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" Margin="16,0,0,0"/>
+            </Grid>
+
+            <!-- ══ The pictures ══ -->
+            <ScrollViewer x:Name="Scroller" Grid.Row="2" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                <StackPanel x:Name="Sections" Margin="28,6,16,28" Spacing="4"/>
+            </ScrollViewer>
+            <StackPanel x:Name="EmptyPanel" Grid.Row="2" IsVisible="False" HorizontalAlignment="Center" VerticalAlignment="Center"
+                        MaxWidth="420" Spacing="10" Margin="0,0,0,60">
+                <controls:HearthIcon Data="{StaticResource IconPicture}" Size="40" Opacity="0.5" HorizontalAlignment="Center"/>
+                <TextBlock x:Name="EmptyText" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="16"
+                           Foreground="{DynamicResource TextSecondary}" TextWrapping="Wrap" TextAlignment="Center"/>
+            </StackPanel>
+        </Grid>
+    </Panel>
+</Window>

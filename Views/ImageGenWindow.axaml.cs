@@ -42,6 +42,20 @@ public partial class ImageGenWindow : Window
     /// <summary>Opens the Video Studio, optionally with a picture to start from (set by the main window).</summary>
     public Action<string?>? OpenVideoStudioRequested { get; set; }
 
+    /// <summary>The album button: the whole album (the Album window). Without it, the folder opens in Explorer.</summary>
+    public Action? OpenAlbumRequested { get; set; }
+
+    /// <summary>"Ask about it" under a finished picture: it goes into the chat message.</summary>
+    public Action<string>? AskAboutRequested
+    {
+        get => _askAboutRequested;
+        set { _askAboutRequested = value; AskAboutBtn.IsVisible = value is not null; }
+    }
+    private Action<string>? _askAboutRequested;
+
+    /// <summary>Something in the album changed elsewhere (the Album window deleted a picture): look again.</summary>
+    public void AlbumChangedElsewhere() { if (!IsClosed) RefreshAlbum(); }
+
     /// <summary>
     /// "enhance": the main window rewrites the prompt with the chat model and the soul (Settings > Pictures), sized for
     /// the picture model. Gets the prompt, the model's make-up and a progress line; gives the text, the soul's name
@@ -73,6 +87,28 @@ public partial class ImageGenWindow : Window
                 _lastBitmap.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
             }
             OpenVideoStudioRequested?.Invoke(path);
+        }
+        catch (Exception ex) { ImgStatus.Text = "Couldn't hand the picture over: " + ex.Message; }
+    }
+
+    /// <summary>"Ask about it": the picture on the print goes into the chat message.</summary>
+    private void AskAboutBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_lastBitmap is null || AskAboutRequested is not { } ask) return;
+        try
+        {
+            string path;
+            if (ReferenceEquals(_lastBitmap, _createBitmap) && _createSavedPath is { } saved && File.Exists(saved)) path = saved;
+            else if (_editSavedPath is { } edited && File.Exists(edited) && !ReferenceEquals(_lastBitmap, _createBitmap)) path = edited;
+            else
+            {
+                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
+                Directory.CreateDirectory(dir);
+                path = Path.Combine(dir, "ask-about-picture.png");
+                _lastBitmap.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
+            }
+            ask(path);
+            ImgStatus.Text = "The picture is in your chat message. Ask anything about it there.";
         }
         catch (Exception ex) { ImgStatus.Text = "Couldn't hand the picture over: " + ex.Message; }
     }
@@ -271,6 +307,7 @@ public partial class ImageGenWindow : Window
     private async void OnOpened(object? sender, EventArgs e)
     {
         Opened -= OnOpened;
+        _openedOnce = true;
         _reloadSettings();
         LoadControls();
         RefreshAlbum();
@@ -299,6 +336,8 @@ public partial class ImageGenWindow : Window
         UpdateModelRequirements();
         RefreshChatAvailability();
         if (ImageGenService.TakeCrashNote() is { } crashNote) ImgStatus.Text = crashNote;
+        // A picture the Album asked for before the Lightbox had opened: shown now that the controls are filled in
+        if (_pendingAlbumPicture is { } pending) { _pendingAlbumPicture = null; ShowAlbumPicture(pending); }
     }
 
     private void LoadControls()
@@ -1021,6 +1060,7 @@ public partial class ImageGenWindow : Window
 
     private void OpenGenerationsBtn_Click(object? sender, RoutedEventArgs e)
     {
+        if (OpenAlbumRequested is { } album) { album(); return; }
         var folder = GenerationsFolderPath;
         try
         {

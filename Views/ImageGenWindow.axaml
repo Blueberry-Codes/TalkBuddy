@@ -95,7 +95,7 @@
             <StackPanel Margin="0,18,0,0" Spacing="10" HorizontalAlignment="Center">
                 <Button x:Name="OpenGenerationsBtn" Theme="{StaticResource HearthGhost}" BorderThickness="0"
                         Width="44" Height="44" CornerRadius="12" HorizontalAlignment="Center"
-                        Click="OpenGenerationsBtn_Click" ToolTip.Tip="Open your album folder (every picture is saved there)">
+                        Click="OpenGenerationsBtn_Click" ToolTip.Tip="Your album: every picture and clip">
                     <controls:HearthIcon Data="{StaticResource IconAlbum}" Size="21"/>
                 </Button>
                 <Button Theme="{StaticResource HearthPill}" Classes="on" Width="38" Height="38" Padding="0" CornerRadius="19"
@@ -289,6 +289,13 @@
                                     <StackPanel Orientation="Horizontal" Spacing="6">
                                         <controls:HearthIcon Data="{StaticResource IconPlay}" Size="11"/>
                                         <TextBlock Text="Video Studio" FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
+                                <Button x:Name="AskAboutBtn" Theme="{StaticResource HearthPill}" Margin="4" Click="AskAboutBtn_Click" IsVisible="False"
+                                        ToolTip.Tip="Put this picture in your chat message and ask the model about it">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconChatBubble}" Size="12"/>
+                                        <TextBlock Text="Ask about it" FontSize="12" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
                             </WrapPanel>

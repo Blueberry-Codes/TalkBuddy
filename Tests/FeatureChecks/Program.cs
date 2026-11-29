@@ -2582,6 +2582,93 @@ Check("The feature dock: Pictures, Video, Souls and Settings beside the journal,
     main.Close(); Drain();
 });
 
+Check("The Album shows every picture and clip by date, more as it scrolls, with favorites, filters, delete and ask-about", () =>
+{
+    using var f = new Fixture();
+    var folder = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(folder);
+    var source = WritePng(f, "source.png", 64, 48);
+    var now = DateTime.Now;
+    var pictures = new List<string>();
+    for (int i = 0; i < 60; i++)
+    {
+        var path = System.IO.Path.Combine(folder, $"talkbuddy_202611{i:00}_picture_{i}.png");
+        File.Copy(source, path);
+        // 3 today, 2 yesterday, 3 earlier this week, the rest a month and more back
+        var when = i < 3 ? now.AddMinutes(-i - 1) : i < 5 ? now.Date.AddDays(-1).AddHours(12 - i) : i < 8 ? now.Date.AddDays(-3).AddHours(10 - i) : now.Date.AddDays(-40 - i);
+        File.SetLastWriteTime(path, when);
+        pictures.Add(path);
+    }
+    ImageGenWindow.WriteRecipe(pictures[0], new ImageGenWindow.PictureRecipe("a lighthouse at dawn", "", "model.safetensors", 7, 64, 48, 20, 7, "Euler a", "Create", null, now));
+    var bitmaps = Enumerable.Range(0, 3).Select(i => { var b = new SkiaSharp.SKBitmap(64, 48); b.Erase(new SkiaSharp.SKColor(60, (byte)(i * 70), 120)); return b; }).ToList();
+    var clip = System.IO.Path.Combine(folder, "talkbuddy_video_20261128_110000_lantern.webp");
+    File.WriteAllBytes(clip, AnimatedWebpWriter.Write(bitmaps, 62));
+    foreach (var b in bitmaps) b.Dispose();
+    File.SetLastWriteTime(clip, now.AddSeconds(-20));
+    File.WriteAllText(System.IO.Path.Combine(folder, "notes.txt"), "not a picture");
+
+    var settings = new AppSettings();
+    int saves = 0, changes = 0;
+    var opened = new List<string>(); var asked = new List<string>();
+    var album = new AlbumWindow(settings, () => saves++, folder)
+    {
+        OpenPictureRequested = opened.Add, OpenClipRequested = opened.Add, AskAboutRequested = asked.Add, AlbumChanged = () => changes++,
+        DeleteFile = path => { File.Delete(path); return true; },
+    };
+    album.Show(); Drain();
+    Until(() => album.ThumbsShown >= AlbumWindow.Page);
+    Require(album.TileCount == AlbumWindow.Page, $"The first page only: {album.TileCount} tiles of 61.");
+    Require(album.SectionNames.Take(3).SequenceEqual(["Today", "Yesterday", "Earlier this week"]), "Headings: " + string.Join(", ", album.SectionNames));
+    Require(Find<TextBlock>(album, "CountText").Text == "60 pictures  ·  1 clip", "Counts: " + Find<TextBlock>(album, "CountText").Text);
+    if (args.Contains("--previews")) { album.ToggleFavorite(AlbumWindow.List(folder)[1]); Drain(); SavePreview(album, "album.png"); album.ToggleFavorite(AlbumWindow.List(folder)[1]); saves = 0; }
+
+    var scroller = Find<ScrollViewer>(album, "Scroller");
+    scroller.Offset = new Vector(0, scroller.Extent.Height);
+    Drain();
+    Until(() => album.TileCount == 61 && album.ThumbsShown == 61);
+
+    Pump(album.ShowOnly(AlbumWindow.Filter.Clips));
+    Until(() => album.ThumbsShown == 1);
+    Require(album.Shown.Single().Path == clip && album.TileCount == 1, "Clips shows only the clip.");
+
+    Pump(album.ShowOnly(AlbumWindow.Filter.Favorites));
+    Require(album.TileCount == 0 && Find<Avalonia.Controls.StackPanel>(album, "EmptyPanel").IsVisible, "No favorites yet: the empty note shows.");
+    var first = AlbumWindow.List(folder).First(i => i.Path == pictures[0]);
+    album.ToggleFavorite(first);
+    Pump(album.ShowOnly(AlbumWindow.Filter.Favorites));
+    Until(() => album.ThumbsShown == 1);
+    Require(settings.AlbumFavorites.SequenceEqual([System.IO.Path.GetFileName(pictures[0])]) && saves == 1, "A star keeps it as a favorite, saved.");
+
+    album.Delete(first);
+    Require(!File.Exists(pictures[0]) && !File.Exists(ImageGenWindow.RecipePathFor(pictures[0])) && changes == 1, "Delete takes the picture and its recipe, and tells the studios.");
+    Require(settings.AlbumFavorites.Count == 0 && album.TileCount == 0, "A deleted favorite leaves the favorites.");
+
+    Pump(album.ShowOnly(AlbumWindow.Filter.All));
+    Until(() => album.ThumbsShown >= AlbumWindow.Page);
+    Require(Find<TextBlock>(album, "CountText").Text == "59 pictures  ·  1 clip", "Counts after delete: " + Find<TextBlock>(album, "CountText").Text);
+    album.Close(); Drain();
+});
+
+Check("A picture from the Album opens in the Lightbox with its words back, and the Lightbox offers Ask about it", () =>
+{
+    using var f = new Fixture();
+    var folder = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(folder);
+    var picture = System.IO.Path.Combine(folder, "talkbuddy_20261128_100000_harbour.png");
+    File.Move(WritePng(f, "harbour.png", 320, 200), picture);
+    ImageGenWindow.WriteRecipe(picture, new ImageGenWindow.PictureRecipe("a quiet harbour at night", "blurry", "model.safetensors", 9, 320, 200, 20, 7, "Euler a", "Create", null, DateTime.Now));
+
+    var main = OpenMain(f, new ControlledBackend());
+    ((AppSettings)typeof(MainWindow).GetField("_settings", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!).GenerationsFolder = folder;
+    var album = main.OpenAlbum(); Drain();
+    Require(album.IsVisible, "The Album opens from the main window (More menu, Album).");
+    Invoke(main, "OpenAlbumPicture", picture); Drain();
+    var lightbox = (ImageGenWindow)typeof(MainWindow).GetField("_imageStudio", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!;
+    Until(() => Find<ATextBox>(lightbox, "PromptBox").Text == "a quiet harbour at night");
+    Require(Find<ATextBox>(lightbox, "NegPromptBox").Text == "blurry", "The things to avoid come back too.");
+    Require(Find<AButton>(lightbox, "AskAboutBtn").IsVisible, "The Lightbox has Ask about it under a finished picture.");
+    lightbox.Close(); album.Close(); Drain();
+    main.Close(); Drain();
+});
+
 Check("A download that stops getting data fails with a clear reason; a slow one and a cancel behave as before", () =>
 {
     var limit = TimeSpan.FromMilliseconds(300);
