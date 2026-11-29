@@ -167,7 +167,8 @@ public partial class ImageGenWindow
             {
                 if (!_enlarging) return;
                 GenProgressBar.Value = p * 100;
-                ImgStatus.Text = $"Making it {word} as big… {p:P0}" + (note is null ? "" : "  " + note);
+                // At the end the engine writes the picture, which takes a while when it's big
+                ImgStatus.Text = (p >= 1 ? "Saving the bigger picture…" : $"Making it {word} as big… {p:P0}") + (note is null ? "" : "  " + note);
             });
             void Note(string text) => Dispatcher.UIThread.Post(() => note = text);
             // The built-in engine whenever it's installed (faster, and its own process), even with classic painting on

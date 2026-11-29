@@ -352,7 +352,11 @@ public partial class AlbumWindow : Window
             foreach (var (text, factor) in new[] { ("Twice as big", 2), ("Four times as big", 4) })
             {
                 var m = new MenuItem { Header = text };
-                m.Click += (_, _) => bigger(item.Path, factor);
+                m.Click += (_, _) =>
+                {
+                    StatusText.Text = "Making it bigger in the Lightbox.";
+                    bigger(item.Path, factor);
+                };
                 sub.Items.Add(m);
             }
             menu.Items.Add(sub);
@@ -383,8 +387,8 @@ public partial class AlbumWindow : Window
     private void Open(Item item)
     {
         if (!File.Exists(item.Path)) { StatusText.Text = "That file isn't there any more."; RemoveTile(item); return; }
-        if (item.Clip) { StatusText.Text = "Opening the clip in the Video Studio…"; OpenClipRequested?.Invoke(item.Path); }
-        else { StatusText.Text = "Opening the picture in the Lightbox…"; OpenPictureRequested?.Invoke(item.Path); }
+        if (item.Clip) { StatusText.Text = "Opened in the Video Studio."; OpenClipRequested?.Invoke(item.Path); }
+        else { StatusText.Text = "Opened in the Lightbox."; OpenPictureRequested?.Invoke(item.Path); }
     }
 
     private void AskAbout(Item item)

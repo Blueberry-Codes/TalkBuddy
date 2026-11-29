@@ -119,6 +119,8 @@ public static class PictureUpscaler
 
             return await Task.Run(() =>
             {
+                // Always saved again, even when already the right size: the engine's PNGs are about half as big again
+                // as these (26 MB instead of 17 for a 4096 picture), and keeping its file saved only two seconds
                 using var big = SKBitmap.Decode(output) ?? throw new InvalidOperationException("The upscaler didn't make a picture.");
                 // The engine hands the picture back unchanged when it can't use the file, and says it saved it
                 if (big.Width <= size.Width || big.Height <= size.Height)

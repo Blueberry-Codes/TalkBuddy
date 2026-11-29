@@ -245,12 +245,12 @@
                                            FontStyle="Italic" FontSize="17"
                                            HorizontalAlignment="Center" VerticalAlignment="Center"
                                            TextWrapping="Wrap" TextAlignment="Center" Margin="24"/>
-                                <Image x:Name="ResultImage" Stretch="Uniform" Margin="4" IsVisible="False">
+                                <Image x:Name="ResultImage" Stretch="Uniform" Margin="4" IsVisible="False" RenderOptions.BitmapInterpolationMode="HighQuality">
                                     <Image.Transitions>
                                         <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.28"/></Transitions>
                                     </Image.Transitions>
                                 </Image>
-                                <Image x:Name="SourceImage" Stretch="Uniform" Margin="4" IsVisible="False">
+                                <Image x:Name="SourceImage" Stretch="Uniform" Margin="4" IsVisible="False" RenderOptions.BitmapInterpolationMode="HighQuality">
                                     <Image.Transitions>
                                         <Transitions><DoubleTransition Property="Opacity" Duration="0:0:0.28"/></Transitions>
                                     </Image.Transitions>

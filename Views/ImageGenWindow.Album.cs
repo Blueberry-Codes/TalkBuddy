@@ -165,7 +165,7 @@ public partial class ImageGenWindow
         if (_busy || _enlarging) { ImgStatus.Text = "The Lightbox is busy. Open the picture again when it's done."; return; }
         if (IsAlbumClip(path))
         {
-            ImgStatus.Text = "Opening the clip in the Video Studio…";
+            ImgStatus.Text = "Opened in the Video Studio.";
             OpenVideoStudioRequested?.Invoke(path);
             return;
         }

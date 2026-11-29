@@ -78,7 +78,7 @@ public static class HelperFiles
 
         // "Make it bigger" (TalkBuddy's PictureUpscaler): Real-ESRGAN x4plus, BSD-3-Clause, Comfy-Org's safetensors copy
         // (66,857,836 bytes, checked 2026-11-29; the engine reads it, the 2x model's pixel-unshuffle layout it can't)
-        new("esrgan-x4", "Real-ESRGAN upscaler", "makes pictures bigger with sharp detail (Make it bigger in the Lightbox and the Album)",
+        new("esrgan-x4", "Real-ESRGAN upscaler", "makes pictures bigger with sharp detail",
             "Comfy-Org/Real-ESRGAN", "RealESRGAN_x4plus.safetensors", 0.067, HelperKind.Upscaler),
     ];
 
