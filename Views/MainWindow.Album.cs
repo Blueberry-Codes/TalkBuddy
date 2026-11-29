@@ -6,7 +6,7 @@ using TalkBuddy.Services;
 namespace TalkBuddy.Views;
 
 // The Album window (every picture and clip), and what it asks the rest of TalkBuddy to do: open a picture in the
-// Lightbox, a clip in the Video Studio, or put a picture in the chat message to ask about.
+// Lightbox, a clip in the Video Studio, put a picture in the chat message to ask about, or make a picture bigger.
 public partial class MainWindow
 {
     private AlbumWindow? _album;
@@ -23,6 +23,7 @@ public partial class MainWindow
             OpenPictureRequested = OpenAlbumPicture,
             OpenClipRequested = path => OpenVideoStudio(path),
             AskAboutRequested = AskAboutPicture,
+            MakeBiggerRequested = MakeAlbumPictureBigger,
             AlbumChanged = () =>
             {
                 _imageStudio?.AlbumChangedElsewhere();
@@ -47,6 +48,13 @@ public partial class MainWindow
     {
         OpenImageStudio();
         if (_imageStudio is { IsClosed: false } studio) studio.ShowAlbumPicture(path);
+    }
+
+    /// <summary>The Album's "Make it bigger": the Lightbox opens with the picture and makes a bigger copy in the album.</summary>
+    private void MakeAlbumPictureBigger(string path, int factor)
+    {
+        OpenImageStudio();
+        if (_imageStudio is { IsClosed: false } studio) studio.MakeBiggerFromAlbum(path, factor);
     }
 
     /// <summary>"Ask about it": the picture goes into the message being written, and the chat comes forward.</summary>

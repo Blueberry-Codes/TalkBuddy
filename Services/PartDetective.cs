@@ -603,6 +603,8 @@ public static class PartDetective
         // video families (VideoModels): HunyuanVideo 1.5, LTX-2.3 (dev and distilled each have their own), LingBot
         "vae-hunyuan15", "byt5-glyph", "gemma3-12b", "qwen3vl-4b",
         "ltx23-vae-distilled", "ltx23-vae-dev", "ltx23-connectors-distilled", "ltx23-connectors-dev", "ltx23-audio-vae",
+        // Make it bigger (PictureUpscaler)
+        PictureUpscaler.DownloadId,
     ];
 
     public static string? VaeId(VaeFamily family, bool forQwenImage) => family switch

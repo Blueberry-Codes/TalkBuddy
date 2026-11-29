@@ -5,7 +5,7 @@ using System.Linq;
 namespace TalkBuddyOnline.Services;
 
 /// <summary>Which TalkBuddy folder a helper file is saved in.</summary>
-public enum HelperKind { Vae, TextEncoder }
+public enum HelperKind { Vae, TextEncoder, Upscaler }
 
 /// <summary>One helper file TalkBuddy can ask for by id (its Lightbox and Video Studio "Get it" buttons).</summary>
 public sealed record HelperFile(string Id, string Title, string Purpose, string Repo, string File, double SizeGb, HelperKind Kind)
@@ -75,6 +75,11 @@ public static class HelperFiles
         // One sound VAE serves dev and distilled (the repo's two copies are the same file, 364,853,140 bytes, 2026-11-28)
         new("ltx23-audio-vae", "LTX-2.3 sound VAE", "turns LTX-2.3's soundtrack into sound",
             "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-distilled_audio_vae.safetensors", 0.36, HelperKind.Vae),
+
+        // "Make it bigger" (TalkBuddy's PictureUpscaler): Real-ESRGAN x4plus, BSD-3-Clause, Comfy-Org's safetensors copy
+        // (66,857,836 bytes, checked 2026-11-29; the engine reads it, the 2x model's pixel-unshuffle layout it can't)
+        new("esrgan-x4", "Real-ESRGAN upscaler", "makes pictures bigger with sharp detail (Make it bigger in the Lightbox and the Album)",
+            "Comfy-Org/Real-ESRGAN", "RealESRGAN_x4plus.safetensors", 0.067, HelperKind.Upscaler),
     ];
 
     public static HelperFile? Find(string id) =>

@@ -493,11 +493,22 @@ public partial class HowToWindow : Window
             • Quality: 768 pixels, 30 steps, more detail.
             • Small: 512 pixels, uses the least graphics memory.
 
-            Bigger pictures take longer: 1024 pixels takes about four times as long as 512. Try ideas small, then make the keeper big.
+            Bigger pictures take longer: 1024 pixels takes about four times as long as 512. Try ideas small, then make the keeper big, or make a finished picture bigger afterwards (see "Making a Picture Bigger").
 
             Also in Advanced: steps, "Follow the prompt (CFG)," the sampler, the seed, "Karras noise schedule" (often sharper), "Extra detail pass (Hires Fix)" (makes the picture, enlarges it and refines it: sharper, about twice as slow; Create only), "Guide with a picture (ControlNet)" (the ControlNet model must match the picture model's type), and "Reset to defaults."
 
             When you change a photo, the shape always follows the photo, and "Edit size" sets its longer side to 512, 768 or 1024.
+            """),
+
+        ["Making a Picture Bigger"] = new("Making a Picture Bigger",
+            """
+            "Make it bigger," under a finished picture in the Lightbox, makes a copy twice or four times as big. It doesn't just stretch the picture (that only blurs it): an upscaler fills in sharp new detail, such as fur, leaves and lettering. The bigger copy is a new picture in your album, and your original stays as it was. You can also right-click a picture in the Album, "Make it bigger."
+
+            Choose "Twice as big" (a 1024 picture becomes 2048) or "Four times as big" (4096). Both take about the same time: around 20 seconds on a recent graphics card. Without one (or when it's full) the processor does it, which can take 10 minutes or more for a big picture. Press Stop under the picture to stop. Pictures up to 2048 pixels across can be made bigger. Big pictures make big files: a four-times picture can be 25 MB.
+
+            The first time, TalkBuddy needs an upscaler file. With the online helper installed, "Get the upscaler" in the menu fetches Real-ESRGAN (about 70 MB) and puts it in the right folder. Otherwise, put an ESRGAN upscaler (.safetensors or .pth) in the "Upscale" folder next to your picture models folder; "Open the upscaler folder" in the menu opens it. With more than one upscaler there, the menu lets you choose (an anime upscaler suits drawings).
+
+            This is different from "Extra detail pass (Hires Fix)" in Advanced: Hires Fix makes a new picture bigger while it's being painted, which takes longer and can change small details. "Make it bigger" works on any finished picture, even a photo, and keeps it exactly as it was, only bigger and sharper.
             """),
 
         ["Changing a Photo"] = new("Changing a Photo",
@@ -588,7 +599,7 @@ public partial class HowToWindow : Window
             """
             Every picture you make is saved automatically to your album folder (Settings, Pictures, "Album"; leave it empty for TalkBuddy's own folder). The rail down the left of the Lightbox shows the newest seven; the album icon at its top (also in the More menu, "Album") opens the whole album. Point at a picture to see its description, date and model.
 
-            The Album window shows everything, newest first, under Today, Yesterday, Earlier this week, and then by month. More appear as you scroll. Show All, only Pictures, only Clips, or your Favorites. Point at a picture for its buttons: the star keeps it as a favorite, the chat bubble puts it in your chat message so you can ask the model about it, and the bin moves it to the Recycle Bin (you can bring it back from there). Right-click for the same, "Show in folder," and for a clip "Save as MP4." Click a picture to open it in the Lightbox, or a clip to open it in the Video Studio. "Open folder" opens the album folder itself.
+            The Album window shows everything, newest first, under Today, Yesterday, Earlier this week, and then by month. More appear as you scroll. Show All, only Pictures, only Clips, or your Favorites. Point at a picture for its buttons: the star keeps it as a favorite, the chat bubble puts it in your chat message so you can ask the model about it, and the bin moves it to the Recycle Bin (you can bring it back from there). Right-click for the same, "Show in folder," for a picture "Make it bigger," and for a clip "Save as MP4." Click a picture to open it in the Lightbox, or a clip to open it in the Video Studio. "Open folder" opens the album folder itself.
 
             Click a picture in the album to bring it back along with its description and things to avoid. TalkBuddy also shows how it was made: the seed, size and steps. Video Studio clips are saved in the same folder and show in the album too, with a small play mark: click one and it opens in the Video Studio as a take, ready to play or continue.
 

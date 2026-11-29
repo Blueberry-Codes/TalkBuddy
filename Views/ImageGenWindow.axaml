@@ -284,6 +284,13 @@
                                         <TextBlock Text="Bring to life" FontSize="12" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button x:Name="MakeBiggerBtn" Theme="{StaticResource HearthPill}" Margin="4" Click="MakeBiggerBtn_Click"
+                                        ToolTip.Tip="Make a bigger copy of this picture, with sharp detail: twice or four times as big">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconBigger}" Size="12"/>
+                                        <TextBlock x:Name="MakeBiggerText" Text="Make it bigger" FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                                 <Button x:Name="AskAboutBtn" Theme="{StaticResource HearthPill}" Margin="4" Click="AskAboutBtn_Click" IsVisible="False"
                                         ToolTip.Tip="Put this picture in your chat message and ask the model about it">
                                     <StackPanel Orientation="Horizontal" Spacing="6">

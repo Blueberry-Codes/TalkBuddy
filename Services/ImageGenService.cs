@@ -235,17 +235,24 @@ public class ImageGenService : IDisposable
 
     public ImageGenService() { }
 
+    /// <summary>Sets up the classic engine's native side once (also used by the upscaler, which needs no picture model).</summary>
+    internal static void PrepareClassicNative()
+    {
+        lock (_initLock)
+        {
+            if (_eventsInitialized) return;
+            ClassicGpu.ConfigurePictures();   // use the NVIDIA card without a CUDA toolkit installed
+            StableDiffusionCpp.InitializeEvents();
+            _eventsInitialized = true;
+        }
+    }
+
     private void EnsureNativeEvents()
     {
         lock (_initLock)
         {
             if (_progressHandler is not null) return;
-            if (!_eventsInitialized)
-            {
-                ClassicGpu.ConfigurePictures();   // use the NVIDIA card without a CUDA toolkit installed
-                StableDiffusionCpp.InitializeEvents();
-                _eventsInitialized = true;
-            }
+            PrepareClassicNative();   // same lock: Monitor locks are re-entrant
             _progressHandler = (_, a) => ProgressUpdated?.Invoke(a.Step, a.Steps);
             StableDiffusionCpp.Progress += _progressHandler;
 

@@ -520,6 +520,7 @@ public partial class ImageGenWindow
             KeepEditingBtn.IsVisible   = hasResult;
             EditCreatedBtn.IsVisible   = false;
             BringToLifeBtn.IsVisible   = hasResult;
+            MakeBiggerBtn.IsVisible    = hasResult;
             // The brush layer only makes sense over the original; showing "Before" lets you refine it.
             MaskLayer.IsVisible        = PaintTool && hasPhoto && showBefore;
         }
@@ -536,6 +537,7 @@ public partial class ImageGenWindow
             KeepEditingBtn.IsVisible   = false;
             EditCreatedBtn.IsVisible   = hasResult;
             BringToLifeBtn.IsVisible   = hasResult;
+            MakeBiggerBtn.IsVisible    = hasResult;
             MaskLayer.IsVisible        = false;
         }
     }
@@ -549,6 +551,7 @@ public partial class ImageGenWindow
         KeepEditingBtn.IsEnabled    = !locked;
         EditCreatedBtn.IsEnabled    = !locked;
         BringToLifeBtn.IsEnabled    = !locked;
+        MakeBiggerBtn.IsEnabled     = !locked;
         WholePhotoToolBtn.IsEnabled = !locked;
         PaintToolBtn.IsEnabled      = !locked;
         DescribeToolBtn.IsEnabled   = !locked;

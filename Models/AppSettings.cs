@@ -20,6 +20,9 @@ public class AppSettings
     /// <summary>Video models (Wan...). Empty = a "Video" folder next to the picture models folder.</summary>
     public string VideoModelsFolder  { get; set; } = "";
     public string LastVideoModelName { get; set; } = "";
+    /// <summary>Upscalers for "Make it bigger" (ESRGAN). Empty = an "Upscale" folder next to the picture models folder.</summary>
+    public string UpscaleModelsFolder { get; set; } = "";
+    public string LastUpscalerName   { get; set; } = "";
     // Video Studio choices, kept between visits
     public string VideoMode          { get; set; } = "describe";   // describe / picture / firstlast / keep
     public string VideoShape         { get; set; } = "wide";

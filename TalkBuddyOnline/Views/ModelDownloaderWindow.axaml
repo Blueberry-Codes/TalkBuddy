@@ -161,6 +161,12 @@
                                 <TextBlock Classes="what" Text="A helper file newer picture and video models use to read your description (Qwen3, UMT5, T5, CLIP)"/>
                             </StackPanel>
                         </RadioButton>
+                        <RadioButton x:Name="RbUpscaler" GroupName="ModelType" Click="TypeChanged">
+                            <StackPanel>
+                                <TextBlock Classes="kind" Text="Upscaler"/>
+                                <TextBlock Classes="what" Text="Makes finished pictures bigger with sharp detail: Make it bigger (ESRGAN, such as Real-ESRGAN x4plus)"/>
+                            </StackPanel>
+                        </RadioButton>
                     </StackPanel>
                 </Border>
 

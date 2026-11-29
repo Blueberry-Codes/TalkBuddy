@@ -162,7 +162,7 @@ public partial class ImageGenWindow
     {
         if (!_openedOnce) { _pendingAlbumPicture = path; return; }
         if (!File.Exists(path)) { ImgStatus.Text = "That picture isn't in the album any more."; return; }
-        if (_busy) { ImgStatus.Text = "The Lightbox is busy. Open the picture again when it's done."; return; }
+        if (_busy || _enlarging) { ImgStatus.Text = "The Lightbox is busy. Open the picture again when it's done."; return; }
         if (IsAlbumClip(path))
         {
             ImgStatus.Text = "Opening the clip in the Video Studio…";
@@ -186,7 +186,8 @@ public partial class ImageGenWindow
             PromptBox.Text = recipe.Prompt;
             NegPromptBox.Text = recipe.NegativePrompt;
             var seed = recipe.Seed == -1 ? "a random seed" : $"seed {recipe.Seed}";
-            LastSeedLabel.Text = $"Made with {seed} · {recipe.Width}×{recipe.Height} · {recipe.Steps} steps · {Path.GetFileNameWithoutExtension(recipe.Model)}";
+            LastSeedLabel.Text = $"Made with {seed} · {recipe.Width}×{recipe.Height} · {recipe.Steps} steps · {Path.GetFileNameWithoutExtension(recipe.Model)}"
+                + (recipe.Mode.StartsWith("Bigger", StringComparison.Ordinal) ? " · made bigger" : "");
             LastSeedLabel.IsVisible = true;
             ImgStatus.Text = "From your album. Its prompt is back in the box if you want another take.";
         }

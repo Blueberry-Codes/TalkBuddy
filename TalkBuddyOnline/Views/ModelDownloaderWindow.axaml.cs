@@ -89,8 +89,8 @@ public partial class ModelDownloaderWindow : Window
         {
             Title = $"Download {helper.Title}";
             HeadingText.Text = "Download a helper file";
-            HelperNote.Text = (forModel.Length > 0 ? $"For {forModel}: " : "") +
-                $"the {helper.Title}, which {helper.Purpose}. It's {helper.SizeText}. Press Download to get it; " +
+            HelperNote.Text = (forModel.Length > 0 ? $"For {forModel}: the " : "The ") +
+                $"{helper.Title}, which {helper.Purpose}. It's {helper.SizeText}. Press Download to get it; " +
                 "TalkBuddy picks it up by itself when it's done.";
             HelperNoteBorder.IsVisible = true;
             StatusLabel.Text = "Everything is filled in. Press Download when you're ready.";
@@ -116,6 +116,7 @@ public partial class ModelDownloaderWindow : Window
         RbStyle.IsChecked   == true ? _settings.LoraModelsFolder   :   // the styles folder the Lightbox and Video Studio read
         RbVae.IsChecked     == true ? _settings.VaeFolder          :   // TalkBuddy's VAE folder (the Lightbox reads it)
         RbEncoder.IsChecked == true ? _settings.TextEncodersFolder :
+        RbUpscaler.IsChecked == true ? _settings.UpscaleFolder     :   // "Upscale" next to the picture models
         _settings.ModelsFolder;
 
     private string GetFolderSettingName() =>
@@ -125,6 +126,7 @@ public partial class ModelDownloaderWindow : Window
         RbStyle.IsChecked   == true ? "the styles (LoRA) folder"   :
         RbVae.IsChecked     == true ? "the VAE folder"             :
         RbEncoder.IsChecked == true ? "the text encoders folder"   :
+        RbUpscaler.IsChecked == true ? "the upscalers folder"      :
         "the chat models folder";
 
     private void UpdateDestination()
@@ -157,7 +159,7 @@ public partial class ModelDownloaderWindow : Window
         if (_helper is not null && url == _helper.Url)
         {
             // TalkBuddy said what this file is; don't guess from its name (Qwen3-4B-Q4_K_M.gguf isn't a chat model here)
-            (_helper.Kind == HelperKind.Vae ? RbVae : RbEncoder).IsChecked = true;
+            (_helper.Kind switch { HelperKind.Vae => RbVae, HelperKind.Upscaler => RbUpscaler, _ => RbEncoder }).IsChecked = true;
             return;
         }
         string ext;
@@ -167,7 +169,9 @@ public partial class ModelDownloaderWindow : Window
         // Picture, video and helper files are often .gguf too, so the file name decides first.
         var name = Uri.UnescapeDataString(new Uri(url).Segments[^1]).ToLowerInvariant();
         bool Has(params string[] parts) => parts.Any(name.Contains);
-        if (Has("vae"))                                                     RbVae.IsChecked = true;
+        if (Has("esrgan", "upscal", "4x-", "4x_", "_x4", "x4plus", "remacri", "ultrasharp", "superscale"))
+                                                                            RbUpscaler.IsChecked = true;
+        else if (Has("vae"))                                                RbVae.IsChecked = true;
         // Styles before the model families: LoRA names usually carry their model's name too (flux_lora_..., wan21_..._lora)
         else if (Has("lora", "lycoris", "locon", "loha"))                   RbStyle.IsChecked = true;
         else if (Has("umt5", "t5xxl", "t5-xxl", "clip_l", "clip_g", "clip-l", "clip-g", "text_encoder", "text-encoder", "qwen_2.5_vl", "qwen2.5-vl", "mmdit_te"))
@@ -727,6 +731,8 @@ public partial class ModelDownloaderWindow : Window
         RbVae.IsEnabled     = !downloading;
         RbVideo.IsEnabled   = !downloading;
         RbEncoder.IsEnabled = !downloading;
+        RbStyle.IsEnabled   = !downloading;
+        RbUpscaler.IsEnabled = !downloading;
         PasteBtn.IsEnabled  = !downloading;
 
         DownloadProgress.IsVisible = downloading;

@@ -57,6 +57,8 @@ public partial class AlbumWindow : Window
     public Action<string>? OpenPictureRequested { get; set; }
     public Action<string>? OpenClipRequested { get; set; }
     public Action<string>? AskAboutRequested { get; set; }
+    /// <summary>"Make it bigger": the picture and how many times as big (2 or 4). The Lightbox does it.</summary>
+    public Action<string, int>? MakeBiggerRequested { get; set; }
     /// <summary>A picture or clip went to the Recycle Bin: the Lightbox's and Video Studio's rails look again.</summary>
     public Action? AlbumChanged { get; set; }
     /// <summary>Moves a file to the Recycle Bin. The checks swap in a plain delete (never the real Recycle Bin).</summary>
@@ -344,6 +346,17 @@ public partial class AlbumWindow : Window
         menu.Opening += (_, _) => fav.Header = IsFavorite(item.Path) ? "Take out of favorites" : "Keep as a favorite";
         menu.Items.Add(fav);
         if (!item.Clip && AskAboutRequested is not null) Add("Ask about it in chat", () => AskAbout(item));
+        if (!item.Clip && MakeBiggerRequested is { } bigger)
+        {
+            var sub = new MenuItem { Header = "Make it bigger" };
+            foreach (var (text, factor) in new[] { ("Twice as big", 2), ("Four times as big", 4) })
+            {
+                var m = new MenuItem { Header = text };
+                m.Click += (_, _) => bigger(item.Path, factor);
+                sub.Items.Add(m);
+            }
+            menu.Items.Add(sub);
+        }
         if (item.Clip && ClipExport.Available) Add("Save as MP4…", () => _ = SaveMp4Async(item));
         Add("Show in folder", () => ShowInFolder(item.Path));
         menu.Items.Add(new Separator());

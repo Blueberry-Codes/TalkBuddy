@@ -26,10 +26,10 @@ public partial class ImageGenWindow : Window
     private readonly Action _reloadSettings;
     private bool _enhancing;
     private bool _reloadingChat;
-    public bool IsUsingInference => _busy || _enhancing || _reloadingChat;
+    public bool IsUsingInference => _busy || _enhancing || _reloadingChat || _enlarging;
     public bool IsClosed { get; private set; }
     public event Action? InferenceStateChanged;
-    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); }
+    public void CancelInference() { _generateCts?.Cancel(); _enhanceCts?.Cancel(); _biggerCts?.Cancel(); }
 
     // ── Video ───────────────────────────────────────────────────────────────
 
@@ -72,19 +72,7 @@ public partial class ImageGenWindow : Window
     private void HandPictureToVideoStudio()
     {
         if (_lastBitmap is null) { OpenVideoStudioRequested?.Invoke(null); return; }
-        try
-        {
-            string path;
-            if (_createSavedPath is { } saved && File.Exists(saved) && ReferenceEquals(_lastBitmap, _createBitmap)) path = saved;
-            else
-            {
-                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
-                Directory.CreateDirectory(dir);
-                path = Path.Combine(dir, $"lightbox-picture-{DateTime.Now:HHmmss}.png");
-                _lastBitmap.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-            }
-            OpenVideoStudioRequested?.Invoke(path);
-        }
+        try { OpenVideoStudioRequested?.Invoke(ShownPicturePath($"lightbox-picture-{DateTime.Now:HHmmss}.png")); }
         catch (Exception ex) { ImgStatus.Text = "Couldn't hand the picture over: " + ex.Message; }
     }
 
@@ -94,17 +82,7 @@ public partial class ImageGenWindow : Window
         if (_lastBitmap is null || AskAboutRequested is not { } ask) return;
         try
         {
-            string path;
-            if (ReferenceEquals(_lastBitmap, _createBitmap) && _createSavedPath is { } saved && File.Exists(saved)) path = saved;
-            else if (_editSavedPath is { } edited && File.Exists(edited) && !ReferenceEquals(_lastBitmap, _createBitmap)) path = edited;
-            else
-            {
-                var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
-                Directory.CreateDirectory(dir);
-                path = Path.Combine(dir, "ask-about-picture.png");
-                _lastBitmap.Save(path, Avalonia.Media.Imaging.PngBitmapEncoderOptions.Default);
-            }
-            ask(path);
+            ask(ShownPicturePath("ask-about-picture.png"));
             ImgStatus.Text = "The picture is in your chat message. Ask anything about it there.";
         }
         catch (Exception ex) { ImgStatus.Text = "Couldn't hand the picture over: " + ex.Message; }
@@ -200,6 +178,7 @@ public partial class ImageGenWindow : Window
 
         _generateCts?.Cancel();
         _enhanceCts?.Cancel();
+        _biggerCts?.Cancel();
         StopDotTimer();
         StopLoadAnim();
         _imgGen.ProgressUpdated -= OnProgressUpdated;
@@ -284,7 +263,7 @@ public partial class ImageGenWindow : Window
         RefreshChatAvailability();
         if (ImageGenService.TakeCrashNote() is { } crashNote) ImgStatus.Text = crashNote;
         // A picture the Album asked for before the Lightbox had opened: shown now that the controls are filled in
-        if (_pendingAlbumPicture is { } pending) { _pendingAlbumPicture = null; ShowAlbumPicture(pending); }
+        if (_pendingAlbumPicture is { } pending) { _pendingAlbumPicture = null; ShowAlbumPicture(pending); RunPendingBigger(); }
     }
 
     private void LoadControls()
@@ -1045,7 +1024,7 @@ public partial class ImageGenWindow : Window
     {
         Dispatcher.UIThread.Post(() =>
         {
-            if (totalSteps <= 0) return;
+            if (totalSteps <= 0 || _enlarging) return;   // the classic upscaler's tiles report here too
             GenProgressBar.Value = step * 100.0 / totalSteps;
             ImgStatus.Text = $"Generating… step {step}/{totalSteps}" + (_imgGen.WeightsOffloaded ? "  (model split between GPU and system RAM, so this is slower)" : "");
 
@@ -1223,7 +1202,7 @@ public partial class ImageGenWindow : Window
     {
         bool chatBusy = _chatBusy();
         bool videoBusy = OtherGpuWork?.Invoke() is not null;
-        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !videoBusy);
+        GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !videoBusy && !_enlarging);
         EnhanceBtn.IsEnabled = _enhancing || (!chatBusy && !IsUsingInference && !videoBusy);   // while enhancing it stops
         if (chatBusy && !IsUsingInference)
             ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
@@ -1246,6 +1225,7 @@ public partial class ImageGenWindow : Window
             ImgStatus.Text = "Wait for the current reply to finish or stop it before generating. Browsing options is available now.";
             return;
         }
+        if (_enlarging) { ImgStatus.Text = "Wait for the bigger picture to finish, or press Stop under the picture."; return; }
         if (OtherGpuWork?.Invoke() is { } videoWork) { ImgStatus.Text = videoWork; return; }
 
         if (_loadingPhoto) { ImgStatus.Text = "Wait a moment for the photo to finish opening."; return; }

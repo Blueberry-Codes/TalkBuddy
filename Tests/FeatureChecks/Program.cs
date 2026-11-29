@@ -2757,6 +2757,142 @@ Check("The open-source notices travel with TalkBuddy, with every licence text th
         Require(text.Contains(lib), $"The notices mention {lib}.");
 });
 
+Check("Make it bigger: an upscaler makes a sharper copy in the album, twice or four times as big, from the Lightbox or the Album", () =>
+{
+    using var f = new Fixture();
+    var folder = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(folder);
+    var models = System.IO.Path.Combine(f.Root, "Models", "Image"); Directory.CreateDirectory(models);
+    var settings = new AppSettings { GenerationsFolder = folder, ImageModelsFolder = models };
+    var upFolder = System.IO.Path.Combine(f.Root, "Models", "Upscale");
+    Require(PictureUpscaler.Folder(settings) == upFolder, "Upscalers live in \"Upscale\" next to the picture models: " + PictureUpscaler.Folder(settings));
+    Require(PictureUpscaler.Folder(new AppSettings()).EndsWith(System.IO.Path.Combine("TalkBuddy", "Upscale")), "Without a picture folder, TalkBuddy's own.");
+    Require(new TalkBuddyOnline.Models.SharedSettings { ImageModelsFolder = models }.UpscaleFolder == upFolder
+            && new TalkBuddyOnline.Models.SharedSettings().UpscaleFolder == PictureUpscaler.Folder(new AppSettings()),
+        "The online helper saves upscalers where TalkBuddy looks.");
+    Require(PictureUpscaler.Fits(2048, 1024) && !PictureUpscaler.Fits(2049, 100) && !PictureUpscaler.Fits(0, 10), "Up to 2048 px across can be made bigger.");
+    Require(TalkBuddyOnline.Services.HelperFiles.Find(PictureUpscaler.DownloadId) is { Kind: TalkBuddyOnline.Services.HelperKind.Upscaler } helper
+            && helper.File.EndsWith(".safetensors") && helper.SizeText == "about 70 MB", "The helper fetches Real-ESRGAN (safetensors, about 70 MB) as an upscaler.");
+
+    // Stand-in engine: four times as big by a plain resize; a file it can't use gives the picture back unchanged (as sd-cli does)
+    var jobs = new List<PictureUpscaler.Job>();
+    PictureUpscaler.RunForChecks = job => Task.Run(() =>
+    {
+        lock (jobs) jobs.Add(job);
+        job.Progress?.Report(0.5);
+        if (job.Upscaler.Contains("broken")) { File.Copy(job.Picture, job.Output); return; }
+        using var src = SkiaSharp.SKBitmap.Decode(job.Picture);
+        using var big = src.Resize(new SkiaSharp.SKImageInfo(src.Width * 4, src.Height * 4), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear));
+        using var data = big.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+        File.WriteAllBytes(job.Output, data.ToArray());
+    });
+    try
+    {
+        var picture = System.IO.Path.Combine(folder, "talkbuddy_20261128_100000_harbour.png");
+        File.Move(WritePng(f, "harbour.png", 320, 200), picture);
+        File.SetLastWriteTime(picture, DateTime.Now.AddMinutes(-5));
+        ImageGenWindow.WriteRecipe(picture, new ImageGenWindow.PictureRecipe("a quiet harbour at night", "blurry", "model.safetensors", 9, 320, 200, 20, 7, "Euler a", "Create", null, DateTime.Now));
+        var gets = new List<string>();
+        var lightbox = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { })
+        { GetHelperFilesRequested = (ids, _) => gets.AddRange(ids), CanGetHelperFiles = () => true };
+        lightbox.Show(); Drain();
+        lightbox.ShowAlbumPicture(picture); Drain();
+        Require(Find<AButton>(lightbox, "MakeBiggerBtn").IsVisible, "Make it bigger sits under a finished picture.");
+
+        // No upscaler yet: the menu offers to get one, or (without the helper) the folder to put one in
+        static MenuItem Item(MenuFlyout menu, string name) => menu.Items.OfType<MenuItem>().Single(i => i.Name == name);
+        static void Press(MenuItem item) { item.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Drain(); }
+        Press(Item(lightbox.BiggerMenu(), "GetUpscalerItem"));
+        Require(gets.SequenceEqual([PictureUpscaler.DownloadId]), "Get the upscaler asks the online helper for Real-ESRGAN.");
+        lightbox.CanGetHelperFiles = () => false;
+        Require(lightbox.BiggerMenu().Items.OfType<MenuItem>().Any(i => i.Name == "OpenUpscalerFolderItem"), "Without the helper, the menu opens the upscaler folder.");
+
+        // Upscalers arrive: the general one is picked over the anime one, and the menu lets you choose
+        Directory.CreateDirectory(upFolder);
+        File.WriteAllBytes(System.IO.Path.Combine(upFolder, "RealESRGAN_x4plus_anime_6B.pth"), [1]);
+        File.WriteAllBytes(System.IO.Path.Combine(upFolder, "RealESRGAN_x4plus.safetensors"), [1]);
+        File.WriteAllText(System.IO.Path.Combine(upFolder, "readme.txt"), "not an upscaler");
+        Require(System.IO.Path.GetFileName(PictureUpscaler.Pick(settings)) == "RealESRGAN_x4plus.safetensors" && PictureUpscaler.Find(settings).Count == 2,
+            "Real-ESRGAN x4plus is picked, the text file isn't listed.");
+        var menu = lightbox.BiggerMenu();
+        Require((string?)Item(menu, "TwiceAsBigItem").Header == "Twice as big  ·  640 × 400" && (string?)Item(menu, "FourTimesAsBigItem").Header == "Four times as big  ·  1280 × 800",
+            "The choices say the sizes they make.");
+        Require(menu.Items.OfType<MenuItem>().Where(i => i.ToggleType == MenuItemToggleType.Radio).Select(i => (string?)i.Header)
+                    .SequenceEqual(["RealESRGAN__x4plus.safetensors", "RealESRGAN__x4plus__anime__6B.pth"]),
+            "Two upscalers: the menu lets you choose (underscores doubled, so they show instead of becoming shortcuts).");
+        if (args.Contains("--previews"))
+        {
+            lightbox.Width = 1100; lightbox.Height = 820; Drain();
+            SavePreview(lightbox, "lightbox-bigger.png");
+            var shown = lightbox.BiggerMenu();
+            shown.ShowAt(Find<AButton>(lightbox, "MakeBiggerBtn")); Drain();
+            if (TopLevel.GetTopLevel(shown.Items.OfType<MenuItem>().First()) is { } popup && popup is not Window)
+            {
+                AvaloniaHeadlessPlatform.ForceRenderTimerTick(3); Drain();
+                using var frame = popup.CaptureRenderedFrame();
+                if (frame is not null) { var dir = System.IO.Path.Combine(AppContext.BaseDirectory, "previews"); frame.Save(System.IO.Path.Combine(dir, "lightbox-bigger-menu.png")); }
+            }
+            else SavePreview(lightbox, "lightbox-bigger-menu.png");
+            shown.Hide(); Drain();
+        }
+
+        Press(Item(menu, "TwiceAsBigItem"));
+        Pump(lightbox.BiggerDone); Drain();
+        var made = Directory.GetFiles(folder, "talkbuddy_*_harbour_2x.png").Single();
+        using (var bmp = SkiaSharp.SKBitmap.Decode(made)) Require(bmp.Width == 640 && bmp.Height == 400, $"Twice as big is 640 × 400 (got {bmp.Width} × {bmp.Height}).");
+        Require(ImageGenWindow.ReadRecipe(made) is { Width: 640, Height: 400, Prompt: "a quiet harbour at night", Mode: "Bigger 2x" }, "The copy keeps its description, with its new size.");
+        Require(File.Exists(picture) && jobs.Count == 1 && !File.Exists(jobs[0].Picture) && !File.Exists(jobs[0].Output), "The original stays; the work files are gone.");
+        Require(Find<TextBlock>(lightbox, "ImgStatus").Text!.StartsWith("Made it twice as big: 640 × 400"), "Status: " + Find<TextBlock>(lightbox, "ImgStatus").Text);
+        Require(Find<TextBlock>(lightbox, "LastSeedLabel").Text!.EndsWith("made bigger"), "The bigger copy on the print says so.");
+        Require(settings.LastUpscalerName == "RealESRGAN_x4plus.safetensors" && Find<AButton>(lightbox, "GenerateBtn").IsEnabled, "Remembered, and the Lightbox is free again.");
+        Require(ImageGenWindow.AlbumPictures(folder, 7)[0] == made, "The bigger copy is the newest in the album.");
+
+        // A file the engine can't use: it hands the picture back unchanged, and TalkBuddy says so instead of saving it
+        File.WriteAllBytes(System.IO.Path.Combine(upFolder, "broken_x2.pth"), [1]);
+        settings.LastUpscalerName = "broken_x2.pth";
+        int before = Directory.GetFiles(folder, "*.png").Length;
+        Pump(lightbox.MakeBiggerAsync(4)); Drain();
+        Require(Find<TextBlock>(lightbox, "ImgStatus").Text!.Contains("isn't an upscaler TalkBuddy can use"), "Status: " + Find<TextBlock>(lightbox, "ImgStatus").Text);
+        Require(Directory.GetFiles(folder, "*.png").Length == before && !Directory.GetFiles(folder, "*.part").Any(), "Nothing half-made is left in the album.");
+        settings.LastUpscalerName = "";
+
+        // Already big
+        var huge = System.IO.Path.Combine(folder, "talkbuddy_20261128_090000_banner.png");
+        File.Move(WritePng(f, "banner.png", 2100, 40), huge);
+        lightbox.ShowAlbumPicture(huge); Drain();
+        var note = lightbox.BiggerMenu().Items.OfType<MenuItem>().Single();
+        Require(!note.IsEnabled && ((string?)note.Header)!.Contains("already big"), "A picture over 2048 px across says it's already big.");
+        File.Delete(huge);
+
+        // From the Album: right-click, Make it bigger, Four times as big
+        var requested = new List<(string Path, int Factor)>();
+        var album = new AlbumWindow(settings, () => { }, folder) { MakeBiggerRequested = (p, n) => requested.Add((p, n)) };
+        album.Show(); Drain();
+        Until(() => album.TileCount == 2);
+        var menus = album.GetVisualDescendants().OfType<Avalonia.Controls.Panel>().Select(p => p.ContextMenu).OfType<ContextMenu>().ToList();
+        var bigger = menus.Select(m => m.Items.OfType<MenuItem>().FirstOrDefault(i => (string?)i.Header == "Make it bigger")).OfType<MenuItem>().ToList();
+        Require(bigger.Count == 2, $"Both pictures' menus have Make it bigger (found {bigger.Count}).");
+        Press(bigger.Last().Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Four times as big"));
+        Require(requested.Count == 1 && requested[0] == (picture, 4), "The Album asks for the picture, four times as big.");
+        album.Close(); Drain();
+
+        lightbox.MakeBiggerFromAlbum(picture, 4); Drain();
+        Pump(lightbox.BiggerDone); Drain();
+        var four = Directory.GetFiles(folder, "talkbuddy_*_harbour_4x.png").Single();
+        using (var bmp = SkiaSharp.SKBitmap.Decode(four)) Require(bmp.Width == 1280 && bmp.Height == 800, $"Four times as big is 1280 × 800 (got {bmp.Width} × {bmp.Height}).");
+        lightbox.Close(); Drain();
+
+        // Before the Lightbox has opened, it waits for it
+        jobs.Clear();
+        var later = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { });
+        later.MakeBiggerFromAlbum(picture, 2);
+        later.Show(); Drain();
+        Pump(later.BiggerDone); Drain();
+        Require(jobs.Count == 1 && Directory.GetFiles(folder, "talkbuddy_*_harbour_2x*.png").Length == 2, "A request from before the Lightbox opened runs once it has.");
+        later.Close(); Drain();
+    }
+    finally { PictureUpscaler.RunForChecks = null; }
+});
+
 Check("Album thumbnails read only a clip's first frame, and Ollama's redraws go to a progress bar, not the log", () =>
 {
     using var f = new Fixture();
