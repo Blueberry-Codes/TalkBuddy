@@ -8,7 +8,9 @@
     <AssemblyName>TalkBuddyOnline</AssemblyName>
     <Version>1.0.0</Version>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
-    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- Stamps <Version> into TalkBuddyOnline.exe (no hand-written AssemblyInfo exists); the update check
+         falls back to it when the helper runs without TalkBuddy.exe beside it -->
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
     <NoWarn>CA1416;MSB3277</NoWarn>
     <ApplicationManifest>app.manifest</ApplicationManifest>
