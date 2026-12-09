@@ -113,6 +113,7 @@ public static class ContextPlanner
         foreach (var a in new[] { "-m", modelPath, "-c", "0", "--fit-ctx", Floor.ToString(), "-fa", "auto", "-np", "1" })
             psi.ArgumentList.Add(a);
         foreach (var a in cacheArgs ?? []) psi.ArgumentList.Add(a);
+        EngineHost.OnlyOurOptions(psi);
         try
         {
             using var proc = Process.Start(psi);

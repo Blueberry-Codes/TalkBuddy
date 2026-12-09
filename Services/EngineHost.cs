@@ -46,6 +46,18 @@ public sealed class EngineHost : IDisposable
     public static string LogPath => Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "engine.log");
 
+    /// <summary>
+    /// llama.cpp programs read any option from a <c>LLAMA_ARG_*</c> environment variable too, including ones TalkBuddy
+    /// never wants: <c>LLAMA_ARG_TOOLS=all</c> gives the engine its own file and shell tools, others add MCP servers
+    /// or change the address. Someone who uses llama.cpp elsewhere may have them set, so TalkBuddy's copies start
+    /// with only the options on their command line.
+    /// </summary>
+    internal static void OnlyOurOptions(ProcessStartInfo psi)
+    {
+        foreach (var name in psi.Environment.Keys.Where(k => k.StartsWith("LLAMA_ARG_", StringComparison.OrdinalIgnoreCase)).ToList())
+            psi.Environment.Remove(name);
+    }
+
     // ── Finding the engine ──────────────────────────────────────────────────
 
     /// <summary>The llama-server to use, or null when no engine is installed.</summary>
@@ -129,6 +141,7 @@ public sealed class EngineHost : IDisposable
             WorkingDirectory = Path.GetDirectoryName(server)!,
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
+        OnlyOurOptions(psi);
 
         lock (_logLock)
         {

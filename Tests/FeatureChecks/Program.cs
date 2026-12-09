@@ -1577,6 +1577,18 @@ Check("After the model reads a file, every change asks first and says what was r
     Require(ToolTiering.Caution(withPicture, ["notes.txt"]) is { } c2 && c2.Contains("notes.txt and the pictures in this chat"), "Pictures too, listed with the files.");
     Require(ToolTiering.Caution([new(MessageRole.User, "hello")], []) is null, "A plain chat brings no caution.");
 });
+Check("llama.cpp programs start with only TalkBuddy's options, never ones from LLAMA_ARG_ environment variables", () =>
+{
+    var psi = new System.Diagnostics.ProcessStartInfo("llama-server.exe");
+    psi.Environment["LLAMA_ARG_TOOLS"] = "all";
+    psi.Environment["llama_arg_mcp_servers_json"] = "{}";
+    psi.Environment["LLAMA_ARG_HOST"] = "0.0.0.0";
+    psi.Environment["CUDA_VISIBLE_DEVICES"] = "0";
+    psi.Environment["LLAMA_CACHE"] = "x";
+    EngineHost.OnlyOurOptions(psi);
+    Require(!psi.Environment.Keys.Any(k => k.StartsWith("LLAMA_ARG_", StringComparison.OrdinalIgnoreCase)), "Every LLAMA_ARG_ option is gone, in any case.");
+    Require(psi.Environment["CUDA_VISIBLE_DEVICES"] == "0" && psi.Environment["LLAMA_CACHE"] == "x", "Other settings are kept.");
+});
 Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
 {
     var tb = new SelectableTextBlock { FontSize = 14 };
