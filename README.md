@@ -41,11 +41,29 @@ There's also an offline package with TalkBuddy alone, for computers that should 
 
 - Windows 10 or 11 (64-bit)
 - Nothing else to install: the release includes everything TalkBuddy needs to run
-- 16 GB of memory recommended (8 GB works with small chat models)
+- 16 GB of memory recommended (8 GB works with small chat models). See [Running several things at once](#running-several-things-at-once) below.
 - A graphics card is optional for chat, which also runs on the processor, just more slowly. NVIDIA cards are fastest. AMD and Intel cards are supported too (through Vulkan), though they've been tested less.
 - Pictures, and videos even more so, want a graphics card. Videos have been tested on a 12 GB NVIDIA card.
 - Room for models: each one is a file of about 2 GB to 20 GB or more
 - An internet connection only to download models, through the online helper. After that, TalkBuddy works offline.
+
+The helper's **Get started** window looks at your graphics card, memory, processor and free disk space, rates each suggested chat model for your computer, and marks the best fit.
+
+### Running several things at once
+
+Chat, pictures and voice can all be used in one session. They share your computer like this:
+
+| | Graphics card | Memory |
+|---|---|---|
+| **Chat** | The model, as much of it as fits | The rest of the model, if it doesn't fit on the card |
+| **Pictures** | Copies of the picture model's parts while it paints | About the size of the picture model and its helper files, kept ready for the next picture |
+| **Voice** | None | About 1 GB while speaking, and about 1 GB more for a few seconds after you speak |
+| **Videos** | All of it | The video model and its helper files |
+
+- **Chat and pictures:** chat waits while a picture is being painted. When the chat model and the picture model don't both fit on your graphics card, the chat model also steps aside while painting and comes back afterwards. You can change that in Settings > Pictures ("Pause the chat model while painting").
+- **Videos:** the Video Studio needs the whole graphics card, so the chat model steps aside while it films and comes back with your next message.
+- **Voice** runs on the processor, so it never competes for the graphics card.
+- **Memory:** add up the memory column for what you use together, plus about 4 GB for Windows. If the total is close to what your computer has, Windows starts using the disk and everything slows down. Closing the Lightbox frees the memory its picture model was using.
 
 ---
 
@@ -81,7 +99,7 @@ Windows remembers your choice, so it only asks again when you download a new ver
 
 TalkBuddy uses model files you keep on your own computer, in folders you choose:
 
-- **Chat models** are `.gguf` files. The helper's Get started window suggests a few. Any GGUF chat model from Hugging Face works; a `Q4_K_M` file of a 7B to 12B model is a good start on most computers.
+- **Chat models** are `.gguf` files. The helper's Get started window suggests a few. Most GGUF chat models from Hugging Face work, as long as the built-in engine knows the model's kind; a model newer than your engine may need **Check for newer** in the helper. A `Q4_K_M` file of a 7B to 12B model is a good start on most computers.
 - **Picture models** are `.safetensors` or `.gguf` files, from Hugging Face or Civitai.
 - **Video models** are Wan or LTX files from Hugging Face.
 
