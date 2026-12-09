@@ -36,21 +36,26 @@ public static class WorkspaceGuard
         while (current.Length > workspace.Length
                && !current.Equals(workspace, StringComparison.OrdinalIgnoreCase))
         {
+            bool reparse;
             try
             {
+                reparse = (File.Exists(current) || Directory.Exists(current))
+                          && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0;
+            }
+            catch (IOException) { reparse = false; /* can't see it at all: the operation itself will fail */ }
+            if (reparse)
+            {
                 // OneDrive's files (and other cloud or deduplicated ones) are reparse points too, but aren't links:
-                // only a symlink or junction has a target to lead elsewhere
-                if ((File.Exists(current) || Directory.Exists(current))
-                    && (File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0
-                    && (Directory.Exists(current) ? new DirectoryInfo(current).LinkTarget : new FileInfo(current).LinkTarget) is not null)
-                {
+                // only a symlink or junction has a target to lead elsewhere. One whose target can't be read is refused,
+                // never followed.
+                string? target;
+                try { target = Directory.Exists(current) ? new DirectoryInfo(current).LinkTarget : new FileInfo(current).LinkTarget; }
+                catch (IOException) { target = "(unreadable)"; }
+                if (target is not null)
                     throw new UnauthorizedAccessException(
                         "That path goes through a shortcut or linked folder (symlink/junction), " +
                         "which could lead outside the workspace, so it isn't allowed.");
-                }
             }
-            catch (UnauthorizedAccessException) { throw; }
-            catch (IOException) { /* can't inspect: treat as not a link; the operation itself will fail */ }
 
             var parent = Path.GetDirectoryName(current);
             if (string.IsNullOrEmpty(parent) || parent.Length >= current.Length) break;
