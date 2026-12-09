@@ -302,10 +302,12 @@ public partial class ModelDownloaderWindow : Window
 
     /// <summary>Sends the GET and follows redirects manually (max 10), validating every hop:
     /// https only, and the host must not resolve to an internal address. Each hop is checked
-    /// BEFORE it is requested.</summary>
-    private static async Task<HttpResponseMessage> SendValidatedAsync(Uri start, CancellationToken ct)
+    /// BEFORE it is requested. Also returns the SHA-256 Hugging Face names for the file on the way
+    /// (<see cref="DownloadCheck.HuggingFaceSha256"/>), or null.</summary>
+    private static async Task<(HttpResponseMessage Response, string? Sha256)> SendValidatedAsync(Uri start, CancellationToken ct)
     {
         var current = start;
+        string? sha256 = null;
         for (int hop = 0; hop <= 10; hop++)
         {
             if (!current.Scheme.Equals("https", StringComparison.OrdinalIgnoreCase))
@@ -323,6 +325,8 @@ public partial class ModelDownloaderWindow : Window
                     throw new TimeoutException($"{current.Host} didn't answer for {Services.StallWatch.DefaultLimit.TotalSeconds:0} seconds.");
                 }
             }
+            sha256 = DownloadCheck.HuggingFaceSha256(current,
+                response.Headers.TryGetValues("X-Linked-ETag", out var linked) ? linked : null) ?? sha256;
             var code = (int)response.StatusCode;
             if (code is >= 300 and < 400 && response.Headers.Location is { } loc)
             {
@@ -330,7 +334,7 @@ public partial class ModelDownloaderWindow : Window
                 current = loc.IsAbsoluteUri ? loc : new Uri(current, loc);
                 continue;
             }
-            return response;
+            return (response, sha256);
         }
         throw new InvalidOperationException("The download URL redirected too many times.");
     }
@@ -592,7 +596,8 @@ public partial class ModelDownloaderWindow : Window
         SetStatus(partNote is null ? "Connecting…" : $"Connecting ({partNote})…");
         string? destPath;
         // Every hop (including the first) is validated before it is requested
-        using var response = await SendValidatedAsync(new Uri(url), ct);
+        var (sent, expectedSha256) = await SendValidatedAsync(new Uri(url), ct);
+        using var response = sent;
         response.EnsureSuccessStatusCode();
 
         // A login/landing page saved as a "model" is a common silent failure
@@ -657,6 +662,9 @@ public partial class ModelDownloaderWindow : Window
         SetStatus(partNote is null ? $"Downloading {filename}…" : $"Downloading {partNote}: {filename}…");
 
         long downloaded = 0;
+        // Hashed as it arrives (no second read of a 20 GB file), when Hugging Face named a checksum to compare with
+        using var hash = expectedSha256 is null ? null : System.Security.Cryptography.IncrementalHash.CreateHash(
+            System.Security.Cryptography.HashAlgorithmName.SHA256);
         using (var contentStream = await response.Content.ReadAsStreamAsync(ct))
         using (var fileStream    = new FileStream(destPath, FileMode.Create, FileAccess.Write, FileShare.None, 81920, true))
         {
@@ -687,6 +695,7 @@ public partial class ModelDownloaderWindow : Window
                 }
             }
             await fileStream.WriteAsync(buffer.AsMemory(0, read), ct);
+            hash?.AppendData(buffer, 0, read);
             downloaded += read;
             UpdateProgress(downloaded, totalBytes, startTime);
         }
@@ -701,6 +710,14 @@ public partial class ModelDownloaderWindow : Window
         if (totalBytes > 0 && downloaded != totalBytes)
             throw new IOException(
                 $"Download incomplete: received {FormatBytes(downloaded)} of {FormatBytes(totalBytes)}.");
+
+        if (hash is not null)
+        {
+            if (!string.Equals(Convert.ToHexStringLower(hash.GetHashAndReset()), expectedSha256, StringComparison.Ordinal))
+                throw new IOException("The file doesn't match the checksum Hugging Face published, so it wasn't kept. Please try again.");
+            ShowLog("Matches Hugging Face's checksum.");
+        }
+        else ShowLog("This site published no checksum for the file; it was checked by its size and first bytes.");
 
         // Last safety net: a GGUF model that arrived without its .gguf name still gets one, so
         // TalkBuddy (which lists *.gguf) can see it.

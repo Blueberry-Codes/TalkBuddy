@@ -1430,6 +1430,23 @@ Check("Engine downloads are only unpacked when they match GitHub's size and chec
     var host = new PictureEngineHost();
     Require(host.ApiKey.Length == 32 && host.ApiKey != new PictureEngineHost().ApiKey && !host.KeyProtected, "Each engine host has its own key, used once it starts.");
 });
+Check("Model and voice downloads are kept only when they match the checksum their source publishes", () =>
+{
+    var sha = "37f9a931c215f040aa6d50f711f2cb115f713c46df1d0d6469a8bd7bfe9a60bb";
+    var hf = new Uri("https://huggingface.co/Comfy-Org/Real-ESRGAN/resolve/main/RealESRGAN_x4plus.safetensors");
+    Require(TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(hf, ["\"" + sha + "\""]) == sha, "Hugging Face's quoted X-Linked-ETag is read.");
+    Require(TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(hf, ["W/\"" + sha.ToUpperInvariant() + "\""]) == sha, "A weak or capital ETag still counts.");
+    Require(TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(new Uri("https://cdn-lfs.hf.co/x"), [sha]) == sha, "Its file servers count too.");
+    Require(TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(hf, ["\"e2b0c4b3ff1c4d5f3a1c27d0c8fa6a8b2f4c0e11\""]) is null,
+        "A small file's Git hash (40 digits) isn't taken for a SHA-256.");
+    Require(TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(new Uri("https://civitai.com/api/download/models/1"), [sha]) is null
+        && TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(new Uri("https://huggingface.co.evil.example/x"), [sha]) is null
+        && TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(new Uri("http://huggingface.co/x"), [sha]) is null
+        && TalkBuddyOnline.Services.DownloadCheck.HuggingFaceSha256(hf, null) is null, "Only Hugging Face over HTTPS names the checksum.");
+    foreach (var f in new[] { TalkBuddyOnline.Services.VoiceInstaller.Speaking, TalkBuddyOnline.Services.VoiceInstaller.Listening,
+                              TalkBuddyOnline.Services.VoiceInstaller.AccurateListening })
+        Require(System.Text.RegularExpressions.Regex.IsMatch(f.Sha256, "^[0-9a-f]{64}$"), $"The {f.What} has a pinned SHA-256.");
+});
 Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
 {
     var tb = new SelectableTextBlock { FontSize = 14 };
