@@ -14,9 +14,6 @@
     <!-- Assembly info is generated from <Version> (the window shows it); no hand-written AssemblyInfo exists -->
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
     <GenerateTargetFrameworkAttribute>false</GenerateTargetFrameworkAttribute>
-    <!-- StableDiffusion.NET.Backend.Cpu ships avx/avx2/avx512 variants of stable-diffusion.dll;
-         the SDK picks the best one at runtime: suppress the publish conflict error. -->
-    <ErrorOnDuplicatePublishOutputFiles>false</ErrorOnDuplicatePublishOutputFiles>
   </PropertyGroup>
 
   <ItemGroup>
@@ -34,8 +31,9 @@
     <PackageReference Include="LLamaSharp.Backend.Cpu" Version="0.30.0" />
     <PackageReference Include="OpenAI" Version="2.15.0" />
     <PackageReference Include="StableDiffusion.NET" Version="7.0.0" />
-    <PackageReference Include="StableDiffusion.NET.Backend.Cpu" Version="7.0.0" />
-    <PackageReference Include="StableDiffusion.NET.Backend.Cuda12.Windows" Version="7.0.0" />
+    <!-- The classic picture engine's builds are copied below, not by NuGet (ExcludeAssets="native") -->
+    <PackageReference Include="StableDiffusion.NET.Backend.Cpu" Version="7.0.0" GeneratePathProperty="true" ExcludeAssets="native" />
+    <PackageReference Include="StableDiffusion.NET.Backend.Cuda12.Windows" Version="7.0.0" GeneratePathProperty="true" ExcludeAssets="native" />
     <!-- Voice, all on this computer: Kokoro speaks (KokoroSharp MIT, Kokoro model Apache 2.0, MisakiSharp
          pronunciation Apache 2.0, no espeak-ng), Whisper listens (Whisper.net MIT, whisper.cpp MIT), NAudio (MIT)
          records and plays. Model files are only ever loaded from disk; the online helper downloads them. -->
@@ -43,6 +41,16 @@
     <PackageReference Include="Whisper.net" Version="1.9.1" />
     <PackageReference Include="Whisper.net.Runtime" Version="1.9.1" />
     <PackageReference Include="NAudio.WinMM" Version="2.2.1" />
+  </ItemGroup>
+
+  <!-- The classic picture engine: StableDiffusion.NET loads runtimes\win-x64\native\<build>\stable-diffusion.dll,
+       where <build> is cuda12, avx512, avx2, avx or nothing (plain processor). A publish for win-x64 would put
+       every one of those files in the same place and keep only one (the 1.0 package kept the plain processor
+       build only), so they are copied here with their folders, for builds and publishes alike. -->
+  <ItemGroup>
+    <None Include="$(PkgStableDiffusion_NET_Backend_Cpu)\runtimes\win-x64\native\**\stable-diffusion.dll;$(PkgStableDiffusion_NET_Backend_Cuda12_Windows)\runtimes\win-x64\native\**\stable-diffusion.dll"
+          Link="runtimes\win-x64\native\%(RecursiveDir)%(Filename)%(Extension)"
+          CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Visible="false" />
   </ItemGroup>
 
   <!-- Soul files -->
