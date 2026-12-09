@@ -79,26 +79,16 @@ public sealed class PictureEngineHost : IDisposable
     /// <summary>The sd-server to use, or null when the picture engine isn't installed.</summary>
     public static string? FindServer()
     {
-        var candidates = new List<string>();
         var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
-        candidates.Add(Path.Combine(appDir, "picture-engine", ExeName));
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "PictureEngine");
-        try
-        {
-            if (Directory.Exists(root))
-                candidates.AddRange(Directory.GetDirectories(root)
-                    .Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))
-                    .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(Directory.GetLastWriteTimeUtc)
-                    .Select(d => Path.Combine(d, ExeName)));
-        }
-        catch { }
-        return candidates.FirstOrDefault(File.Exists);
+        // The packaged engine and the helper's installs: newest build first (see EngineChoice)
+        return EngineChoice.Ordered(Path.Combine(appDir, "picture-engine"), root, ExeName, BuildNumber, KindRank).FirstOrDefault(File.Exists);
     }
 
     /// <summary>True when TalkBuddy should paint with the built-in engine.</summary>
     public static bool ShouldUse(Models.AppSettings s) => !s.ClassicPictureEngine && FindServer() is not null;
 
-    private static int KindRank(string dir)
+    internal static int KindRank(string dir)
     {
         var n = Path.GetFileName(dir);
         return n.Contains("cuda", StringComparison.OrdinalIgnoreCase) ? 0
@@ -106,8 +96,8 @@ public sealed class PictureEngineHost : IDisposable
              : n.Contains("rocm", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
     }
 
-    /// <summary>"master-1127-79dc7ca-cuda12" → 1127, so newer builds win.</summary>
-    private static int BuildNumber(string dir)
+    /// <summary>"master-1127-79dc7ca-cuda12" → 1127, so newer builds win (a folder path or a bare build name).</summary>
+    internal static int BuildNumber(string dir)
     {
         var parts = Path.GetFileName(dir).Split('-');
         return parts.Length > 1 && int.TryParse(parts[1], out var n) ? n : 0;
@@ -345,39 +335,9 @@ public sealed class PictureEngineHost : IDisposable
         return req;
     }
 
-    private static readonly Dictionary<string, bool> KeyOptionKnown = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// True when this sd-server lists <c>--api-key</c> in its help (asked once per build). A build that can't
-    /// answer within 10 s is treated as not knowing it, which only means it runs without a key, as before.
-    /// </summary>
-    internal static bool KnowsApiKey(string server)
-    {
-        string id;
-        try { id = server + "|" + File.GetLastWriteTimeUtc(server).Ticks; } catch { return false; }
-        lock (KeyOptionKnown) if (KeyOptionKnown.TryGetValue(id, out var known)) return known;
-        bool knows = false;
-        try
-        {
-            var psi = new ProcessStartInfo(server, "--help")
-            {
-                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
-                WorkingDirectory = Path.GetDirectoryName(server)!,
-            };
-            using var p = Process.Start(psi);
-            if (p is not null)
-            {
-                var output = p.StandardOutput.ReadToEndAsync();
-                var errors = p.StandardError.ReadToEndAsync();
-                if (p.WaitForExit(10_000) && Task.WaitAll([output, errors], 2_000))
-                    knows = (output.Result + errors.Result).Contains("--api-key", StringComparison.Ordinal);
-                else try { p.Kill(entireProcessTree: true); } catch { }
-            }
-        }
-        catch { /* can't ask: start without a key, as older builds always did */ }
-        lock (KeyOptionKnown) KeyOptionKnown[id] = knows;
-        return knows;
-    }
+    /// <summary>True when this sd-server lists <c>--api-key</c> in its help (see <see cref="EngineHelp"/>). One that
+    /// can't be asked runs without a key, as every build before the option did.</summary>
+    internal static bool KnowsApiKey(string server) => EngineHelp.PictureEngineTakesKey(server);
 
     private static string StageText(string stage, string detail) => stage switch
     {

@@ -83,10 +83,13 @@ if ($WithEngines) {
     $engine = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\Engine') 'llama-server.exe' 'chat'
     if (-not $engine) { throw "No built-in chat engine is installed on this PC. Install it with the online helper first." }
     Copy-Item $engine.FullName (Join-Path $out 'engine') -Recurse
+    # Names the build, so TalkBuddy can tell it from (and prefer) a newer one the helper installs later (EngineChoice)
+    Set-Content (Join-Path $out 'engine\build.txt') $engine.Name -Encoding ascii
     Write-Host "   chat engine: $($engine.Name)"
     $picture = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\PictureEngine') 'sd-server.exe' 'picture'
     if ($picture) {
         Copy-Item $picture.FullName (Join-Path $out 'picture-engine') -Recurse
+        Set-Content (Join-Path $out 'picture-engine\build.txt') $picture.Name -Encoding ascii
         Write-Host "   picture engine: $($picture.Name)"
     }
     else { Write-Warning "No picture engine is installed on this PC, so the package paints with the classic engine." }

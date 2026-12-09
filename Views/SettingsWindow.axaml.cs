@@ -52,8 +52,16 @@ public partial class SettingsWindow : Window
         PauseChatCombo.SelectedIndex = Math.Max(0, Array.IndexOf(_pauseModes, _settings.PauseChatWhilePainting));
         PictureEnhanceCombo_SelectionChanged(null, null!);
         PauseChatCombo_SelectionChanged(null, null!);
-        if (PictureEngineHost.FindServer() is null)
+        if (PictureEngineHost.FindServer() is not { } pictureEngine)
             PictureEngineDesc.Text = "The built-in picture engine isn't installed, so pictures are painted inside TalkBuddy. The online helper can install it (Picture engine).";
+        else
+            _ = Task.Run(() => EngineHelp.PictureEngineTakesKey(pictureEngine)).ContinueWith(t =>
+            {
+                if (t.Result) return;   // a key for each session: nothing to say
+                PictureEngineDesc.Text += $" Your picture engine ({EngineChoice.BuildName(pictureEngine)}) is an older build "
+                    + "that runs without a key, so other programs on this computer could use it while it paints. "
+                    + "\"Check for newer\" on the online helper's Picture engine card installs one that only TalkBuddy can use.";
+            }, TaskScheduler.FromCurrentSynchronizationContext());
         AutoGpuChk.IsChecked  = _settings.GpuModeAuto;
         AutoGpuStatus.Text    = BuildAutoGpuStatus();
         AutoGpuStatus.IsVisible = _settings.GpuModeAuto;
@@ -69,7 +77,7 @@ public partial class SettingsWindow : Window
         var engineExe = Services.EngineHost.FindServer();
         EngineStatusText.Text = engineExe is null
             ? "Not installed yet. The online helper can install it."
-            : $"Installed: {Path.GetFileName(Path.GetDirectoryName(engineExe))}";
+            : $"Installed: {EngineChoice.BuildName(engineExe)}";
         RadioExtOllama.IsChecked  = extType == BackendType.Ollama;
         RadioExtLlamaCpp.IsChecked = extType == BackendType.LlamaCpp;
 

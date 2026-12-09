@@ -32,6 +32,8 @@
     <Compile Include="..\Controls\PresenceOrb.cs" Link="Shared\PresenceOrb.cs" />
     <!-- The same graphics card detection as TalkBuddy (NVIDIA through nvidia-smi, AMD and Intel from the registry) -->
     <Compile Include="..\Services\GpuInfo.cs" Link="Shared\GpuInfo.cs" />
+    <!-- Reads an engine's own help to see what it supports (the picture engine's key), as TalkBuddy does -->
+    <Compile Include="..\Services\EngineHelp.cs" Link="Shared\EngineHelp.cs" />
     <AvaloniaResource Include="..\Assets\Fonts\**" Link="Assets\Fonts\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

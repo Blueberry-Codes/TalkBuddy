@@ -1447,6 +1447,44 @@ Check("Model and voice downloads are kept only when they match the checksum thei
                               TalkBuddyOnline.Services.VoiceInstaller.AccurateListening })
         Require(System.Text.RegularExpressions.Regex.IsMatch(f.Sha256, "^[0-9a-f]{64}$"), $"The {f.What} has a pinned SHA-256.");
 });
+Check("The newest engine build wins, whether it came in the package or from the helper", () =>
+{
+    var root = Path.Combine(Path.GetTempPath(), "tb-enginechoice-" + Guid.NewGuid().ToString("N"));
+    try
+    {
+        string Make(string dir, string? marker = null)
+        {
+            Directory.CreateDirectory(dir); File.WriteAllText(Path.Combine(dir, "sd-server.exe"), "");
+            if (marker is not null) File.WriteAllText(Path.Combine(dir, EngineChoice.MarkerFile), marker + "\r\n");
+            return dir;
+        }
+        string Pick(string packaged, string installs) => Path.GetFileName(Path.GetDirectoryName(
+            EngineChoice.Ordered(packaged, installs, "sd-server.exe", PictureEngineHost.BuildNumber, PictureEngineHost.KindRank).First(File.Exists))!);
+        var installs = Path.Combine(root, "PictureEngine");
+        // The 1.0 package: no build.txt. Alone it is used (offline packages keep working)...
+        var old = Make(Path.Combine(root, "app1", "picture-engine"));
+        Require(Pick(old, installs) == "picture-engine", "A package with no other engine uses its own.");
+        // ...and a newer one the helper installed wins over it
+        Make(Path.Combine(installs, "master-1206-baf0da0-cuda12"));
+        Make(Path.Combine(installs, "master-1300-aaaaaaa-cuda12.installing-1"));
+        Require(Pick(old, installs) == "master-1206-baf0da0-cuda12", "The helper's install wins over an unmarked package; one still unpacking is skipped.");
+        // A 1.0.1 package names its build: newer than the install, it wins; the same build, the package wins
+        Require(Pick(Make(Path.Combine(root, "app2", "picture-engine"), "master-1300-bbbbbbb-cuda12"), installs) == "picture-engine",
+            "A newer packaged build wins.");
+        Require(Pick(Make(Path.Combine(root, "app3", "picture-engine"), "master-1206-baf0da0-cuda12"), installs) == "picture-engine",
+            "The same build: the packaged copy is used.");
+        Require(Pick(Make(Path.Combine(root, "app4", "picture-engine"), "master-1127-79dc7ca-cuda12"), installs) == "master-1206-baf0da0-cuda12",
+            "An older packaged build loses to the helper's newer one.");
+        Require(Pick(Make(Path.Combine(root, "app5", "picture-engine"), "master-1206-baf0da0-vulkan"), installs) == "master-1206-baf0da0-cuda12",
+            "The same build: CUDA before Vulkan, wherever it is.");
+        Require(EngineChoice.PackagedName(Make(Path.Combine(root, "app6", "picture-engine"), "..\evil")) == "", "A build name can't be a path.");
+        Require(EngineChoice.BuildName(Path.Combine(installs, "master-1206-baf0da0-cuda12", "sd-server.exe")) == "master-1206-baf0da0-cuda12",
+            "An install is named by its folder.");
+        Require(EngineHost.BuildNumber("b12359-cuda13.5") == 12359 && PictureEngineHost.BuildNumber("master-1206-baf0da0-cuda12") == 1206
+            && PictureEngineHost.BuildNumber("") == 0, "Build numbers come from bare names too.");
+    }
+    finally { try { Directory.Delete(root, true); } catch { } }
+});
 Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
 {
     var tb = new SelectableTextBlock { FontSize = 14 };

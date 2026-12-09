@@ -71,6 +71,13 @@ public partial class MainWindow : Window
             ? $"Installed ({Path.GetFileName(Path.GetDirectoryName(exe))}). TalkBuddy makes pictures and video with it in its own program, so a model that's too big can't crash TalkBuddy. Check for a newer one any time."
             : "Makes pictures and video in its own program, so a model that's too big can't crash TalkBuddy. About 1 GB with an NVIDIA card, 30 MB otherwise.";
         PictureEngineBtn.Content = exe is not null ? "Check for newer" : "Install";
+        if (exe is not null)
+            _ = System.Threading.Tasks.Task.Run(() => TalkBuddy.Services.EngineHelp.PictureEngineTakesKey(exe)).ContinueWith(t =>
+            {
+                if (t.Result || Services.EngineInstaller.InstalledPictureEngine() != exe) return;
+                PictureEngineStatus.Text += " This build runs without a key, so other programs on this computer could use it while it paints; "
+                    + "newer builds give TalkBuddy a key of its own. Check for newer to get one.";
+            }, System.Threading.Tasks.TaskScheduler.FromCurrentSynchronizationContext());
     }
 
     private async void PictureEngineBtn_Click(object? sender, RoutedEventArgs e)

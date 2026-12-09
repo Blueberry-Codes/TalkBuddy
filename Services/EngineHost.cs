@@ -52,35 +52,25 @@ public sealed class EngineHost : IDisposable
     public static string? FindServer()
     {
         var exe = OperatingSystem.IsWindows() ? "llama-server.exe" : "llama-server";
-        var candidates = new List<string>();
         var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
-        candidates.Add(Path.Combine(appDir, "engine", exe));
-
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "Engine");
-        try
-        {
-            if (Directory.Exists(root))
-                candidates.AddRange(Directory.GetDirectories(root)
-                    .Where(d => !d.Contains(".installing", StringComparison.OrdinalIgnoreCase))   // still unpacking, or left by an interrupted install
-                    .OrderByDescending(BuildNumber).ThenBy(KindRank).ThenByDescending(d => Directory.GetLastWriteTimeUtc(d))
-                    .Select(d => Path.Combine(d, exe)));
-        }
-        catch { }
+        // The packaged engine and the helper's installs: newest build first (see EngineChoice)
+        var candidates = EngineChoice.Ordered(Path.Combine(appDir, "engine"), root, exe, BuildNumber, KindRank).ToList();
         candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "TalkBuddy", "Tools", "llama.cpp", exe));
         return candidates.FirstOrDefault(File.Exists);
     }
 
     /// <summary>For the same build: CUDA first, then Vulkan, then plain CPU.</summary>
-    private static int KindRank(string dir)
+    internal static int KindRank(string dir)
     {
         var n = Path.GetFileName(dir);
         return n.Contains("cuda", StringComparison.OrdinalIgnoreCase) ? 0
              : n.Contains("vulkan", StringComparison.OrdinalIgnoreCase) ? 1 : 2;
     }
 
-    /// <summary>"b12359-cuda13.5" → 12359, so newer engine builds win.</summary>
-    private static int BuildNumber(string dir)
+    /// <summary>"b12359-cuda13.5" → 12359, so newer engine builds win (a folder path or a bare build name).</summary>
+    internal static int BuildNumber(string dir)
     {
         var name = Path.GetFileName(dir);
         if (name.Length > 1 && name[0] == 'b')
