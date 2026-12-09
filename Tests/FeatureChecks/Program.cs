@@ -1477,11 +1477,43 @@ Check("The newest engine build wins, whether it came in the package or from the 
             "An older packaged build loses to the helper's newer one.");
         Require(Pick(Make(Path.Combine(root, "app5", "picture-engine"), "master-1206-baf0da0-vulkan"), installs) == "master-1206-baf0da0-cuda12",
             "The same build: CUDA before Vulkan, wherever it is.");
-        Require(EngineChoice.PackagedName(Make(Path.Combine(root, "app6", "picture-engine"), "..\evil")) == "", "A build name can't be a path.");
+        Require(EngineChoice.PackagedName(Make(Path.Combine(root, "app6", "picture-engine"), "../evil")) == "", "A build name can't be a path.");
         Require(EngineChoice.BuildName(Path.Combine(installs, "master-1206-baf0da0-cuda12", "sd-server.exe")) == "master-1206-baf0da0-cuda12",
             "An install is named by its folder.");
         Require(EngineHost.BuildNumber("b12359-cuda13.5") == 12359 && PictureEngineHost.BuildNumber("master-1206-baf0da0-cuda12") == 1206
             && PictureEngineHost.BuildNumber("") == 0, "Build numbers come from bare names too.");
+    }
+    finally { try { Directory.Delete(root, true); } catch { } }
+});
+Check("open_file opens only files for viewing, and file names can't hide data streams", () =>
+{
+    // Never asks to open an allowed type here: that would really open an app on the desktop
+    var root = Path.Combine(Path.GetTempPath(), "tb-openfile-" + Guid.NewGuid().ToString("N"));
+    Directory.CreateDirectory(root);
+    try
+    {
+        var settings = new AppSettings { WorkspaceFolder = root };
+        var tools = new ToolExecutor(settings);
+        foreach (var name in new[] { "report.doc", "sheet.xls", "page.html", "notes.rtf", "setup.exe", "run.bat", "link.lnk", "disk.iso", "README" })
+        {
+            File.WriteAllText(Path.Combine(root, name), "x");
+            var said = tools.Execute("open_file", $$"""{"path":"{{name}}"}""");
+            Require(said.StartsWith("Can't open", StringComparison.Ordinal), $"open_file refuses {name} (it said: {said}).");
+        }
+        foreach (var type in new[] { ".txt", ".pdf", ".png", ".mp4", ".docx" })
+            Require(ToolExecutor.OpenableTypes.Contains(type), $"{type} files can be opened for viewing.");
+        foreach (var type in new[] { ".exe", ".html", ".svg", ".docm", ".doc", ".js", ".lnk", ".url", ".xml" })
+            Require(!ToolExecutor.OpenableTypes.Contains(type), $"{type} files are never opened.");
+        foreach (var path in new[] { "notes.txt:hidden", "sub/a.txt:evil.exe", "a.txt::$DATA" })
+        {
+            bool refused = false;
+            try { WorkspaceGuard.Validate(path, settings); } catch (UnauthorizedAccessException) { refused = true; }
+            Require(refused, $"{path} is refused.");
+        }
+        Require(WorkspaceGuard.Validate("sub/notes.txt", settings) == Path.GetFullPath(Path.Combine(root, "sub", "notes.txt")), "Ordinary names still work.");
+        var wrote = tools.Execute("write_file", """{"path":"notes.txt:hidden","content":"secret"}""");
+        Require(!File.Exists(Path.Combine(root, "notes.txt")) || new FileInfo(Path.Combine(root, "notes.txt")).Length == 0,
+            $"write_file can't write a hidden stream (it said: {wrote}).");
     }
     finally { try { Directory.Delete(root, true); } catch { } }
 });

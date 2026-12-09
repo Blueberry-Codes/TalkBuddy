@@ -93,6 +93,9 @@ public class WebView2Host : NativeControlHost
 
             _controller.CoreWebView2.Settings.IsStatusBarEnabled           = false;
             _controller.CoreWebView2.Settings.AreDefaultContextMenusEnabled = false;
+            // Web pages get no way to talk to the helper (nothing is exposed today; this keeps it so)
+            _controller.CoreWebView2.Settings.AreHostObjectsAllowed = false;
+            _controller.CoreWebView2.Settings.IsWebMessageEnabled   = false;
 
             _controller.CoreWebView2.NavigationStarting   += OnNavigationStarting;
             _controller.CoreWebView2.DocumentTitleChanged += OnTitleChanged;

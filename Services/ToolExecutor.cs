@@ -241,21 +241,19 @@ public class ToolExecutor
         return sb.ToString().TrimEnd();
     }
 
-    // UseShellExecute *runs* these rather than viewing them: a model (or a prompt-injected
-    // document fed through read_document) could write_file a script and then open_file it.
-    // The confirm dialog alone isn't enough protection for a non-technical audience.
-    private static readonly HashSet<string> _shellExecuteBlocked = new(StringComparer.OrdinalIgnoreCase)
+    // UseShellExecute hands the file to whatever Windows has for it, and for many types that *runs* it
+    // (scripts, installers, shortcuts, macro documents, web pages with script). A model, or a document it
+    // read that tells it what to do, could write a file and then ask to open it, and the confirm dialog
+    // alone isn't enough for someone new to computers. So open_file opens only types that show something:
+    // text, PDFs, pictures, sound, video, and documents without macros. Anything else is refused.
+    internal static readonly HashSet<string> OpenableTypes = new(StringComparer.OrdinalIgnoreCase)
     {
-        ".exe", ".bat", ".cmd", ".com", ".scr", ".pif", ".msi", ".msp", ".msc",
-        ".ps1", ".psm1", ".vbs", ".vbe", ".js", ".jse", ".wsf", ".wsh", ".hta",
-        ".cpl", ".jar", ".lnk", ".url", ".reg", ".inf", ".application", ".appref-ms",
-        ".gadget", ".sh", ".py",
-        ".pyw", ".psd1", ".ps1xml", ".wsc", ".xll", ".scf", ".rdp",
-        ".msix", ".msixbundle", ".appx", ".appxbundle", ".appinstaller", ".diagcab",
-        ".html", ".htm", ".xhtml", ".mht", ".mhtml", ".svg",
-        ".docm", ".xlsm", ".pptm", ".dotm", ".xltm", ".potm", ".ppam", ".xlam",
-        ".settingcontent-ms", ".library-ms", ".chm", ".ws",
-        ".iqy", ".slk", ".mdb", ".accdb", ".ade", ".adp", ".theme", ".themepack", ".xbap", ".jnlp", ".website", ".search-ms",
+        ".txt", ".md", ".markdown", ".csv", ".tsv", ".log", ".json", ".yaml", ".yml", ".toml", ".ini",
+        ".pdf",
+        ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".tif", ".tiff", ".heic", ".avif", ".ico",
+        ".mp3", ".wav", ".ogg", ".flac", ".m4a", ".aac", ".opus", ".wma",
+        ".mp4", ".webm", ".avi", ".mkv", ".mov", ".m4v", ".wmv",
+        ".docx", ".xlsx", ".pptx", ".odt", ".ods", ".odp", ".epub",
     };
 
     private string OpenFile(JsonElement args)
@@ -265,9 +263,11 @@ public class ToolExecutor
         if (!File.Exists(full)) return $"File not found: {path}";
 
         var ext = Path.GetExtension(full);
-        if (_shellExecuteBlocked.Contains(ext))
-            return $"Can't open '{ext}' files: this file type runs as a program instead of " +
-                   "opening for viewing, so open_file refuses it for safety.";
+        if (!OpenableTypes.Contains(ext))
+            return ext.Length == 0
+                ? "Can't open a file without a type (like .txt or .pdf): open_file only opens files for viewing."
+                : $"Can't open '{ext}' files: open_file only opens files for viewing (text, PDFs, pictures, sound, video, " +
+                  "documents without macros), because other types can run as programs.";
 
         Process.Start(new ProcessStartInfo { FileName = full, UseShellExecute = true });
         return $"Opened: {path}";
@@ -568,7 +568,7 @@ public class ToolExecutor
 
             new ToolDefinition(
                 "open_file",
-                "Open a file in the workspace using the user's default application (e.g. opens .txt in Notepad, .pdf in a PDF viewer). Always requires user confirmation before opening.",
+                "Open a file in the workspace for the user to look at, in their default application (e.g. .txt in Notepad, .pdf in a PDF viewer). Only viewing types: text, PDFs, pictures, sound, video, and .docx/.xlsx/.pptx documents. Always requires user confirmation before opening.",
                 Params(("path", "string", "Relative path to the file within the workspace.", true)),
                 Tier: 3),
         ];

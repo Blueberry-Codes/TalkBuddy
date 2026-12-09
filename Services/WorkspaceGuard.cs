@@ -25,6 +25,11 @@ public static class WorkspaceGuard
                 $"Path is outside the workspace.\n  Workspace: {workspace}\n  Requested: {full}");
         }
 
+        // A ':' after the drive names an NTFS alternate data stream ("notes.txt:hidden"): data Explorer never
+        // shows, and a way to hide a program inside an ordinary-looking file. Never needed for real work.
+        if (full.IndexOf(':', 2) >= 0)
+            throw new UnauthorizedAccessException("File names can't contain ':'.");
+
         // Lexical checks don't see symlinks/junctions: reject any existing reparse point between
         // the workspace root (exclusive) and the target (inclusive). Missing components are fine.
         var current = full;
