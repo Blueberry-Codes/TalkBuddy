@@ -28,6 +28,8 @@
     <Compile Include="..\Controls\HearthIcon.cs" Link="Shared\HearthIcon.cs" />
     <Compile Include="..\Controls\HearthTitleBar.cs" Link="Shared\HearthTitleBar.cs" />
     <Compile Include="..\Controls\PresenceOrb.cs" Link="Shared\PresenceOrb.cs" />
+    <!-- The same graphics card detection as TalkBuddy (NVIDIA through nvidia-smi, AMD and Intel from the registry) -->
+    <Compile Include="..\Services\GpuInfo.cs" Link="Shared\GpuInfo.cs" />
     <AvaloniaResource Include="..\Assets\Fonts\**" Link="Assets\Fonts\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 

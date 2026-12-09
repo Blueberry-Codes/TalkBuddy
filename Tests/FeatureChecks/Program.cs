@@ -25,6 +25,7 @@ using UglyToad.PdfPig.Writer;
 using AButton = Avalonia.Controls.Button;
 using ATextBox = Avalonia.Controls.TextBox;
 using PageSize = UglyToad.PdfPig.Content.PageSize;
+using StarterFit = TalkBuddyOnline.Services.StarterFit;
 
 var failures = new List<string>();
 int count = 0;
@@ -1371,6 +1372,45 @@ Check("The online helper knows every helper file TalkBuddy can ask for, and read
     Require(TalkBuddyOnline.Services.HelperFiles.FromArgs(["--starter"]).Files.Count == 0, "No --get, no helper windows.");
     Require(TalkBuddyOnline.Services.HelperFiles.Find("vae-flux")!.SizeText == "about 340 MB" && TalkBuddyOnline.Services.HelperFiles.Find("umt5")!.SizeText == "about 6 GB",
         "Sizes read plainly.");
+});
+Check("The helper's starter list rates models by the whole computer: card, memory, processor and disk", () =>
+{
+    // The helper's six starter models (StarterWindow.Models), smallest-ish first: Qwen3 4B, Phi-4 mini, Mistral 7B, Granite 8B, Qwen3 8B, Qwen3 14B
+    double[] sizes = [2.50, 2.49, 4.37, 4.94, 5.03, 9.00];
+    const long GiB = 1L << 30, MiB = 1L << 20;
+    StarterFit.Rating[] RateAll(long vram, long ram, int threads, long free, int downloaded = -1) =>
+        sizes.Select((s, i) => StarterFit.Rate(s, vram, ram, threads, free, i == downloaded)).ToArray();
+    int PickOf(StarterFit.Rating[] r) => StarterFit.Pick(sizes.Select((s, i) => (s, r[i])).ToList());
+
+    // A 12 GB RTX 5070 with 32 GB: everything fits the card, and the biggest is suggested.
+    var desk = RateAll(12227 * MiB, 32 * GiB, 16, 200 * GiB);
+    Require(desk.All(r => r == StarterFit.Rating.Fits) && PickOf(desk) == 5, "Every starter fits a 12 GB card; suggest Qwen3 14B.");
+
+    // An 8 GB laptop with no usable card and 4 threads: small ones run slower, 7-8B ones are slow, 14B can't load.
+    var laptop = RateAll(0, 8 * GiB, 4, 50 * GiB);
+    Require(laptop[0] == StarterFit.Rating.Slower && laptop[2] == StarterFit.Rating.Slow && laptop[5] == StarterFit.Rating.TooBig,
+        $"Laptop ratings were {string.Join(", ", laptop)}.");
+    Require(PickOf(laptop) == 0, "Without a card, the list's first (gentlest) model is suggested, not a 0.01 GB smaller one.");
+    Require(RateAll(0, 32 * GiB, 16, 50 * GiB)[0] == StarterFit.Rating.Processor, "A small model on a strong processor just runs on the processor.");
+
+    // A 4 GB card (AMD or Intel through Vulkan counts the same) with 8 GB: what spills over must fit in memory.
+    var small = RateAll(4 * GiB, 8 * GiB, 12, 50 * GiB);
+    Require(small[0] == StarterFit.Rating.Fits && small[4] == StarterFit.Rating.Partly && small[5] == StarterFit.Rating.TooBig && PickOf(small) == 0,
+        $"4 GB card ratings were {string.Join(", ", small)}.");
+
+    // A nearly full drive: nothing new can download (each needs its size plus 1 GB), a downloaded one still counts.
+    var full = RateAll(12227 * MiB, 32 * GiB, 16, 3 * GiB);
+    Require(full.All(r => r == StarterFit.Rating.NoRoom) && PickOf(full) == -1, "3 GB free is too little for any starter.");
+    var fullButHave = RateAll(12227 * MiB, 32 * GiB, 16, 3 * GiB, downloaded: 0);
+    Require(fullButHave[0] == StarterFit.Rating.Fits && PickOf(fullButHave) == 0, "A model already downloaded needs no space.");
+    Require(RateAll(12227 * MiB, 32 * GiB, 16, -1).All(r => r == StarterFit.Rating.Fits), "Unknown free space never blocks.");
+    Require(StarterFit.Text(StarterFit.Rating.NoRoom, 3 * GiB) == "Not enough disk space (3 GB free)", "The disk note says how much is free.");
+
+    Require(StarterFit.Describe("NVIDIA GeForce RTX 5070", 12227 * MiB, 32 * GiB, 16, @"D:\", 209 * GiB)
+        == "This computer: NVIDIA GeForce RTX 5070 (12 GB), 32 GB of memory, 16 processor threads, 209 GB free on D:.", "Describe with a card.");
+    Require(StarterFit.Describe(null, 0, 8 * GiB, 4, @"C:\", (long)(7.5 * GiB))
+        == "This computer: 8 GB of memory, 4 processor threads, 7.5 GB free on C:. No graphics card the engine can use, so models run on the processor.",
+        "Describe without a card.");
 });
 Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
 {

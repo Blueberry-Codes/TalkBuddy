@@ -17,6 +17,7 @@
     <Compile Include="../../TalkBuddyOnline/Services/HelperFiles.cs" Link="Linked/HelperFiles.cs" />
     <Compile Include="../../TalkBuddyOnline/Services/OllamaPullOutput.cs" Link="Linked/OllamaPullOutput.cs" />
     <Compile Include="../../TalkBuddyOnline/Services/StallWatch.cs" Link="Linked/StallWatch.cs" />
+    <Compile Include="../../TalkBuddyOnline/Services/StarterFit.cs" Link="Linked/StarterFit.cs" />
     <Compile Include="../../TalkBuddyOnline/Models/SharedSettings.cs" Link="Linked/SharedSettings.cs" />
   </ItemGroup>
 </Project>

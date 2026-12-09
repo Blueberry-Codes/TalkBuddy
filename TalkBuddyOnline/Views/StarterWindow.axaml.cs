@@ -43,7 +43,10 @@ public partial class StarterWindow : Window
 
     private readonly SharedSettings _settings = SharedSettings.Load();
     private CancellationTokenSource? _installCts;
-    private long _vramBytes;
+
+    /// <summary>What the starter list rates models against; null until the background look is done.</summary>
+    private sealed record Computer(string? GpuName, long Vram, long Ram, int Threads);
+    private Computer? _computer;
 
     public StarterWindow()
     {
@@ -51,7 +54,9 @@ public partial class StarterWindow : Window
         StarterOrb.Animate = true;
         FolderNote.Text = $"Models are saved in {_settings.ModelsFolder}. TalkBuddy notices them by itself.";
         RefreshEngine();
-        _ = Task.Run(() => _vramBytes = QueryVram()).ContinueWith(_ => Dispatcher.UIThread.Post(BuildList));
+        // nvidia-smi and the registry can take a moment (nvidia-smi gives up after 5 s), so look in the background.
+        _ = Task.Run(LookAtComputer).ContinueWith(t => Dispatcher.UIThread.Post(() => { _computer = t.Result; BuildList(); }),
+            TaskContinuationOptions.OnlyOnRanToCompletion);
         BuildList();
     }
 
@@ -102,28 +107,32 @@ public partial class StarterWindow : Window
 
     // ── Starter models ──────────────────────────────────────────────────────
 
-    private static long QueryVram()
+    /// <summary>
+    /// The graphics card (any make: NVIDIA runs the CUDA engine, AMD and Intel the Vulkan one), total memory and
+    /// processor threads, through the same detection TalkBuddy uses.
+    /// </summary>
+    private static Computer LookAtComputer()
+    {
+        TalkBuddy.Services.DiscreteGpu? card = null;
+        try { card = TalkBuddy.Services.GpuInfo.DiscreteGpus.OrderByDescending(g => g.VramBytes).FirstOrDefault(); }
+        catch { /* no card found is the same as no card */ }
+        long ram = 0;
+        try { ram = GC.GetGCMemoryInfo().TotalAvailableMemoryBytes; } catch { }
+        return new Computer(card?.Name, card?.VramBytes ?? 0, ram, Environment.ProcessorCount);
+    }
+
+    /// <summary>The drive models are saved on and its free space; (null, -1) when that can't be read.</summary>
+    private (string? Drive, long Free) ModelsDrive()
     {
         try
         {
-            var psi = new ProcessStartInfo("nvidia-smi", "--query-gpu=memory.total --format=csv,noheader,nounits")
-            { RedirectStandardOutput = true, UseShellExecute = false, CreateNoWindow = true };
-            using var p = Process.Start(psi);
-            var text = p?.StandardOutput.ReadToEnd() ?? "";
-            p?.WaitForExit(4000);
-            return text.Split('\n', StringSplitOptions.RemoveEmptyEntries)
-                       .Select(l => long.TryParse(l.Trim(), out var mb) ? mb * 1024 * 1024 : 0).DefaultIfEmpty(0).Max();
+            if (string.IsNullOrWhiteSpace(_settings.ModelsFolder)) return (null, -1);
+            var root = Path.GetPathRoot(Path.GetFullPath(_settings.ModelsFolder));
+            if (string.IsNullOrEmpty(root)) return (null, -1);
+            var drive = new DriveInfo(root);
+            return drive.IsReady ? (root, drive.AvailableFreeSpace) : (null, -1);
         }
-        catch { return 0; }
-    }
-
-    private (string Text, string Color) Fit(StarterModel m)
-    {
-        if (_vramBytes <= 0) return ("Runs on the processor", "#E8B54A");
-        double need = m.SizeGb * 1e9 * 1.2;
-        return need <= _vramBytes ? ("Fits your graphics card", "#7FC88C")
-             : need <= _vramBytes * 1.6 ? ("Partly on the processor", "#E8B54A")
-             : ("Slow on this computer", "#E5735F");
+        catch { return (null, -1); }
     }
 
     private bool AlreadyHave(StarterModel m) =>
@@ -132,8 +141,20 @@ public partial class StarterWindow : Window
     private void BuildList()
     {
         StarterList.Children.Clear();
-        foreach (var m in Models)
+        var (drive, free) = ModelsDrive();   // read again each time: a download may just have used the space
+        var pc = _computer;
+        HardwareNote.Text = pc is null
+            ? "Looking at this computer…"
+            : StarterFit.Describe(pc.GpuName, pc.Vram, pc.Ram, pc.Threads, drive, free);
+
+        var ratings = Models.Select(m => pc is null ? (StarterFit.Rating?)null
+            : StarterFit.Rate(m.SizeGb, pc.Vram, pc.Ram, pc.Threads, free, AlreadyHave(m))).ToList();
+        int best = pc is null ? -1 : StarterFit.Pick(Models.Select((m, i) => (m.SizeGb, ratings[i]!.Value)).ToList());
+
+        for (int i = 0; i < Models.Count; i++)
         {
+            var m = Models[i];
+            var rating = ratings[i];
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("*,Auto") };
             var left = new StackPanel { Spacing = 4 };
             var name = new TextBlock { Text = m.Name, FontSize = 16, FontWeight = FontWeight.SemiBold };
@@ -145,22 +166,32 @@ public partial class StarterWindow : Window
             chips.Children.Add(Chip(m.Params));
             chips.Children.Add(Chip($"{m.SizeGb:F1} GB"));
             chips.Children.Add(Chip(m.License));
-            var (fitText, fitColor) = Fit(m);
-            var c = Color.Parse(fitColor);
-            var fit = new Border
+            if (rating is { } r)
             {
-                CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 1),
-                Background = new SolidColorBrush(Color.FromArgb(0x24, c.R, c.G, c.B)),
-                Child = new TextBlock { Text = fitText, FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(c) },
-            };
-            chips.Children.Add(fit);
+                var c = Color.Parse(StarterFit.Color(r));
+                chips.Children.Add(new Border
+                {
+                    CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 1),
+                    Background = new SolidColorBrush(Color.FromArgb(0x24, c.R, c.G, c.B)),
+                    Child = new TextBlock { Text = StarterFit.Text(r, free), FontSize = 10.5, FontWeight = FontWeight.SemiBold, Foreground = new SolidColorBrush(c) },
+                });
+            }
+            if (i == best)
+            {
+                var pick = new TextBlock { Text = "Best for this computer", FontSize = 10.5, FontWeight = FontWeight.SemiBold };
+                pick.Bind(TextBlock.ForegroundProperty, this.GetResourceObservable("AccentFg"));
+                var pickChip = new Border { CornerRadius = new CornerRadius(999), Padding = new Thickness(8, 1), Child = pick };
+                pickChip.Bind(Border.BackgroundProperty, this.GetResourceObservable("AccentBg"));
+                chips.Children.Add(pickChip);
+            }
             left.Children.Add(name); left.Children.Add(blurb); left.Children.Add(chips);
 
             bool have = AlreadyHave(m);
+            bool noRoom = rating == StarterFit.Rating.NoRoom;
             var btn = new Button
             {
                 Theme = (Avalonia.Styling.ControlTheme?)this.FindResource("HearthPill"),
-                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), IsEnabled = !have,
+                VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), IsEnabled = !have && !noRoom,
                 Content = new StackPanel
                 {
                     Orientation = Orientation.Horizontal, Spacing = 7,

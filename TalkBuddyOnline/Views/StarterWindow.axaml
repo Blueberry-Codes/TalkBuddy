@@ -78,8 +78,10 @@
                 <Border Classes="card">
                     <StackPanel Spacing="4">
                         <TextBlock Classes="step" Text="2. Someone to talk with"/>
-                        <TextBlock x:Name="ModelsNote" Classes="note" Margin="0,0,0,10"
+                        <TextBlock x:Name="ModelsNote" Classes="note"
                                    Text="Pick one model. Smaller ones answer faster; bigger ones think more deeply."/>
+                        <!-- What the list is rated against: the graphics card, memory, processor and free disk space -->
+                        <TextBlock x:Name="HardwareNote" Classes="note" FontStyle="Italic" Margin="0,0,0,10" Text="Looking at this computer…"/>
                         <StackPanel x:Name="StarterList" Spacing="8"/>
                     </StackPanel>
                 </Border>
