@@ -42,11 +42,28 @@ $out = Join-Path $root "publish\$name"
 
 function Write-Step($text) { Write-Host "== $text" -ForegroundColor Cyan }
 
-function Get-NewestInstall($folder, $exe) {
+# The engine TalkBuddy itself would run (EngineHost.FindServer / PictureEngineHost.FindServer), so the
+# package carries the same one: the newest build first, then CUDA, Vulkan (ROCm for pictures), processor,
+# and only then the newest folder. Keep these rules in step with those two methods.
+function Get-BuildNumber($name, $kind) {
+    if ($kind -eq 'chat') { if ($name -match '^b(\d+)') { return [int]$Matches[1] } }        # b12359-cuda13.5
+    elseif ($name -match '^[^-]+-(\d+)(-|$)') { return [int]$Matches[1] }                     # master-1127-79dc7ca-cuda12
+    return 0
+}
+function Get-KindRank($name, $kind) {
+    if ($name -match 'cuda') { return 0 }
+    if ($name -match 'vulkan') { return 1 }
+    if ($kind -eq 'picture' -and $name -match 'rocm') { return 2 }
+    if ($kind -eq 'picture') { return 3 } else { return 2 }
+}
+function Get-InstalledEngine($folder, $exe, $kind) {
     if (-not (Test-Path $folder)) { return $null }
     Get-ChildItem $folder -Directory |
         Where-Object { -not $_.Name.Contains('.installing') -and (Test-Path (Join-Path $_.FullName $exe)) } |
-        Sort-Object LastWriteTime -Descending | Select-Object -First 1
+        Sort-Object @{ Expression = { Get-BuildNumber $_.Name $kind }; Descending = $true },
+                    @{ Expression = { Get-KindRank $_.Name $kind }; Descending = $false },
+                    @{ Expression = { $_.LastWriteTimeUtc }; Descending = $true } |
+        Select-Object -First 1
 }
 
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
@@ -63,11 +80,11 @@ if (-not $Offline) {
 
 if ($WithEngines) {
     Write-Step "Adding the built-in engines"
-    $engine = Get-NewestInstall (Join-Path $env:APPDATA 'TalkBuddy\Engine') 'llama-server.exe'
+    $engine = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\Engine') 'llama-server.exe' 'chat'
     if (-not $engine) { throw "No built-in chat engine is installed on this PC. Install it with the online helper first." }
     Copy-Item $engine.FullName (Join-Path $out 'engine') -Recurse
     Write-Host "   chat engine: $($engine.Name)"
-    $picture = Get-NewestInstall (Join-Path $env:APPDATA 'TalkBuddy\PictureEngine') 'sd-server.exe'
+    $picture = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\PictureEngine') 'sd-server.exe' 'picture'
     if ($picture) {
         Copy-Item $picture.FullName (Join-Path $out 'picture-engine') -Recurse
         Write-Host "   picture engine: $($picture.Name)"
