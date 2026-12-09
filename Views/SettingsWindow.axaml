@@ -14,7 +14,6 @@
         <StreamGeometry x:Key="IconPicture">M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1 -1 1h-16a1 1 0 0 1 -1 -1v-12a1 1 0 0 1 1 -1z M3 16l5 -5l4 4l3 -3l6 6 M15 9a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
         <StreamGeometry x:Key="IconLook">M12 3a9 9 0 1 0 0 18a2 2 0 0 0 1.5 -3.3a2 2 0 0 1 1.5 -3.3h2a4 4 0 0 0 4 -4a8 8 0 0 0 -9 -7.4z M7.5 11a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M10.5 7a1 1 0 1 0 2 0a1 1 0 1 0 -2 0 M15 8.5a1 1 0 1 0 2 0a1 1 0 1 0 -2 0</StreamGeometry>
         <StreamGeometry x:Key="IconWrench">M14.7 6.3a4 4 0 0 0 -5.4 5.4l-6 6a1.5 1.5 0 0 0 2.1 2.1l6 -6a4 4 0 0 0 5.4 -5.4l-2.4 2.4l-2.1 -2.1z</StreamGeometry>
-        <StreamGeometry x:Key="IconShield">M12 3l8 3v6c0 5 -3.5 8 -8 9c-4.5 -1 -8 -4 -8 -9v-6z M9 12l2 2l4 -4</StreamGeometry>
     </Window.Resources>
 
     <Window.Styles>

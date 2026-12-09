@@ -940,14 +940,14 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Asks before a tool changes files. Both runners call this from their own thread.</summary>
-    private Task<bool> ConfirmToolAsync(string toolName, string path, string contentPreview)
+    private Task<bool> ConfirmToolAsync(string toolName, string path, string contentPreview, string? caution)
     {
         var tcs = new TaskCompletionSource<bool>();
         Dispatcher.UIThread.Post(async () =>
         {
             try
             {
-                var dlg    = new ToolConfirmDialog(toolName, path, contentPreview);
+                var dlg    = new ToolConfirmDialog(toolName, path, contentPreview, caution);
                 _openToolConfirm = dlg;
                 var result = await dlg.ShowDialog<bool?>(this) == true;
                 if (ReferenceEquals(_openToolConfirm, dlg)) _openToolConfirm = null;

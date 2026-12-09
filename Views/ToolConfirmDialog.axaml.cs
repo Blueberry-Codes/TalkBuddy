@@ -11,9 +11,15 @@ public partial class ToolConfirmDialog : Window
         ["append_file"]      = "The model wants to append content to an existing file.",
         ["create_directory"] = "The model wants to create a new directory.",
         ["open_file"]        = "The model wants to open this file with your default application.",
+        ["delete_file"]      = "The model wants to move this file to the Recycle Bin.",
+        ["edit_file"]        = "The model wants to change part of this file.",
+        ["move_file"]        = "The model wants to move this file.",
+        ["rename_file"]      = "The model wants to rename this file.",
+        ["copy_file"]        = "The model wants to copy this file.",
     };
 
-    public ToolConfirmDialog(string toolName, string path, string contentPreview)
+    /// <param name="caution">Shown above the details when the model read outside text first (ToolTiering.Caution).</param>
+    public ToolConfirmDialog(string toolName, string path, string contentPreview, string? caution = null)
     {
         InitializeComponent();
 
@@ -22,6 +28,8 @@ public partial class ToolConfirmDialog : Window
         DescLabel.Text     = _toolDescriptions.GetValueOrDefault(toolName,
             $"The model wants to run: {toolName}");
         PathLabel.Text     = path;
+        CautionText.Text   = caution ?? "";
+        CautionBorder.IsVisible = !string.IsNullOrEmpty(caution);
 
         var hasPreview = !string.IsNullOrEmpty(contentPreview);
         PreviewHeader.IsVisible = hasPreview;

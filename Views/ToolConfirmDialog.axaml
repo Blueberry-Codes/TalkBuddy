@@ -41,6 +41,17 @@
                 </StackPanel>
             </Grid>
 
+            <!-- The model read a file, document or picture first: say so (ToolTiering.Caution) -->
+            <Border x:Name="CautionBorder" IsVisible="False" Background="{DynamicResource AccentSoftBg}"
+                    BorderBrush="{DynamicResource TextAccent}" BorderThickness="1" CornerRadius="10" Padding="12,10" Margin="0,6,0,4">
+                <Grid ColumnDefinitions="Auto,*">
+                    <controls:HearthIcon Data="{StaticResource IconShield}" Size="16" VerticalAlignment="Top" Margin="0,1,10,0"
+                                         TextElement.Foreground="{DynamicResource TextAccent}"/>
+                    <TextBlock x:Name="CautionText" Grid.Column="1" TextWrapping="Wrap" FontSize="12.5"
+                               Foreground="{DynamicResource TextPrimary}"/>
+                </Grid>
+            </Border>
+
             <TextBlock Text="Where" Classes="label" Margin="0,10,0,6"/>
             <Border Classes="well" Margin="0,0,0,14">
                 <SelectableTextBlock x:Name="PathLabel" Foreground="{DynamicResource TextPrimary}"

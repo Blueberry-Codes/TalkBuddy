@@ -24,11 +24,12 @@ public class AgentRunner
     public event Action<string>? OnToolActivity;       // summary string shown as a chat pill
 
     /// <summary>
-    /// Called before destructive file ops when RequireConfirmationOnWrite is enabled.
-    /// (toolName, path, contentPreview) → true = proceed, false = cancel.
+    /// Called before destructive file ops when RequireConfirmationOnWrite is enabled, and before every change once
+    /// outside text was read (see <see cref="ToolTiering.Caution"/>).
+    /// (toolName, path, contentPreview, caution or null) → true = proceed, false = cancel.
     /// Must marshal to UI thread internally.
     /// </summary>
-    public Func<string, string, string, Task<bool>>? ConfirmWrite;
+    public Func<string, string, string, string?, Task<bool>>? ConfirmWrite;
 
     public AgentRunner(AppSettings settings, ToolExecutor executor)
     {
@@ -97,7 +98,7 @@ public class AgentRunner
             var offered = new HashSet<string>(fileTools ? ToolTiering.ToolsForTier(maxTier).Select(t => t.Name) : [], StringComparer.Ordinal);
             if (paintWords > 0) offered.Add(PaintToolName);
 
-            await AgenticLoop(chatClient, messages, Options, think, maxTier, offered, ct);
+            await AgenticLoop(chatClient, messages, Options, think, maxTier, offered, history, ct);
         }
         catch (OperationCanceledException)
         {
@@ -118,9 +119,11 @@ public class AgentRunner
         bool                    think,
         int                     maxTier,
         IReadOnlySet<string>    offered,
+        IReadOnlyList<ConversationMessage> history,
         CancellationToken       ct)
     {
         const int maxRounds = 10;  // safety cap: prevents infinite tool loops
+        var read = new List<string>();   // outside text read this reply ("notes.txt", "a search"): changes then always ask
         // One thinking pill for the whole reply: each round's thinking is added to it
         var thinking = new OpenAICompat.ThinkingGatherer(text => OnThinkingComplete?.Invoke(text));
 
@@ -216,8 +219,10 @@ public class AgentRunner
                 var isWrite  = call.Name is "write_file" or "append_file" or "create_directory" or "edit_file" or "move_file" or "rename_file" or "copy_file";
                 // open_file and delete_file confirm regardless of the RequireConfirmationOnWrite setting
                 var alwaysConfirm = call.Name is "open_file" or "delete_file";
+                // After reading outside text (or with documents or pictures in the chat), every change asks, with a caution
+                var caution = alwaysConfirm || isWrite ? ToolTiering.Caution(history, read) : null;
 
-                if ((alwaysConfirm || (isWrite && _settings.RequireConfirmationOnWrite)) && ConfirmWrite is not null)
+                if ((alwaysConfirm || (isWrite && (_settings.RequireConfirmationOnWrite || caution is not null))) && ConfirmWrite is not null)
                 {
                     // move_file has src/dst args, not path/content: show both in the dialog
                     var path    = call.Name is "move_file" or "copy_file"
@@ -231,7 +236,7 @@ public class AgentRunner
                         "rename_file" => $"Rename to: {ExtractStringArg(argsJson, "new_name")}",
                         _           => ExtractStringArg(argsJson, "content"),
                     };
-                    var allowed = await ConfirmWrite(call.Name, path, preview);
+                    var allowed = await ConfirmWrite(call.Name, path, preview, caution);
                     if (!allowed)
                     {
                         OnToolActivity?.Invoke($"🚫 {call.Name}: cancelled by user");
@@ -248,6 +253,11 @@ public class AgentRunner
                 // A huge result (a folder of thousands of files) would overflow the model's memory for the conversation
                 if (result.Length > MaxToolResultChars)
                     result = result[..MaxToolResultChars] + Environment.NewLine + $"[Cut here: the result was {result.Length:N0} characters, more than fit.]";
+                if (ToolTiering.BringsInOutsideText(call.Name))
+                {
+                    read.Add(ToolTiering.ReadWhat(call.Name, ExtractStringArg(argsJson, "path")));
+                    result = ToolTiering.LabelOutsideText(call.Name, result);
+                }
                 messages.Add(new ToolChatMessage(call.Id, result));
             }
             // Loop: send tool results back to the model

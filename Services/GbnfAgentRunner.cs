@@ -24,8 +24,9 @@ public class GbnfAgentRunner
 #pragma warning restore CS0067
     public event Action<string>? OnToolActivity;
 
-    /// <summary>Called before destructive writes when RequireConfirmationOnWrite is enabled.</summary>
-    public Func<string, string, string, Task<bool>>? ConfirmWrite;
+    /// <summary>Called before destructive writes when RequireConfirmationOnWrite is enabled, and before every change
+    /// once outside text was read (toolName, path, preview, caution or null; see <see cref="ToolTiering.Caution"/>).</summary>
+    public Func<string, string, string, string?, Task<bool>>? ConfirmWrite;
 
     public bool IsActive =>
         _llm is { IsModelLoaded: true } &&
@@ -69,6 +70,7 @@ public class GbnfAgentRunner
 
         var history = BuildAgentHistory(originalHistory, maxTier);
         int contextCharsUsed = 0;
+        var read = new List<string>();   // outside text read this reply: changes then always ask (ToolTiering.Caution)
 
         for (int iter = 0; iter < MaxIterations; iter++)
         {
@@ -109,8 +111,10 @@ public class GbnfAgentRunner
 
             // Confirm destructive writes: open_file and delete_file always require
             // confirmation regardless of the RequireConfirmationOnWrite setting
+            // After reading outside text (or with documents or pictures in the chat), every change asks, with a caution
+            var caution = turn.Name is "open_file" or "delete_file" || IsWriteOp(turn.Name) ? ToolTiering.Caution(originalHistory, read) : null;
             var needsConfirm = turn.Name is "open_file" or "delete_file"
-                || (IsWriteOp(turn.Name) && _settings.RequireConfirmationOnWrite);
+                || (IsWriteOp(turn.Name) && (_settings.RequireConfirmationOnWrite || caution is not null));
             if (needsConfirm && ConfirmWrite is not null)
             {
                 // move_file has src/dst args, not path/content: show both in the dialog
@@ -124,7 +128,7 @@ public class GbnfAgentRunner
                     "rename_file" => $"Rename to: {TryGetArg(turn.ArgsJson, "new_name")}",
                     _           => TryGetArg(turn.ArgsJson, "content") ?? "",
                 };
-                if (!await ConfirmWrite(turn.Name, path, content))
+                if (!await ConfirmWrite(turn.Name, path, content, caution))
                 {
                     OnToolActivity?.Invoke("⚪ Cancelled");
                     history.Add(new ConversationMessage(MessageRole.User,
@@ -158,6 +162,11 @@ public class GbnfAgentRunner
                     : $"⚠ {result}";
 
             OnToolActivity?.Invoke(actDone);
+            if (ToolTiering.BringsInOutsideText(turn.Name))
+            {
+                read.Add(ToolTiering.ReadWhat(turn.Name, TryGetArg(turn.ArgsJson, "path")));
+                result = ToolTiering.LabelOutsideText(turn.Name, result);
+            }
             history.Add(new ConversationMessage(MessageRole.User,
                 $"[Tool result for {turn.Name}]\n{result}"));
         }
