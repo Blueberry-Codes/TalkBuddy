@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Security.Cryptography;
 using System.IO.Compression;
 using System.Net.Http;
 using System.Runtime.InteropServices;
@@ -116,7 +117,9 @@ public sealed class EngineInstaller
 
     // ── Finding the downloads ───────────────────────────────────────────────
 
-    private sealed record Asset(string Name, string Url, long Size);
+    /// <param name="Sha256">The checksum GitHub publishes for the file ("digest": "sha256:..."), as lowercase hex;
+    /// null when the release predates GitHub's checksums.</param>
+    private sealed record Asset(string Name, string Url, long Size, string? Sha256 = null);
     private sealed record Release(string Tag, List<Asset> Assets);
 
     private async Task<Release> ResolveReleaseAsync(CancellationToken ct)
@@ -148,10 +151,16 @@ public sealed class EngineInstaller
         {
             var name = a.GetProperty("name").GetString() ?? "";
             var dl = a.GetProperty("browser_download_url").GetString() ?? "";
-            if (name.Length > 0 && IsTrusted(dl)) assets.Add(new(name, dl, a.GetProperty("size").GetInt64()));
+            if (name.Length > 0 && IsTrusted(dl)) assets.Add(new(name, dl, a.GetProperty("size").GetInt64(), Sha256Of(a)));
         }
         return new(tag, assets);
     }
+
+    /// <summary>A release file's "digest": "sha256:&lt;64 hex&gt;" as lowercase hex, or null when GitHub gave none.</summary>
+    internal static string? Sha256Of(JsonElement asset) =>
+        asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String
+        && d.GetString() is { } s && Regex.Match(s, @"^sha256:([0-9a-fA-F]{64})$") is { Success: true } m
+            ? m.Groups[1].Value.ToLowerInvariant() : null;
 
     private static bool IsTrusted(string url) =>
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
@@ -400,6 +409,18 @@ public sealed class EngineInstaller
         }
     }
 
+    /// <summary>Why a finished download can't be trusted ("is incomplete", "doesn't match..."), or null when it's fine.</summary>
+    internal static string? DownloadProblem(long expectedSize, string? expectedSha256, long gotSize, string gotSha256)
+    {
+        if (expectedSize > 0 && gotSize != expectedSize) return "is incomplete";
+        if (expectedSha256 is not null && !string.Equals(expectedSha256, gotSha256, StringComparison.OrdinalIgnoreCase))
+            return "doesn't match the checksum GitHub published";
+        return null;
+    }
+
+    private static string? DownloadProblem(Asset asset, long gotSize, string gotSha256) =>
+        DownloadProblem(asset.Size, asset.Sha256, gotSize, gotSha256);
+
     private async Task DownloadAndExtractAsync(Asset asset, string dir, string what, CancellationToken ct, bool flatten = true)
     {
         Log?.Invoke($"Downloading the {what} ({asset.Size / 1_000_000.0:F0} MB)…");
@@ -413,11 +434,13 @@ public sealed class EngineInstaller
             var total = resp.Content.Headers.ContentLength ?? asset.Size;
             await using var src = await resp.Content.ReadAsStreamAsync(ct);
             await using var dst = File.Create(zip);
+            using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);   // checked as it arrives, no second read
             var buf = new byte[1 << 16];
             long done = 0; int n; var last = DateTime.MinValue;
             while ((n = await watch.ReadAsync(src, buf, done)) > 0)
             {
                 await dst.WriteAsync(buf.AsMemory(0, n), ct);
+                hash.AppendData(buf, 0, n);
                 done += n;
                 if ((DateTime.UtcNow - last).TotalMilliseconds > 200 && total > 0)
                 {
@@ -425,6 +448,17 @@ public sealed class EngineInstaller
                     Progress?.Invoke((double)done / total);
                 }
             }
+            // Nothing is unpacked, let alone run, unless it is exactly the file GitHub lists.
+            var problem = DownloadProblem(asset, done, Convert.ToHexStringLower(hash.GetHashAndReset()));
+            if (problem is not null)
+            {
+                dst.Close();
+                try { File.Delete(zip); } catch { }
+                throw new InvalidOperationException($"The {what} download {problem}, so it wasn't installed. Please try again.");
+            }
+            Log?.Invoke(asset.Sha256 is null
+                ? $"GitHub published no checksum for the {what}; it came straight from GitHub over a secure connection."
+                : $"The {what} matches GitHub's checksum.");
         }
         Progress?.Invoke(1);
         Log?.Invoke($"Unpacking the {what}…");
