@@ -39,8 +39,21 @@ public static class ToolTiering
     {
         "search"     => "search results from your workspace",
         "read_notes" => "your saved notes",
-        _            => string.IsNullOrWhiteSpace(path) ? "a file" : path.Trim(),
+        _            => FileShown(path),
     };
+
+    /// <summary>
+    /// The path the model gave, as the question shows it: the file's name on one line, at most 60 characters. The
+    /// model chose that text (perhaps steered by what it read), so it must not be able to put words in the question.
+    /// </summary>
+    private static string FileShown(string? path)
+    {
+        var name = (path ?? "").Trim();
+        try { name = Path.GetFileName(name.TrimEnd('/', '\\')); } catch (ArgumentException) { }
+        name = string.Concat(name.Select(c => char.IsControl(c) ? ' ' : c)).Trim();
+        if (name.Length == 0) return "a file";
+        return name.Length > 60 ? name[..57] + "..." : name;
+    }
 
     /// <summary>
     /// What the confirm question says when the model asks to change something after reading outside text this
@@ -49,7 +62,7 @@ public static class ToolTiering
     /// </summary>
     public static string? Caution(IReadOnlyList<ConversationMessage> history, IReadOnlyCollection<string> read)
     {
-        var what = new List<string>(read);
+        var what = read.Distinct(StringComparer.OrdinalIgnoreCase).ToList();   // a file read twice is named once
         if (history.Any(m => m.Role == MessageRole.User && m.Content.StartsWith(AttachmentManager.SourceHeader, StringComparison.Ordinal)))
             what.Add("the documents attached to this chat");
         if (history.Any(m => m.Pictures is { Count: > 0 }))

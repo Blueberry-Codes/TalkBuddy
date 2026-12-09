@@ -27,6 +27,7 @@ public static class EngineHelp
         try { id = exe + "|" + File.GetLastWriteTimeUtc(exe).Ticks; } catch { return ""; }
         lock (HelpText) if (HelpText.TryGetValue(id, out var known)) return known;
         string text = "";
+        bool answered = false;
         try
         {
             if (File.Exists(exe))
@@ -41,13 +42,15 @@ public static class EngineHelp
                 {
                     var output = p.StandardOutput.ReadToEndAsync();
                     var errors = p.StandardError.ReadToEndAsync();
-                    if (p.WaitForExit(10_000) && Task.WaitAll([output, errors], 2_000)) text = output.Result + errors.Result;
+                    if (p.WaitForExit(10_000) && Task.WaitAll([output, errors], 2_000)) { text = output.Result + errors.Result; answered = true; }
                     else try { p.Kill(entireProcessTree: true); } catch { }
                 }
             }
         }
         catch { /* can't ask: treated as knowing nothing, the old behaviour */ }
-        lock (HelpText) HelpText[id] = text;
+        // Only a real answer is remembered: a program that was slow this once (a virus scan of a fresh
+        // install) is asked again next time, rather than running without its key all session.
+        if (answered) lock (HelpText) HelpText[id] = text;
         return text;
     }
 }
