@@ -1412,6 +1412,24 @@ Check("The helper's starter list rates models by the whole computer: card, memor
         == "This computer: 8 GB of memory, 4 processor threads, 7.5 GB free on C:. No graphics card the engine can use, so models run on the processor.",
         "Describe without a card.");
 });
+Check("Engine downloads are only unpacked when they match GitHub's size and checksum, and the picture engine gets a key", () =>
+{
+    var good = new string('a', 64);
+    Require(TalkBuddyOnline.Services.EngineInstaller.DownloadProblem(1000, good, 1000, good) is null, "A matching file passes.");
+    Require(TalkBuddyOnline.Services.EngineInstaller.DownloadProblem(1000, good, 1000, good.ToUpperInvariant()) is null, "Hex case doesn't matter.");
+    Require(TalkBuddyOnline.Services.EngineInstaller.DownloadProblem(1000, good, 999, good) == "is incomplete", "A short file is refused.");
+    Require(TalkBuddyOnline.Services.EngineInstaller.DownloadProblem(1000, good, 1000, new string('b', 64)) == "doesn't match the checksum GitHub published",
+        "A changed file is refused.");
+    Require(TalkBuddyOnline.Services.EngineInstaller.DownloadProblem(1000, null, 1000, good) is null, "Releases without a checksum still install.");
+    string? Digest(string json) => TalkBuddyOnline.Services.EngineInstaller.Sha256Of(System.Text.Json.JsonDocument.Parse(json).RootElement);
+    Require(Digest($$"""{"digest":"sha256:{{good.ToUpperInvariant()}}"}""") == good, "GitHub's digest is read as lowercase hex.");
+    Require(Digest("""{"digest":null}""") is null && Digest("{}") is null && Digest("""{"digest":"md5:abc"}""") is null
+        && Digest("""{"digest":"sha256:1234"}""") is null, "Missing, other or short digests mean no checksum.");
+    // An engine that can't be asked runs without a key (as every build before --api-key did) instead of failing.
+    Require(!PictureEngineHost.KnowsApiKey(Path.Combine(Path.GetTempPath(), "no-such-folder", "sd-server.exe")), "A missing engine doesn't know the key option.");
+    var host = new PictureEngineHost();
+    Require(host.ApiKey.Length == 32 && host.ApiKey != new PictureEngineHost().ApiKey && !host.KeyProtected, "Each engine host has its own key, used once it starts.");
+});
 Check("Replies whose only Markdown is a divider line still render it as a divider", () =>
 {
     var tb = new SelectableTextBlock { FontSize = 14 };

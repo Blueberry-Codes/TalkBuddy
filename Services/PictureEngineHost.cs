@@ -36,6 +36,9 @@ public sealed record PictureModelFiles(
 /// the same way <see cref="EngineHost"/> runs llama.cpp for chat.
 /// <list type="bullet">
 /// <item>Listens on 127.0.0.1 only, on a free port. TalkBuddy still never talks to the internet.</item>
+/// <item>Engines that know <c>--api-key</c> (newer sd.cpp builds: master-1206 has it, master-1127 doesn't) get a random key for this
+/// session, so nothing else on the computer can use them; they also turn away requests from web pages.
+/// Older builds run without one (the online helper offers the newer engine).</item>
 /// <item>Lives in the same Windows job object as the chat engine, so it closes with TalkBuddy.</item>
 /// <item>A model too big for the card, a wrong encoder or a broken file ends only the engine, never
 /// TalkBuddy (the classic in-app engine could take the whole app down).</item>
@@ -54,6 +57,12 @@ public sealed class PictureEngineHost : IDisposable
 
     public PictureModelFiles? Files { get; private set; }
     public int Port { get; private set; }
+
+    /// <summary>This session's key, sent with every request when the engine was started with it.</summary>
+    public string ApiKey { get; } = Guid.NewGuid().ToString("N");
+
+    /// <summary>True when the running engine requires <see cref="ApiKey"/> (it knows <c>--api-key</c>).</summary>
+    public bool KeyProtected { get; private set; }
     public string BaseUrl => $"http://127.0.0.1:{Port}";
     public bool IsRunning => _proc is { HasExited: false } && Files is not null;
 
@@ -144,6 +153,12 @@ public sealed class PictureEngineHost : IDisposable
         var catalog = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "PictureEngineCatalog");
         try { Directory.CreateDirectory(catalog); Opt("--model-dir", catalog); } catch { }
 
+        // Only this TalkBuddy may use the engine (the chat engine works the same way). Older builds
+        // don't know the option and would refuse to start with it.
+        KeyProtected = await Task.Run(() => KnowsApiKey(server), ct);
+        var shown = new List<string>(args);   // what the log shows: never the key itself
+        if (KeyProtected) { args.Add("--api-key"); args.Add(ApiKey); shown.Add("--api-key"); shown.Add("(this session's key)"); }
+
         var psi = new ProcessStartInfo(server)
         {
             UseShellExecute = false, CreateNoWindow = true,
@@ -152,7 +167,12 @@ public sealed class PictureEngineHost : IDisposable
         };
         foreach (var a in args) psi.ArgumentList.Add(a);
 
-        lock (_logLock) { _log.Clear(); _log.AppendLine("> sd-server " + string.Join(' ', args)); }
+        lock (_logLock)
+        {
+            _log.Clear();
+            _log.AppendLine("> sd-server " + string.Join(' ', shown));
+            if (!KeyProtected) _log.AppendLine("TalkBuddy: this picture engine has no --api-key option, so it runs without a key. The online helper can install a newer one.");
+        }
         var proc = new Process { StartInfo = psi, EnableRaisingEvents = true };
         proc.OutputDataReceived += (_, e) => AppendLog(e.Data);
         proc.ErrorDataReceived  += (_, e) => AppendLog(e.Data);
@@ -175,7 +195,8 @@ public sealed class PictureEngineHost : IDisposable
             }
             try
             {
-                using var resp = await Http.GetAsync(BaseUrl + "/sdcpp/v1/capabilities", ct);
+                using var req = Request(HttpMethod.Get, "/sdcpp/v1/capabilities");
+                using var resp = await Http.SendAsync(req, ct);
                 if (resp.StatusCode == HttpStatusCode.OK) break;
             }
             catch (HttpRequestException) { }
@@ -245,8 +266,8 @@ public sealed class PictureEngineHost : IDisposable
         if (preview is not null && request["preview"] is null) { request["preview"] = "proj"; request["preview_interval"] = 1; }
 
         string jobId;
-        using (var content = new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json"))
-        using (var resp = await Http.PostAsync($"{BaseUrl}/sdcpp/v1/{kind}", content, ct))
+        using (var req = Request(HttpMethod.Post, $"/sdcpp/v1/{kind}", new StringContent(request.ToJsonString(), Encoding.UTF8, "application/json")))
+        using (var resp = await Http.SendAsync(req, ct))
         {
             var body = await resp.Content.ReadAsStringAsync(ct);
             if (resp.StatusCode != HttpStatusCode.Accepted && !resp.IsSuccessStatusCode)
@@ -264,7 +285,7 @@ public sealed class PictureEngineHost : IDisposable
             if (ct.IsCancellationRequested && !cancelSent)
             {
                 cancelSent = true;
-                try { using var _ = await Http.PostAsync($"{BaseUrl}/sdcpp/v1/jobs/{jobId}/cancel", null); } catch { }
+                try { using var cancel = Request(HttpMethod.Post, $"/sdcpp/v1/jobs/{jobId}/cancel"); using var _ = await Http.SendAsync(cancel); } catch { }
             }
             if (_proc is null || _proc.HasExited)
             {
@@ -276,7 +297,8 @@ public sealed class PictureEngineHost : IDisposable
             JsonNode? job;
             try
             {
-                using var resp = await Http.GetAsync($"{BaseUrl}/sdcpp/v1/jobs/{jobId}");
+                using var req = Request(HttpMethod.Get, $"/sdcpp/v1/jobs/{jobId}");
+                using var resp = await Http.SendAsync(req);
                 job = JsonNode.Parse(await resp.Content.ReadAsStringAsync());
             }
             catch (HttpRequestException) { await Task.Delay(300); continue; }
@@ -313,6 +335,48 @@ public sealed class PictureEngineHost : IDisposable
             }
             await Task.Delay(status == "queued" ? 300 : 200);
         }
+    }
+
+    /// <summary>A request to the running engine, with this session's key when the engine wants one.</summary>
+    private HttpRequestMessage Request(HttpMethod method, string path, HttpContent? content = null)
+    {
+        var req = new HttpRequestMessage(method, BaseUrl + path) { Content = content };
+        if (KeyProtected) req.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", ApiKey);
+        return req;
+    }
+
+    private static readonly Dictionary<string, bool> KeyOptionKnown = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// True when this sd-server lists <c>--api-key</c> in its help (asked once per build). A build that can't
+    /// answer within 10 s is treated as not knowing it, which only means it runs without a key, as before.
+    /// </summary>
+    internal static bool KnowsApiKey(string server)
+    {
+        string id;
+        try { id = server + "|" + File.GetLastWriteTimeUtc(server).Ticks; } catch { return false; }
+        lock (KeyOptionKnown) if (KeyOptionKnown.TryGetValue(id, out var known)) return known;
+        bool knows = false;
+        try
+        {
+            var psi = new ProcessStartInfo(server, "--help")
+            {
+                UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true,
+                WorkingDirectory = Path.GetDirectoryName(server)!,
+            };
+            using var p = Process.Start(psi);
+            if (p is not null)
+            {
+                var output = p.StandardOutput.ReadToEndAsync();
+                var errors = p.StandardError.ReadToEndAsync();
+                if (p.WaitForExit(10_000) && Task.WaitAll([output, errors], 2_000))
+                    knows = (output.Result + errors.Result).Contains("--api-key", StringComparison.Ordinal);
+                else try { p.Kill(entireProcessTree: true); } catch { }
+            }
+        }
+        catch { /* can't ask: start without a key, as older builds always did */ }
+        lock (KeyOptionKnown) KeyOptionKnown[id] = knows;
+        return knows;
     }
 
     private static string StageText(string stage, string detail) => stage switch
