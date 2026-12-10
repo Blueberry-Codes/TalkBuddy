@@ -501,6 +501,7 @@ public partial class ImageGenWindow
         ResultImage.Source = result;
         _lastBitmap        = result;      // what Save writes is always what's on screen
         SaveBtn.IsVisible  = hasResult;
+        ShowInFolderBtn.IsVisible = SavedFileOf(result) is not null;
 
         if (_editMode)
         {

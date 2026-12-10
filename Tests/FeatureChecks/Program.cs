@@ -33,6 +33,9 @@ int count = 0;
 ImageGenService.CrashFlagPath = System.IO.Path.Combine(AppContext.BaseDirectory, "fixtures", "imagegen_in_progress.flag");
 Directory.CreateDirectory(System.IO.Path.GetDirectoryName(ImageGenService.CrashFlagPath)!);
 File.Delete(ImageGenService.CrashFlagPath);
+// Never a real File Explorer window from the checks: "Show in folder" and "Open folder" are written down instead.
+var explorerOpened = new List<string>();
+FileLocation.Launch = psi => explorerOpened.Add(psi.Arguments);
 
 Check("Plain text and BOM-marked UTF-16 extract locally", () =>
 {
@@ -2205,6 +2208,7 @@ Check("Deleting a conversation asks first, and Keep it keeps it", () =>
     Invoke(main, "ConvoDelete_Click", null, new RoutedEventArgs());
     Until(() => list.ItemCount == 0);
     Require(f.Conversations.Load(record.Id) is null, "Delete removes it once confirmed.");
+    Require(Find<TextBlock>(main, "ToastText").Text!.Contains("Recycle Bin"), "Deleting says where the conversation went.");
     main.Close(); Drain();
 
     var dialog = new DeleteConversationDialog("Trip plans");
@@ -2212,6 +2216,107 @@ Check("Deleting a conversation asks first, and Keep it keeps it", () =>
     Require(Find<TextBlock>(dialog, "TitleText").Text!.Contains("Trip plans") && Find<AButton>(dialog, "KeepBtn").IsVisible
         && Find<AButton>(dialog, "DeleteBtn").IsVisible, "The question names the conversation and offers Keep it and Delete.");
     dialog.Close();
+});
+
+Check("Show in folder opens Explorer at a picture, and a deleted chat goes to the Recycle Bin under a name you'd recognise", () =>
+{
+    using var f = new Fixture();
+    var sep = System.IO.Path.DirectorySeparatorChar;
+
+    // Explorer: a file is shown selected, a file that has gone opens its folder, a new folder is made first
+    explorerOpened.Clear();
+    var picture = WritePng(f, "talkbuddy_20261209_120000_fox.png", 64, 48);
+    Require(FileLocation.Show(picture) is null && explorerOpened[^1] == $"/select,\"{picture}\"", $"Show selects the file (got {explorerOpened.LastOrDefault()}).");
+    Require(FileLocation.Show(System.IO.Path.Combine(f.Root, "gone.png")) is null && explorerOpened[^1] == $"\"{f.Root}\"", "A file that has gone opens its folder.");
+    int before = explorerOpened.Count;
+    Require(FileLocation.Show(System.IO.Path.Combine(f.Root, "nowhere", "gone.png")) is { } && explorerOpened.Count == before,
+        "No file and no folder: a reason for the status line, no Explorer window.");
+    var fresh = System.IO.Path.Combine(f.Root, "New album");
+    Require(FileLocation.Open(fresh + sep) is null && Directory.Exists(fresh) && explorerOpened[^1] == $"\"{fresh}\"",
+        $"Open makes the folder first, and the quoted path never ends in a separator (got {explorerOpened[^1]}).");
+
+    // The Lightbox: Show in folder under a saved picture, and on the rail's right-click menu
+    var lightbox = new ImageGenWindow(new AppSettings { GenerationsFolder = f.Root }, imgGen: new ImageGenService(),
+        saveSettings: () => { }, reloadSettings: () => { });
+    lightbox.Show(); Drain();
+    var showBtn = Find<AButton>(lightbox, "ShowInFolderBtn");
+    Require(!showBtn.IsVisible, "Nothing on the print: no Show in folder.");
+    lightbox.ShowAlbumPicture(picture); Drain();
+    Require(showBtn.IsVisible, "A picture from the album offers Show in folder.");
+    explorerOpened.Clear();
+    Click(showBtn);
+    Require(explorerOpened.SequenceEqual(new[] { $"/select,\"{picture}\"" }), "Show in folder selects the picture's own album file.");
+    var thumbs = Find<ItemsControl>(lightbox, "AlbumThumbs");
+    Until(() => thumbs.Items.Count == 1);
+    var railMenu = ((AButton)thumbs.Items[0]!).ContextMenu;
+    Require(railMenu is not null, "Album thumbnails on the rail have a right-click menu.");
+    railMenu!.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Show in folder").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Drain();
+    Require(explorerOpened.Count == 2 && explorerOpened[^1] == $"/select,\"{picture}\"", "The rail's Show in folder selects that picture.");
+    lightbox.Close(); Drain();
+
+    // A picture in the chat: right-click has Open and Show in folder; the painted picture's frame carries the menu
+    var chatMenu = ChatBubble.PictureMenu(() => picture);
+    Require(chatMenu.Items.OfType<MenuItem>().Select(i => (string?)i.Header).SequenceEqual(new[] { "Open the picture", "Show in folder" }),
+        "A chat picture's menu: Open the picture, Show in folder.");
+    chatMenu.Items.OfType<MenuItem>().Last().RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+    Require(explorerOpened[^1] == $"/select,\"{picture}\"", "A chat picture's Show in folder selects its file.");
+    Require(new ChatBubble().FindControl<Avalonia.Controls.Border>("PictureFrame")?.ContextMenu is not null, "A painted picture in a reply has the menu too.");
+
+    // Names in the Recycle Bin
+    Require(ConversationStore.RecycleName("") == "TalkBuddy chat.json" && ConversationStore.RecycleName("Trip", 2) == "TalkBuddy chat (Trip) 2.json",
+        "An untitled chat and a second one with the same name.");
+    Require(ConversationStore.RecycleName(new string('x', 59) + "🦊 and the rest") == $"TalkBuddy chat ({new string('x', 59)}).json",
+        "A long title is cut, never through the middle of an emoji.");
+
+    // Deleting a chat: to the Recycle Bin as "TalkBuddy chat (its title).json", the pictures shared in it with it
+    var pictureFolderWas = ChatPictures.Folder;
+    ChatPictures.Folder = System.IO.Path.Combine(f.Root, "ChatPictures");
+    try
+    {
+        Directory.CreateDirectory(ChatPictures.Folder);
+        var shared = System.IO.Path.Combine(ChatPictures.Folder, "shared.jpg");
+        File.WriteAllBytes(shared, [1, 2, 3]);
+        var notOurs = WritePng(f, "elsewhere.png", 8, 8);
+        var bin = System.IO.Path.Combine(f.Root, "Recycle Bin");
+        Directory.CreateDirectory(bin);
+        var recycled = new List<string>();
+        f.Conversations.SendToRecycleBin = path =>
+        {
+            recycled.Add(System.IO.Path.GetFileName(path));
+            File.Move(path, System.IO.Path.Combine(bin, System.IO.Path.GetFileName(path)));
+            return true;
+        };
+        var record = new ConversationRecord
+        {
+            Title = "Trip plans: day 1?",
+            Messages = [new(MessageRole.User, "Where to?") { Pictures = [shared, notOurs] }],
+        };
+        f.Conversations.Save(record);
+        f.Conversations.MoveToRecycleBin(record.Id);
+        Require(recycled.SequenceEqual(new[] { "TalkBuddy chat (Trip plans day 1).json", "shared.jpg" }),
+            $"The chat under a readable name, and only TalkBuddy's own picture copies (got {string.Join(", ", recycled)}).");
+        Require(File.Exists(notOurs), "A picture that isn't TalkBuddy's copy is never touched.");
+        Require(f.Conversations.Load(record.Id) is null && f.Conversations.LoadAll().Count == 0, "Gone from the journal.");
+
+        // Restored from the Recycle Bin, it takes its own name back and opens again
+        var dir = System.IO.Path.Combine(f.Root, "conversations");
+        var restored = System.IO.Path.Combine(dir, recycled[0]);
+        File.Move(System.IO.Path.Combine(bin, recycled[0]), restored);
+        var back = f.Conversations.LoadAll();
+        Require(back.Count == 1 && back[0].Id == record.Id && !File.Exists(restored) && f.Conversations.Load(record.Id)?.Title == record.Title,
+            "A restored chat is in the journal again and opens.");
+
+        // Never two copies of one chat
+        File.Copy(System.IO.Path.Combine(dir, record.Id + ".json"), restored);
+        Require(f.Conversations.LoadAll().Count == 1, "A second copy of a chat that's already there is left out.");
+        File.Delete(restored);
+
+        // Windows refusing leaves the chat as it was
+        f.Conversations.SendToRecycleBin = _ => false;
+        Expect<IOException>(() => f.Conversations.MoveToRecycleBin(record.Id));
+        Require(f.Conversations.Load(record.Id) is not null && Directory.GetFiles(dir).Length == 1, "A refused delete leaves the chat under its own name.");
+    }
+    finally { ChatPictures.Folder = pictureFolderWas; }
 });
 
 Check("Menu commands typed in full run (even with no chat model), and pinning a model to a soul can be undone", () =>
@@ -3832,7 +3937,10 @@ sealed class Fixture : IDisposable
     public Fixture()
     {
         Root = System.IO.Path.Combine(_base, Guid.NewGuid().ToString("N")); Directory.CreateDirectory(Root);
-        Conversations = new ConversationStore(System.IO.Path.Combine(Root, "conversations"));
+        Conversations = new ConversationStore(System.IO.Path.Combine(Root, "conversations"))
+        {
+            SendToRecycleBin = path => { File.Delete(path); return true; },   // never the real Recycle Bin
+        };
         Notes = new NotesStore(System.IO.Path.Combine(Root, "Notes.md"));
     }
     public string Write(string name, string text) { var path = System.IO.Path.Combine(Root, name); File.WriteAllText(path, text); return path; }

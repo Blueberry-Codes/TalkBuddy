@@ -6,6 +6,7 @@ using System.Threading.Tasks;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using TalkBuddy.Helpers;
 using TalkBuddy.Services;
 using TalkBuddy.Models;
 
@@ -317,16 +318,7 @@ public partial class SetupWindow : Window
         status.Foreground = BrushText;
     }
 
-    private static void OpenFolder(string path)
-    {
-        if (string.IsNullOrWhiteSpace(path)) return;
-        try
-        {
-            if (!Directory.Exists(path)) Directory.CreateDirectory(path);
-            Process.Start(new ProcessStartInfo { FileName = path, UseShellExecute = true });
-        }
-        catch { }
-    }
+    private static void OpenFolder(string path) => FileLocation.Open(path);
 
     private static void OpenUrl(string url)
     {

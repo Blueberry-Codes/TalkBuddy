@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Avalonia.Controls;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using TalkBuddy.Helpers;
 using TalkBuddy.Services;
 
 namespace TalkBuddy.Views;
@@ -17,11 +18,19 @@ public partial class ImageGenWindow
     private int? _pendingBigger;   // the Album asked before the Lightbox had opened
 
     /// <summary>The file of the picture on the print: its album file when it has one, else a copy in TalkBuddy's temp folder.</summary>
+    /// <summary>The album file a picture on the print was saved as; null when it was never saved, or has gone since.</summary>
+    private string? SavedFileOf(Avalonia.Media.Imaging.Bitmap? shown)
+    {
+        if (shown is null) return null;
+        if (ReferenceEquals(shown, _createBitmap) && _createSavedPath is { } saved && File.Exists(saved)) return saved;
+        if (ReferenceEquals(shown, _editBitmap) && _editSavedPath is { } edited && File.Exists(edited)) return edited;
+        return null;
+    }
+
     private string ShownPicturePath(string copyName)
     {
         if (_lastBitmap is null) throw new InvalidOperationException("there's no picture on the print.");
-        if (ReferenceEquals(_lastBitmap, _createBitmap) && _createSavedPath is { } saved && File.Exists(saved)) return saved;
-        if (ReferenceEquals(_lastBitmap, _editBitmap) && _editSavedPath is { } edited && File.Exists(edited)) return edited;
+        if (SavedFileOf(_lastBitmap) is { } saved) return saved;
         var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
         Directory.CreateDirectory(dir);
         var path = Path.Combine(dir, copyName);
@@ -98,13 +107,9 @@ public partial class ImageGenWindow
     private void OpenUpscalerFolder()
     {
         var folder = PictureUpscaler.Folder(_settings);
-        try
-        {
-            Directory.CreateDirectory(folder);
-            Process.Start(new ProcessStartInfo(folder) { UseShellExecute = true });
-            ImgStatus.Text = "Put an ESRGAN upscaler (.safetensors or .pth) in this folder, such as Real-ESRGAN x4plus. Then press Make it bigger again.";
-        }
-        catch (Exception ex) { ImgStatus.Text = $"Couldn't open {folder}: {ex.Message}"; }
+        ImgStatus.Text = FileLocation.Open(folder) is { } why
+            ? $"Couldn't open {folder}: {why}"
+            : "Put an ESRGAN upscaler (.safetensors or .pth) in this folder, such as Real-ESRGAN x4plus. Then press Make it bigger again.";
     }
 
     /// <summary>

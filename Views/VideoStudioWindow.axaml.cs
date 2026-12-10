@@ -705,13 +705,8 @@ public partial class VideoStudioWindow : Window
 
     private static void OpenFolder(string folder, string? select)
     {
-        try
-        {
-            Directory.CreateDirectory(folder);
-            var args = select is not null && File.Exists(select) ? $"/select,\"{select}\"" : $"\"{folder}\"";
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("explorer.exe", args) { UseShellExecute = true });
-        }
-        catch { }
+        if (select is not null && File.Exists(select)) FileLocation.Show(select);
+        else FileLocation.Open(folder);
     }
 
     private void Cleanup()

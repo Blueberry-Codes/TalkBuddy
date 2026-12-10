@@ -988,12 +988,7 @@ public partial class ImageGenWindow : Window
     {
         if (OpenAlbumRequested is { } album) { album(); return; }
         var folder = GenerationsFolderPath;
-        try
-        {
-            Directory.CreateDirectory(folder);
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(folder) { UseShellExecute = true });
-        }
-        catch (Exception ex) { ImgStatus.Text = $"Couldn't open the album folder ({folder}): {ex.Message}"; }
+        if (FileLocation.Open(folder) is { } why) ImgStatus.Text = $"Couldn't open the album folder ({folder}): {why}";
     }
 
     // ── Progress + time remaining ─────────────────────────────────────────

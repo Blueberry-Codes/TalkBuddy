@@ -25,6 +25,7 @@ public partial class ChatBubble : UserControl
     public ChatBubble()
     {
         InitializeComponent();
+        PictureFrame.ContextMenu = PictureMenu(() => _vm?.ImagePath);
         DataContextChanged += OnDataContextChanged;
         AttachedToVisualTree += (_, _) =>
         {
@@ -117,8 +118,9 @@ public partial class ChatBubble : UserControl
                 Cursor = new Avalonia.Input.Cursor(Avalonia.Input.StandardCursorType.Hand),
                 Child = new Image { Source = bitmap, MaxWidth = paths.Count == 1 ? 320 : 180, MaxHeight = paths.Count == 1 ? 260 : 150, Stretch = Avalonia.Media.Stretch.Uniform },
             };
-            ToolTip.SetTip(frame, "Open the picture");
-            frame.PointerPressed += (_, _) => OpenFile(path);
+            ToolTip.SetTip(frame, "Open the picture (right-click for its folder)");
+            frame.PointerPressed += (_, e) => { if (IsLeftClick(e)) OpenFile(path); };
+            frame.ContextMenu = PictureMenu(() => path);
             UserPicturesPanel.Children.Add(frame);
         }
         bool hasWords = !string.IsNullOrEmpty(_vm?.Content);
@@ -135,12 +137,30 @@ public partial class ChatBubble : UserControl
         catch { }
     }
 
-    private void PictureFrame_PointerPressed(object? sender, Avalonia.Input.PointerPressedEventArgs e)
+    /// <summary>A right-click also presses the pointer: only the left button opens a picture.</summary>
+    private static bool IsLeftClick(PointerPressedEventArgs e) =>
+        e.GetCurrentPoint(e.Source as Avalonia.Visual).Properties.IsLeftButtonPressed;
+
+    /// <summary>
+    /// Right-click on a picture in the chat: open it, or show it in its folder. Nothing opens while the picture is
+    /// still painting (no file yet) or once its file has gone.
+    /// </summary>
+    internal static ContextMenu PictureMenu(Func<string?> pathOf)
+    {
+        var open = new MenuItem { Header = "Open the picture" };
+        open.Click += (_, _) => { if (pathOf() is { } path) OpenFile(path); };
+        var show = new MenuItem { Header = "Show in folder" };
+        show.Click += (_, _) => { if (pathOf() is { } path) FileLocation.Show(path); };
+        var menu = new ContextMenu { Items = { open, show } };
+        menu.Opening += (_, e) => e.Cancel = pathOf() is not { Length: > 0 } path || !System.IO.File.Exists(path);
+        return menu;
+    }
+
+    private void PictureFrame_PointerPressed(object? sender, PointerPressedEventArgs e)
     {
         var path = _vm?.ImagePath;
-        if (string.IsNullOrEmpty(path) || !System.IO.File.Exists(path)) return;
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
-        catch { }
+        if (!IsLeftClick(e) || string.IsNullOrEmpty(path)) return;
+        OpenFile(path);
     }
 
     private void OnVmPropertyChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)

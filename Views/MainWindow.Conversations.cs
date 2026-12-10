@@ -246,7 +246,7 @@ public partial class MainWindow
         _suppressConvoChange = false;
     }
 
-    /// <summary>Asks before a conversation is deleted (deleting can't be undone). Swapped out by the headless checks.</summary>
+    /// <summary>Asks before a conversation goes to the Recycle Bin. Swapped out by the headless checks.</summary>
     internal Func<ConversationItemVM, Task<bool>>? ConfirmDeleteConversation { get; set; }
 
     private async void ConvoDelete_Click(object? sender, RoutedEventArgs e)
@@ -259,10 +259,11 @@ public partial class MainWindow
                   ?? (async item => await new DeleteConversationDialog(item.Title).ShowDialog<bool?>(this) == true);
         if (!await ask(vm) || !_isIdle) return;
 
-        try { _store.Delete(vm.Id); }
+        try { _store.MoveToRecycleBin(vm.Id); }
         catch (Exception ex) { SetStatus($"Couldn't delete it: {ex.Message}. Another program may be using the file; try again in a moment."); return; }
         _allConvos.Remove(vm);
         _filteredConvos.Remove(vm);
+        ShowToast("Moved to the Recycle Bin. Restore it there to bring it back.", "IconTrash");
 
         if (_currentConvo?.Id == vm.Id)
         {

@@ -472,18 +472,12 @@ public partial class AlbumWindow : Window
 
     private void ShowInFolder(string path)
     {
-        try { Process.Start(new ProcessStartInfo("explorer.exe", $"/select,\"{path}\"") { UseShellExecute = true }); }
-        catch (Exception ex) { StatusText.Text = "Couldn't open the folder: " + ex.Message; }
+        if (FileLocation.Show(path) is { } why) StatusText.Text = "Couldn't open the folder: " + why;
     }
 
     private void OpenFolderBtn_Click(object? sender, RoutedEventArgs e)
     {
-        try
-        {
-            Directory.CreateDirectory(_folder);
-            Process.Start(new ProcessStartInfo(_folder) { UseShellExecute = true });
-        }
-        catch (Exception ex) { StatusText.Text = $"Couldn't open the album folder ({_folder}): {ex.Message}"; }
+        if (FileLocation.Open(_folder) is { } why) StatusText.Text = $"Couldn't open the album folder ({_folder}): {why}";
     }
 
     private void FilterBtn_Click(object? sender, RoutedEventArgs e)

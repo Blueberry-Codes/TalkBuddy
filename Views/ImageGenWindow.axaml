@@ -298,6 +298,13 @@
                                         <TextBlock Text="Ask about it" FontSize="12" VerticalAlignment="Center"/>
                                     </StackPanel>
                                 </Button>
+                                <Button x:Name="ShowInFolderBtn" Theme="{StaticResource HearthPill}" Margin="4" Click="ShowInFolderBtn_Click" IsVisible="False"
+                                        ToolTip.Tip="Open the folder this picture is saved in, with the picture selected">
+                                    <StackPanel Orientation="Horizontal" Spacing="6">
+                                        <controls:HearthIcon Data="{StaticResource IconFolder}" Size="12"/>
+                                        <TextBlock Text="Show in folder" FontSize="12" VerticalAlignment="Center"/>
+                                    </StackPanel>
+                                </Button>
                             </WrapPanel>
                         </Grid>
                     </Border>

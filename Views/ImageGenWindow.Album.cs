@@ -5,6 +5,7 @@ using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using TalkBuddy.Helpers;
 
 namespace TalkBuddy.Views;
 
@@ -141,6 +142,7 @@ public partial class ImageGenWindow
                 Content = face,
             };
             ToolTip.SetTip(btn, tip);
+            btn.ContextMenu = AlbumThumbMenu(path);
             btn.Click += AlbumThumb_Click;
             AlbumThumbs.Items.Add(btn);
         }
@@ -149,6 +151,32 @@ public partial class ImageGenWindow
     private void AlbumThumb_Click(object? sender, RoutedEventArgs e)
     {
         if (sender is Button { Tag: string path }) ShowAlbumPicture(path);
+    }
+
+    /// <summary>"Show in folder" under the print: Explorer opens with the picture's album file selected.</summary>
+    private void ShowInFolderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (SavedFileOf(_lastBitmap) is not { } path)
+        {
+            ImgStatus.Text = "This picture isn't in the album. Use the save button on the frame to keep a copy.";
+            return;
+        }
+        ImgStatus.Text = FileLocation.Show(path) is { } why
+            ? "Couldn't open the folder: " + why
+            : "Opened its folder, with the picture selected.";
+    }
+
+    /// <summary>Right-click on an album thumbnail: open it, or show it in its folder.</summary>
+    private ContextMenu AlbumThumbMenu(string path)
+    {
+        var open = new MenuItem { Header = IsAlbumClip(path) ? "Open in the Video Studio" : "Open" };
+        open.Click += (_, _) => ShowAlbumPicture(path);
+        var show = new MenuItem { Header = "Show in folder" };
+        show.Click += (_, _) =>
+        {
+            if (FileLocation.Show(path) is { } why) ImgStatus.Text = "Couldn't open the folder: " + why;
+        };
+        return new ContextMenu { Items = { open, show } };
     }
 
     private bool _openedOnce;

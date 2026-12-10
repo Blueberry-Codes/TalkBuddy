@@ -143,7 +143,7 @@
                     <!-- A picture painted in the chat (/picture), or its live preview while it paints -->
                     <Border x:Name="PictureFrame" IsVisible="False" CornerRadius="12" ClipToBounds="True"
                             Margin="0,2,0,8" HorizontalAlignment="Left" Cursor="Hand"
-                            PointerPressed="PictureFrame_PointerPressed" ToolTip.Tip="Open the picture">
+                            PointerPressed="PictureFrame_PointerPressed" ToolTip.Tip="Open the picture (right-click for its folder)">
                         <Image x:Name="PictureImage" MaxWidth="440" MaxHeight="440" Stretch="Uniform"/>
                     </Border>
 
