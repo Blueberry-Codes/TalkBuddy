@@ -53,6 +53,11 @@ public static class ImageRecipes
                 => new("Z-Image", 1024, 28, 4.0, "Euler", false),
             ModelArch.QwenImage
                 => new("Qwen-Image", 1024, 25, 2.5, "Euler", false),
+            // Anima: the engine's recipe anima.json (20 steps, CFG 4); its docs give Turbo CFG 1 and 8 to 12 steps
+            ModelArch.Anima when fast
+                => new("Anima Turbo", 1024, 10, 1.0, "Euler", false),
+            ModelArch.Anima
+                => new("Anima", 1024, 20, 4.0, "Euler", false),
             // Krea 2 and MOSS-Image: the engine's own recipes (examples/server/recipes/krea2-*.json, moss-image-*.json);
             // the engine sets their flow shift itself (1.15 and 5)
             ModelArch.Krea2 when fast

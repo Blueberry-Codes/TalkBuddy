@@ -455,6 +455,7 @@ public partial class HowToWindow : Window
             • Z-Image Turbo, FLUX and FLUX.2 klein: newer, very good, fast with few steps.
             • Krea 2 (Raw and Turbo): a big model with a natural, photographic look. Turbo needs only 8 steps. Krea 2 comes with Krea's own community licence: read it on the model's download page.
             • MOSS-Image: good at lettering and signs inside the picture.
+            • Anima (and models built on it): anime and illustration, small and quick (about 4 GB). Turbo needs about 10 steps. Anima comes with a non-commercial licence: read it on the model's download page.
             • Qwen-Image-Edit, FLUX Kontext, FLUX.2: also follow instructions in the Instruct tab.
 
             What it needs
@@ -489,7 +490,7 @@ public partial class HowToWindow : Window
 
         ["Picture Size and Shape"] = new("Picture Size and Shape",
             """
-            Open Advanced to set the size. Under "Shape": Square (512 × 512), Portrait (512 × 768), Landscape (768 × 512), Wide (896 × 512) and "1024 square." Width and Height set any other size. Each model has sizes it was trained for: SD 1.5 suits 512 to 768, while SDXL, FLUX, Z-Image, Qwen-Image, Krea 2 and MOSS-Image suit 1024. "Best settings for this model" keeps your shape and sets the size the model likes.
+            Open Advanced to set the size. Under "Shape": Square (512 × 512), Portrait (512 × 768), Landscape (768 × 512), Wide (896 × 512) and "1024 square." Width and Height set any other size. Each model has sizes it was trained for: SD 1.5 suits 512 to 768, while SDXL, FLUX, Z-Image, Qwen-Image, Krea 2, MOSS-Image and Anima suit 1024. "Best settings for this model" keeps your shape and sets the size the model likes.
 
             Quick settings:
             • Speed: 512 pixels, 15 steps, the fastest look.
@@ -632,7 +633,7 @@ public partial class HowToWindow : Window
             """
             Styles (LoRAs) are small add-on files that teach a picture model a look or subject: watercolour, pixel art, a particular character, better hands. The online helper's downloader puts them in the right place; otherwise put them in your styles folder (Settings, Pictures, "Extras (optional)," "Styles (LoRA)"), click "styles" in the Lightbox and, in "Blend in styles," choose some, set their strength and click "Use these styles." Around 0.5 is subtle, 1.0 is full; too many at once, or too strong, can look strange. A style must match the model's family (an SDXL style for an SDXL model). Once chosen, the button shows how many, and their names appear beside it.
 
-            A VAE "develops" the finished picture, setting its colour and fine detail. Most models have one built in. Some need a separate one (FLUX, Z-Image, Qwen-Image, Krea 2, MOSS-Image), and TalkBuddy picks a matching one from your VAE folder automatically. To choose yourself, use the VAE box under "Painting with" ("None" uses the model's own). If pictures look washed out or muddy, an older SD 1.5 model may want an outside VAE.
+            A VAE "develops" the finished picture, setting its colour and fine detail. Most models have one built in. Some need a separate one (FLUX, Z-Image, Qwen-Image, Krea 2, MOSS-Image, Anima), and TalkBuddy picks a matching one from your VAE folder automatically. To choose yourself, use the VAE box under "Painting with" ("None" uses the model's own). If pictures look washed out or muddy, an older SD 1.5 model may want an outside VAE.
             """),
 
         ["Pictures and Chat Together"] = new("Pictures and Chat Together",

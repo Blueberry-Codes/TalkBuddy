@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
-public enum ModelArch { AllInOne, ZImage, CrossAttnDiT, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss }
+public enum ModelArch { AllInOne, ZImage, Anima, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss }
 
 /// <summary>
 /// What a model file actually is and what companion files it needs, determined by
@@ -159,14 +159,14 @@ public static class ModelInspector
                 "Diffusion-only model",
                 "a VAE + CLIP-L + CLIP-G + T5-XXL text encoders");
 
-        // Cross-attention DiT with an LLM adapter (e.g. animeStudio/novaReality). Verified
-        // from sd.cpp load errors: this family expects a Wan/temporal-style VAE (tensors like
-        // first_stage_model.*.time_conv), NOT a Flux/SD VAE, so it must be flagged differently
-        // from true single-stream Z-Image, which uses a Flux-style VAE.
+        // Anima (circlestone-labs, built on Cosmos-Predict2; fine-tunes such as animeStudio and novaReality): a
+        // cross-attention DiT whose llm_adapter turns Qwen3 0.6B Base's words into what it reads. It develops with
+        // the Qwen-Image VAE (Wan 2.1's twin), NOT a Flux/SD VAE. Read from anima-turbo-v1.2's header 2026-12-10;
+        // the engine's docs/models/anima.md and recipes anima.json / anima-edit.json.
         if (s.LlmAdapter || (s.Adaln && s.CrossAttn))
-            return new ModelArchInfo(ModelArch.CrossAttnDiT, true, needVae, NeedsLlm: true, false, false, false,
+            return new ModelArchInfo(ModelArch.Anima, true, needVae, NeedsLlm: true, false, false, false,
                 "Diffusion-only model",
-                "a Wan / temporal-style VAE (NOT a Flux/SD VAE) + a Qwen3 text encoder");
+                "the Qwen-Image VAE + Qwen3 0.6B");
 
         // True single-stream Z-Image (layers + SwiGLU, no cross-attention): Flux-style VAE.
         if (s.Adaln)

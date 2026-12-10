@@ -35,7 +35,7 @@ public static class HelperFiles
             "Comfy-Org/Z-Image-Turbo", "split_files/vae/ae.safetensors", 0.34, HelperKind.Vae),
         new("vae-flux2", "FLUX.2 VAE", "turns FLUX.2 klein and FLUX.2 dev pictures into pixels",
             "Comfy-Org/Flux-2-Klein-4B", "split_files/vae/flux2-vae.safetensors", 0.34, HelperKind.Vae),
-        new("vae-qwen-image", "Qwen-Image VAE", "turns Qwen-Image, Qwen-Image Edit and Krea 2 pictures into pixels",
+        new("vae-qwen-image", "Qwen-Image VAE", "turns Qwen-Image, Qwen-Image Edit, Krea 2 and Anima pictures into pixels",
             "Comfy-Org/Qwen-Image", "split_files/vae/qwen_image_vae.safetensors", 0.25, HelperKind.Vae),
         new("vae-wan21", "Wan 2.1 VAE", "turns Wan 2.1 and Wan 2.2 14B videos into pixels",
             "Comfy-Org/Wan-2.1", "split_files/vae/wan_2.1_vae.safetensors", 0.25, HelperKind.Vae),
@@ -49,6 +49,11 @@ public static class HelperFiles
             "city96/t5-v1_1-xxl-encoder-gguf", "t5-v1_1-xxl-encoder-Q8_0.gguf", 5.06, HelperKind.TextEncoder),
         new("umt5", "UMT5-XXL text encoder (Q8)", "reads your description for Wan video models",
             "city96/umt5-xxl-encoder-gguf", "umt5-xxl-encoder-Q8_0.gguf", 6.04, HelperKind.TextEncoder),
+        // Anima's reader: Qwen3 0.6B Base (Apache-2.0; the GGUF the engine's docs/models/anima.md points to; 639,447,232
+        // bytes, answers with X-Linked-ETag, checked 2026-12-10). The Anima model itself is never fetched by id (its
+        // licence is non-commercial); the Qwen-Image VAE is vae-qwen-image.
+        new("qwen3-06b", "Qwen3 0.6B text encoder", "reads your description for Anima",
+            "mradermacher/Qwen3-0.6B-Base-GGUF", "Qwen3-0.6B-Base.Q8_0.gguf", 0.64, HelperKind.TextEncoder),
         new("qwen3-4b", "Qwen3 4B text encoder", "reads your description for Z-Image and FLUX.2 klein 4B",
             "unsloth/Qwen3-4B-GGUF", "Qwen3-4B-Q4_K_M.gguf", 2.50, HelperKind.TextEncoder),
         new("qwen3-8b", "Qwen3 8B text encoder", "reads your description for FLUX.2 klein 9B",

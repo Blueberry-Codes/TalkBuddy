@@ -290,6 +290,7 @@ public static class PartDetective
             TextFamily.Gemma4 => (width == 3840 ? "Gemma 4 12B" : "a Gemma 4 language model", width == 3840 ? "LTX-2.5 video models (its own version, with the projection)" : ""),
             TextFamily.Qwen3 => (Qwen3Name(width), width switch
             {
+                1024 => "Anima models",
                 2560 => "Z-Image and FLUX.2 klein 4B models",
                 4096 => "FLUX.2 klein 9B models",
                 _ => "",
@@ -331,7 +332,7 @@ public static class PartDetective
         {
             ModelArch.Flux or ModelArch.ZImage or ModelArch.Sd3 => VaeFamily.Flux,
             ModelArch.Flux2 or ModelArch.Moss => VaeFamily.Flux2,
-            ModelArch.QwenImage or ModelArch.CrossAttnDiT or ModelArch.Krea2 => VaeFamily.Wan21,
+            ModelArch.QwenImage or ModelArch.Anima or ModelArch.Krea2 => VaeFamily.Wan21,
             _ => VaeFamily.Unknown,
         };
         TextNeed? llm = info.Arch switch
@@ -339,7 +340,7 @@ public static class PartDetective
             ModelArch.ZImage => new(TextFamily.Qwen3, 2560),
             ModelArch.Flux2 => new(TextFamily.Qwen3),
             ModelArch.QwenImage => new(TextFamily.Qwen25Vl, 3584),
-            ModelArch.CrossAttnDiT => new(TextFamily.Qwen3),
+            ModelArch.Anima => new(TextFamily.Qwen3, 1024),
             ModelArch.Krea2 => new(TextFamily.Qwen3Vl, 2560),
             ModelArch.Moss => new(TextFamily.Qwen35, 4096),
             _ => null,
@@ -353,6 +354,7 @@ public static class PartDetective
             ModelArch.ZImage => In("x_embedder.weight") / 4,
             ModelArch.Krea2 => In("first.weight") / 4,
             ModelArch.Moss => In("video_embedder.weight") / 4,
+            ModelArch.Anima => Math.Max(0, In("x_embedder.proj.1.weight") / 4 - 1),   // 2x2 patches of the latent plus a mask channel
             ModelArch.Sd3 => In("x_embedder.proj.weight"),
             _ => 0,
         };
@@ -395,6 +397,9 @@ public static class PartDetective
             case ModelArch.Krea2 when In("layerwise_blocks.0.attn.wq.weight") is > 0 and var w:
                 llm = new TextNeed(TextFamily.Qwen3Vl, (int)w);   // its text fusion is as wide as the language model
                 break;
+            case ModelArch.Anima when In("llm_adapter.blocks.0.cross_attn.k_proj.weight") is > 0 and var w:
+                llm = new TextNeed(TextFamily.Qwen3, (int)w);   // the adapter reads the language model's words
+                break;
             case ModelArch.Moss when In("text_embedder.proj.weight") is > 0 and var w:
                 llm = new TextNeed(TextFamily.Qwen35, (int)w);
                 break;
@@ -433,10 +438,11 @@ public static class PartDetective
     }
 
     /// <summary>
-    /// Models that want the Qwen-Image VAE rather than its twin, the Wan 2.1 VAE: Qwen-Image itself, and Krea 2
-    /// (Comfy-Org ships Krea 2 with the very same qwen_image_vae file; the engine's docs say Wan 2.1's works too).
+    /// Models that want the Qwen-Image VAE rather than its twin, the Wan 2.1 VAE: Qwen-Image itself, Krea 2
+    /// (Comfy-Org ships Krea 2 with the very same qwen_image_vae file; the engine's docs say Wan 2.1's works too)
+    /// and Anima (its own repo ships qwen_image_vae.safetensors).
     /// </summary>
-    public static bool UsesQwenImageVae(ModelArchInfo model) => model.Arch is ModelArch.QwenImage or ModelArch.Krea2;
+    public static bool UsesQwenImageVae(ModelArchInfo model) => model.Arch is ModelArch.QwenImage or ModelArch.Krea2 or ModelArch.Anima;
 
     /// <summary>How a VAE fits a wanted family. Twins share a layout, so the name decides between them.</summary>
     public static Fit VaeFit(VaeFamily want, bool forQwenImage, bool forSd3, PartInfo part, string fileName)
@@ -497,7 +503,7 @@ public static class PartDetective
                     ModelArch.QwenImage => Has(item, "qwen") ? 10 : 0,
                     ModelArch.Krea2 => Has(item, "qwen") ? 10 : Has(item, "wan2.1", "wan_2.1", "wan21") ? 6 : 0,
                     ModelArch.Moss => Has(item, "flux2", "flux.2", "flux_2") ? 10 : 0,
-                    ModelArch.CrossAttnDiT => Has(item, "wan2.1", "wan_2.1", "wan21") ? 10 : Has(item, "wan") && !Has(item, "2.2", "2_2") ? 6 : 0,
+                    ModelArch.Anima => Has(item, "qwen") ? 10 : Has(item, "wan2.1", "wan_2.1", "wan21") ? 6 : 0,
                     ModelArch.Sd3 => Has(item, "sd3") ? 10 : 0,
                     _ => 0,
                 };
@@ -507,7 +513,8 @@ public static class PartDetective
                     ModelArch.Flux2 when Has(model, "9b") => Qwen3Size(item, "8b") ? 10 : 0,
                     ModelArch.Flux2 when Has(model, "klein") => Qwen3Size(item, "4b") ? 10 : 0,
                     ModelArch.Flux2 => Has(item, "mistral") ? 10 : 0,
-                    ModelArch.ZImage or ModelArch.CrossAttnDiT => Qwen3Size(item, "4b") ? 10 : Has(item, "qwen3", "qwen_3") ? 5 : 0,
+                    ModelArch.ZImage => Qwen3Size(item, "4b") ? 10 : Has(item, "qwen3", "qwen_3") ? 5 : 0,
+                    ModelArch.Anima => Qwen3Size(item, "0.6b") || Qwen3Size(item, "06b") ? 10 : Has(item, "qwen3", "qwen_3") ? 3 : 0,
                     ModelArch.QwenImage => Has(item, "qwen2.5", "qwen_2.5", "qwen25", "2.5-vl", "2.5_vl") ? 10 : 0,
                     ModelArch.Krea2 => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "4b") ? 10 : 5) : 0,
                     ModelArch.Moss => Has(item, "qwen3.5", "qwen3_5", "qwen35") ? (Has(item, "9b") ? 10 : 5) : 0,
@@ -629,7 +636,7 @@ public static class PartDetective
     public static readonly IReadOnlyList<string> DownloadIds =
     [
         "vae-flux", "vae-flux2", "vae-qwen-image", "vae-wan21", "vae-wan22",
-        "clip-l", "clip-g", "t5xxl", "umt5", "qwen3-4b", "qwen3-8b", "qwen25vl-7b", "mistral-small", "clip-vision-h",
+        "clip-l", "clip-g", "t5xxl", "umt5", "qwen3-06b", "qwen3-4b", "qwen3-8b", "qwen25vl-7b", "mistral-small", "clip-vision-h",
         // video families (VideoModels): HunyuanVideo 1.5, LTX-2.3 (dev and distilled each have their own), LingBot
         "vae-hunyuan15", "byt5-glyph", "gemma3-12b", "qwen3vl-4b",
         // Krea 2 uses qwen3vl-4b and vae-qwen-image; MOSS-Image its own Qwen3.5 9B and that model's word list
@@ -650,6 +657,7 @@ public static class PartDetective
 
     public static string? TextId(TextNeed? need) => need switch
     {
+        { Family: TextFamily.Qwen3, Width: 1024 } => "qwen3-06b",
         { Family: TextFamily.Qwen3, Width: 2560 } => "qwen3-4b",
         { Family: TextFamily.Qwen3, Width: 4096 } => "qwen3-8b",
         { Family: TextFamily.Qwen25Vl } => "qwen25vl-7b",

@@ -1210,6 +1210,36 @@ Check("Krea 2 and MOSS-Image are known by their insides, with the helper files, 
     var helperWords = TalkBuddyOnline.Services.HelperFiles.Find(TokenizerFiles.Qwen35Id)!;
     Require(helperWords.SaveAs == TokenizerFiles.Qwen35FileName && helperWords.SaveAs.EndsWith(".json") && helperWords.SizeText == "about 20 MB", "qwen3.5-tokenizer.json, about 20 MB.");
 });
+Check("Anima (and models built on it) is known by its insides and wants the Qwen-Image VAE and Qwen3 0.6B", () =>
+{
+    using var f = new Fixture();
+    string P(string name) => System.IO.Path.Combine(f.Root, name);
+    // Shapes read from circlestone-labs' anima-turbo-v1.2 header, 2026-12-10 (ComfyUI's model.diffusion_model. prefix kept)
+    (string, long[])[] animaParts = [("model.diffusion_model.blocks.0.adaln_modulation_cross_attn.1.weight", [256, 2048]),
+        ("model.diffusion_model.blocks.0.cross_attn.k_proj.weight", [2048, 1024]), ("model.diffusion_model.x_embedder.proj.1.weight", [2048, 68]),
+        ("model.diffusion_model.llm_adapter.blocks.0.cross_attn.k_proj.weight", [1024, 1024]), ("model.diffusion_model.llm_adapter.embed.weight", [32128, 1024])];
+    var turboPath = WriteSafetensors(P("anima-turbo-v1.2.safetensors"), animaParts);
+    var basePath = WriteSafetensors(P("my-anime-mix.safetensors"), animaParts);
+    var anima = ModelInspector.Inspect(basePath);
+    Require(anima is { Arch: ModelArch.Anima, IsDiffusionOnly: true, NeedsVae: true, NeedVae: VaeFamily.Wan21, NeedLlm: { Family: TextFamily.Qwen3, Width: 1024 },
+        NeedsTokenizer: false, NeedsT5: false, NeedsClipL: false }, $"Anima: {anima}");
+    Require(PartDetective.Identify(basePath).Role == PartRole.Painter, "A picture model.");
+    Require(ImageRecipes.For(anima, "my-anime-mix.safetensors") is { Family: "Anima", Steps: 20, Cfg: 4.0, LongSide: 1024 }, "Anima settings, from the engine's recipe.");
+    Require(ImageRecipes.For(ModelInspector.Inspect(turboPath), "anima-turbo-v1.2.safetensors") is { Family: "Anima Turbo", Steps: 10, Cfg: 1.0 }, "Anima Turbo settings.");
+
+    var qwenVae = WriteSafetensors(P("vae-q.safetensors"), ("decoder.conv1.weight", [384, 16, 3, 3, 3]));
+    var fluxVae = WriteSafetensors(P("ae.safetensors"), ("decoder.conv_in.weight", [512, 16, 3, 3]));
+    var small = WriteGguf(P("enc-s.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 1024u)], ("token_embd.weight", [151669, 1024]));
+    var qwen4 = WriteGguf(P("enc-4.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    Require(PartDetective.Identify(small) is { Text: TextFamily.Qwen3, Width: 1024, Name: "Qwen3 0.6B" } && PartDetective.Identify(small).GoesWith.Contains("Anima"),
+        "Qwen3 0.6B goes with Anima.");
+    var rows = PartDetective.Rows(anima, slot => slot == HelperSlot.Vae ? fluxVae : qwen4);
+    Require(rows.Count == 2 && rows[0] is { State: NeedState.Wrong, Wants: "the Qwen-Image VAE", PartId: "vae-qwen-image" }, $"A FLUX VAE is wrong for Anima: {rows[0]}");
+    Require(rows[1] is { State: NeedState.Wrong, Wants: "Qwen3 0.6B", PartId: "qwen3-06b" } && rows[1].Detail.Contains("Qwen3 4B"), $"Qwen3 4B is the wrong size: {rows[1]}");
+    Require(PartDetective.Rows(anima, slot => slot == HelperSlot.Vae ? qwenVae : small).All(r => r.State == NeedState.Ready), "Anima with its own pair is ready.");
+    Require(TalkBuddyOnline.Services.HelperFiles.Find("qwen3-06b") is { Kind: TalkBuddyOnline.Services.HelperKind.TextEncoder } helper && helper.Url.Contains("Qwen3-0.6B-Base"),
+        "The helper fetches Qwen3 0.6B Base, the one Anima learned with.");
+});
 Check("The Lightbox picks helper files by what they are, and offers Get it only when the online helper may fetch them", () =>
 {
     using var f = new Fixture();
@@ -2240,7 +2270,7 @@ Check("Prompt enhancement gives one clean paragraph, and chat pictures pass only
         LimitOf(new ModelArchInfo(a, a != ModelArch.AllInOne, false, false, false, false, false, "x", "y") { IsSdxl = sdxl, ClipOnly = a == ModelArch.AllInOne });
     string Brief(bool bySoul, int words) => (string)brief.Invoke(null, [bySoul, "You are Pip, a cheerful otter.", words])!;
     Require(Limit(ModelArch.AllInOne) == 50 && Limit(ModelArch.AllInOne, sdxl: true) == 50, "SD 1.5 and SDXL get about 50 words.");
-    Require(new[] { ModelArch.Flux, ModelArch.Sd3, ModelArch.ZImage, ModelArch.QwenImage, ModelArch.Flux2, ModelArch.CrossAttnDiT, ModelArch.Unknown }
+    Require(new[] { ModelArch.Flux, ModelArch.Sd3, ModelArch.ZImage, ModelArch.QwenImage, ModelArch.Flux2, ModelArch.Anima, ModelArch.Unknown }
         .All(a => Limit(a) == 80), "Models with big text readers keep up to 80 words.");
     using (var hf = new Fixture())
     {
