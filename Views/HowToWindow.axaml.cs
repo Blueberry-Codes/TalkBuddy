@@ -520,7 +520,7 @@ public partial class HowToWindow : Window
 
             Open the Enhance tab in the Lightbox, choose a picture ("Choose photo," the + in the album, or drag one onto the frame), choose "Twice as big" or "Four times as big," then press Enhance. You can also start from "Make it bigger" under any finished picture: its "with new detail" choices open the picture in the Enhance tab and enhance it straight away.
 
-            "How much new detail" goes from Gentle to Full. Full adds all it can; gentler keeps closer to the original. Enhance can change small things a little, such as eyes or lettering, so press "Show before" to compare. The enhanced copy is a new picture in your album, and your original stays as it was. Its file name ends in "enhanced."
+            "How much new detail" goes from Gentle to Full. Full adds all it can; gentler keeps closer to the original. Enhance can change small things a little, such as eyes or lettering, and it can add detail to a background that was meant to be blurry, so press "Show before" to compare. It shines on real textures: fur, skin, hair, fabric, leaves. For paintings, drawings and soft, dreamy pictures, "Make it bigger" is often the better choice. The enhanced copy is a new picture in your album, and your original stays as it was. Its file name ends in "enhanced."
 
             Sizes: results can be up to 4096 pixels across, so pictures up to 1024 pixels can be made four times as big, and up to 2048 twice. A bigger picture is made smaller first, so its result still fits.
 
