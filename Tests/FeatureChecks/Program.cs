@@ -1449,7 +1449,8 @@ Check("The online helper knows every helper file TalkBuddy can ask for, and read
 {
     foreach (var id in PartDetective.DownloadIds)
         Require(TalkBuddyOnline.Services.HelperFiles.Find(id) is { } h && h.Url.StartsWith("https://huggingface.co/") && h.SizeGb > 0, $"The online helper doesn't know '{id}'.");
-    Require(TalkBuddyOnline.Services.HelperFiles.All.Count == PartDetective.DownloadIds.Count, "Both lists should hold the same files.");
+    Require(TalkBuddyOnline.Services.HelperFiles.All.Count(h => h.Kind != TalkBuddyOnline.Services.HelperKind.PictureReader) == PartDetective.DownloadIds.Count,
+        "Both lists should hold the same files (picture readers are checked on their own).");
     foreach (var family in Enum.GetValues<VaeFamily>())
         if (PartDetective.VaeId(family, false) is { } a) Require(PartDetective.DownloadIds.Contains(a), a);
     foreach (var need in new TextNeed[] { new(TextFamily.Qwen3, 2560), new(TextFamily.Qwen3, 4096), new(TextFamily.Qwen25Vl, 3584), new(TextFamily.Mistral, 5120), new(TextFamily.Umt5), new(TextFamily.Qwen3Vl, 2560), new(TextFamily.Qwen35, 4096) })
@@ -2656,6 +2657,93 @@ Check("The think chip shows for models that think, and decides whether a reply t
     Say(main, server, "Hi");
     Require(chip.IsVisible, "A reply came with thinking: the chip shows from then on.");
     main.Close(); Drain();
+});
+
+Check("A chat model that can't see is offered its picture reader, which the helper saves beside it under a name that pairs them", () =>
+{
+    using var f = new Fixture();
+    var pictureFolderWas = ChatPictures.Folder;
+    ChatPictures.Folder = System.IO.Path.Combine(f.Root, "ChatPictures");
+    try
+    {
+        var models = System.IO.Path.Combine(f.Root, "Models"); Directory.CreateDirectory(models);
+        string Model(string file, string arch, int width, string baseName = "", string name = "") => WriteGguf(System.IO.Path.Combine(models, file),
+            [("general.architecture", arch), ("general.basename", baseName), ("general.name", name), ($"{arch}.block_count", 2), ($"{arch}.embedding_length", width)]);
+        // Read from the model's insides: family and word width (values as on Hugging Face, 2026-12-10)
+        var qwable = Model("Qwable-9B-Q6_K.gguf", "qwen35", 4096, "qwable");
+        Require(PictureReaders.For(qwable)?.Id == "reader-qwen35-9b", "A Qwen3.5 9B fine-tune gets Qwen3.5 9B's reader, whatever it calls itself.");
+        Require(PictureReaders.For(Model("gemma-4-12b-it-Q4_K_M.gguf", "gemma4", 3840))?.Id == "reader-gemma4-12b"
+            && PictureReaders.For(Model("gemma-3-12b-it-Q4_K_M.gguf", "gemma3", 3840))?.Id == "reader-gemma3-12b", "Same width, another family: another reader.");
+        Require(PictureReaders.For(Model("Qwen2-VL-7B-Instruct-Q4_K_M.gguf", "qwen2vl", 3584, "Qwen2-VL")) is null
+            && PictureReaders.For(Model("Qwen2.5-VL-7B-Instruct-Q4_K_M.gguf", "qwen2vl", 3584, "Qwen2.5-VL"))?.Id == "reader-qwen25vl-7b",
+            "Qwen2-VL 7B shares Qwen2.5-VL 7B's family and width but not its reader: only a 2.5 model gets it.");
+        Require(PictureReaders.For(Model("Mistral-Small-3.2-24B-Q4_K_M.gguf", "llama", 5120)) is null && PictureReaders.For(Model("Qwen3-8B-Q4_K_M.gguf", "qwen3", 4096)) is null
+            && PictureReaders.For(f.Write("model.safetensors", "x")) is null, "No reader for a kind no reader is known for (or that's ambiguous), or for a non-GGUF.");
+
+        // The helper's catalog has every reader, from Hugging Face, fetched beside the model
+        foreach (var r in PictureReaders.All)
+            Require(TalkBuddyOnline.Services.HelperFiles.Find(r.Id) is { Kind: TalkBuddyOnline.Services.HelperKind.PictureReader } h
+                && h.Url.StartsWith("https://huggingface.co/") && h.File.Contains("mmproj", StringComparison.OrdinalIgnoreCase) && Math.Abs(h.SizeGb - r.SizeGb) < 0.02,
+                $"The online helper doesn't know reader '{r.Id}' (or its size differs).");
+        Require(TalkBuddyOnline.Services.HelperFiles.All.Count(h => h.Kind == TalkBuddyOnline.Services.HelperKind.PictureReader) == PictureReaders.All.Count
+            && PictureReaders.All.Select(r => (r.Arch, r.Width)).Distinct().Count() == PictureReaders.All.Count, "Both lists hold the same readers, one per kind of model.");
+
+        // The name the helper saves a reader under pairs it with its model, even a fine-tune that renamed its family
+        (string, object)[] Vision(string baseName, int width) =>
+            [("general.architecture", "clip"), ("general.type", "mmproj"), ("general.basename", baseName), ("clip.has_vision_encoder", true),
+             ("clip.vision.projection_dim", width), ("clip.vision.embedding_length", 1152), ("clip.vision.block_count", 27)];
+        foreach (var (file, arch, width) in new[] { ("MyDog-9B-Q5_K_M.gguf", "qwen35", 4096), ("gemma-4-26B-A4B-it-UD-Q4_K_M.gguf", "gemma4", 2816), ("plain.gguf", "qwen3vl", 2560) })
+        {
+            var folder = System.IO.Path.Combine(f.Root, "Pair-" + System.IO.Path.GetFileNameWithoutExtension(file)); Directory.CreateDirectory(folder);
+            var model = WriteGguf(System.IO.Path.Combine(folder, file), [("general.architecture", arch), ("general.basename", "renamed"), ($"{arch}.block_count", 2), ($"{arch}.embedding_length", width)]);
+            Require(PictureReaders.Missing(model) is not null, $"{file}: no reader yet, so one is offered.");
+            var name = TalkBuddyOnline.Services.HelperFiles.ReaderNameFor(model);
+            var reader = WriteGguf(System.IO.Path.Combine(folder, name), Vision("the-original", width));
+            System.IO.Directory.SetLastWriteTimeUtc(folder, DateTime.UtcNow.AddSeconds(5));
+            Require(name.StartsWith("mmproj-") && name.EndsWith("-F16.gguf") && VisionFiles.FindFor(model) == reader && PictureReaders.Missing(model) is null,
+                $"{file}: the reader saved as {name} is found, and no longer offered.");
+        }
+
+        // Gemma 4 12B's official reader says it has no blocks (clip.vision.block_count = 0): it's still a reader. A model without blocks isn't a model.
+        var flat = WriteGguf(System.IO.Path.Combine(f.Root, "mmproj-flat-F16.gguf"), [("general.architecture", "clip"), ("general.type", "mmproj"),
+            ("clip.has_vision_encoder", true), ("clip.vision.projection_dim", 3840), ("clip.vision.block_count", 0), ("clip.audio.block_count", 0)]);
+        Require(GgufReader.Read(flat) is { IsVisionProjector: true, ProjectionDim: 3840 }, "A reader without blocks is read.");
+        Require(GgufReader.Read(WriteGguf(System.IO.Path.Combine(f.Root, "hollow.gguf"), [("general.architecture", "llama"), ("llama.block_count", 0)])) is null,
+            "A model without blocks still isn't one.");
+
+        // The helper reads which model it's for, and only an existing GGUF that isn't a reader itself counts
+        Require(TalkBuddyOnline.Services.HelperFiles.BesideFromArgs(["--get", "reader-qwen35-9b", "--beside", qwable]) == qwable
+            && TalkBuddyOnline.Services.HelperFiles.BesideFromArgs(["--beside", "Models\\Qwable-9B-Q6_K.gguf"]) == ""
+            && TalkBuddyOnline.Services.HelperFiles.BesideFromArgs(["--beside", System.IO.Path.Combine(models, "missing.gguf")]) == ""
+            && TalkBuddyOnline.Services.HelperFiles.BesideFromArgs(["--beside", System.IO.Path.Combine(f.Root, "Pair-plain", TalkBuddyOnline.Services.HelperFiles.ReaderNameFor("plain.gguf"))]) == ""
+            && TalkBuddyOnline.Services.HelperFiles.BesideFromArgs(["--get", "reader-qwen35-9b"]) == "",
+            "--beside takes only a full path to an existing model file.");
+
+        // The chat: the toast says what's missing and offers it; pressing Get it asks the helper (a stand-in here)
+        var blind = new ControlledBackend { ModelFileForPictures = qwable };
+        var main = OpenMain(f, blind);
+        string[]? asked = null;
+        main.CompanionStandIn = a => { asked = a; return true; };
+        Pump(Find<AttachmentPanel>(main, "AttachmentArea").AddFilesAsync([WritePng(f, "cat.png", 400, 300)]));
+        var action = Find<AButton>(main, "ToastActionBtn");
+        Until(() => action.IsVisible);
+        Require(Find<TextBlock>(main, "ToastText").Text!.Contains("the one made for Qwen3.5 9B (about 920 MB)") && Find<Avalonia.Controls.Border>(main, "Toast").IsHitTestVisible
+            && (string?)action.Content == "Get it" && !Find<WrapPanel>(main, "PendingPicturesPanel").IsVisible,
+            "The toast names the reader and offers it: " + Find<TextBlock>(main, "ToastText").Text);
+        if (args.Contains("--previews")) SavePreview(main, "picture-reader-offer.png");
+        Click(action);
+        Require(asked is not null && asked.SequenceEqual(["--get", "reader-qwen35-9b", "--for", asked[3], "--beside", qwable]) && !action.IsVisible
+            && Find<TextBlock>(main, "ToastText").Text!.Contains("Press Download"), "Get it opens the helper for that reader, beside that model: " + string.Join(" ", asked ?? []));
+        main.Close(); Drain();
+
+        // Offline (no helper): the plain explanation, no button
+        main = OpenMain(f, new ControlledBackend { ModelFileForPictures = qwable });
+        Pump(Find<AttachmentPanel>(main, "AttachmentArea").AddFilesAsync([WritePng(f, "dog.png", 300, 300)]));
+        Until(() => Find<TextBlock>(main, "ToastText").Text?.Contains("can't") == true);
+        Require(!Find<AButton>(main, "ToastActionBtn").IsVisible && !Find<Avalonia.Controls.Border>(main, "Toast").IsHitTestVisible, "Without the online helper nothing is offered.");
+        main.Close(); Drain();
+    }
+    finally { ChatPictures.Folder = pictureFolderWas; }
 });
 
 Check("Pictures for the chat model: its vision file is found by what it is, and pictures go with a message", () =>
@@ -4251,6 +4339,7 @@ sealed class ControlledBackend : ILLMBackend
     public Task<bool> TakesToolsAsync(CancellationToken ct) => Task.FromResult(TakesTools);
     public int PrepareCount { get; private set; }
     public Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(CanSeePictures);
+    public string? ModelFileForPictures { get; set; }     // like the built-in engine: where a picture reader would go
     public Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct) { PrepareCount++; return Task.CompletedTask; }
     public Task<IReadOnlyList<ModelInfo>> ListModelsAsync(CancellationToken ct) => Task.FromResult<IReadOnlyList<ModelInfo>>([new(ModelId, "Test model", "4 GB", BackendType.LLamaSharp, 4L << 30)]);
     public async Task SendAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct)

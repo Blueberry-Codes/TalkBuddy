@@ -91,6 +91,10 @@ public sealed class EngineBackend : ILocalModelBackend
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) => SendCoreAsync(history, think: false, ct);
     public bool CanSkipThinking => true;
 
+    /// <summary>The chat model's file: the one running, or the last one chosen while it rests.</summary>
+    public string? ModelFile => _host.ModelPath ?? _settings.LastModelPath;
+    public string? ModelFileForPictures => ModelFile;
+
     /// <summary>The chat model's vision file (mmproj), or null when it has none (also while the model rests for pictures).</summary>
     public string? VisionFile => VisionFiles.FindFor(_host.ModelPath ?? _settings.LastModelPath) is { } found
         && !string.Equals(found, _visionThatFailed, StringComparison.OrdinalIgnoreCase) ? found : null;

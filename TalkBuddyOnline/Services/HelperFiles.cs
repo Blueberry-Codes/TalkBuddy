@@ -1,11 +1,13 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 
 namespace TalkBuddyOnline.Services;
 
-/// <summary>Which TalkBuddy folder a helper file is saved in.</summary>
-public enum HelperKind { Vae, TextEncoder, Upscaler }
+/// <summary>Which TalkBuddy folder a helper file is saved in. A picture reader goes beside the chat model it's for.</summary>
+public enum HelperKind { Vae, TextEncoder, Upscaler, PictureReader }
 
 /// <summary>One helper file TalkBuddy can ask for by id (its Lightbox and Video Studio "Get it" buttons).</summary>
 public sealed record HelperFile(string Id, string Title, string Purpose, string Repo, string File, double SizeGb, HelperKind Kind)
@@ -100,10 +102,90 @@ public static class HelperFiles
             "Comfy-Org/RelayVSR", "diffusion_models/relayvsr_x4_int8_convrot.safetensors", 5.16, HelperKind.Upscaler),
         new("relayvsr-vae-x4", "RelayVSR flash VAE (4x)", "turns RelayVSR's work into pixels",
             "Comfy-Org/RelayVSR", "vae/relayvsr_flash_vae_x4_fp32.safetensors", 0.128, HelperKind.Upscaler),
+
+        // Picture readers (mmproj) for chat models that can see, by the ids TalkBuddy's PictureReaders gives: the f16
+        // reader from the model's own GGUF repo. Each pair was checked 2026-12-10 by reading both files' headers there:
+        // the reader's projection width equals the model's word width, and every file answers with X-Linked-ETag.
+        // Saved beside the chat model under a name of its own (ReaderNameFor), never in a shared folder.
+        new("reader-qwen35-0.8b", "picture reader for Qwen3.5 0.8B", "lets Qwen3.5 0.8B (or a model built on it) see the pictures you show it",
+            "unsloth/Qwen3.5-0.8B-GGUF", "mmproj-F16.gguf", 0.205, HelperKind.PictureReader),
+        new("reader-qwen35-2b", "picture reader for Qwen3.5 2B", "lets Qwen3.5 2B (or a model built on it) see the pictures you show it",
+            "unsloth/Qwen3.5-2B-GGUF", "mmproj-F16.gguf", 0.67, HelperKind.PictureReader),
+        new("reader-qwen35-4b", "picture reader for Qwen3.5 4B", "lets Qwen3.5 4B (or a model built on it) see the pictures you show it",
+            "unsloth/Qwen3.5-4B-GGUF", "mmproj-F16.gguf", 0.67, HelperKind.PictureReader),
+        new("reader-qwen35-9b", "picture reader for Qwen3.5 9B", "lets Qwen3.5 9B (or a model built on it) see the pictures you show it",
+            "unsloth/Qwen3.5-9B-GGUF", "mmproj-F16.gguf", 0.92, HelperKind.PictureReader),
+        new("reader-qwen35-27b", "picture reader for Qwen3.5 27B", "lets Qwen3.5 27B (or a model built on it) see the pictures you show it",
+            "unsloth/Qwen3.5-27B-GGUF", "mmproj-F16.gguf", 0.93, HelperKind.PictureReader),
+        new("reader-qwen35-35b-a3b", "picture reader for Qwen3.5 35B-A3B", "lets Qwen3.5 35B-A3B (or a model built on it) see the pictures you show it",
+            "unsloth/Qwen3.5-35B-A3B-GGUF", "mmproj-F16.gguf", 0.9, HelperKind.PictureReader),
+        new("reader-gemma4-e2b", "picture reader for Gemma 4 E2B", "lets Gemma 4 E2B (or a model built on it) see the pictures you show it",
+            "unsloth/gemma-4-E2B-it-GGUF", "mmproj-F16.gguf", 0.99, HelperKind.PictureReader),
+        new("reader-gemma4-e4b", "picture reader for Gemma 4 E4B", "lets Gemma 4 E4B (or a model built on it) see the pictures you show it",
+            "unsloth/gemma-4-E4B-it-GGUF", "mmproj-F16.gguf", 0.99, HelperKind.PictureReader),
+        new("reader-gemma4-26b-a4b", "picture reader for Gemma 4 26B-A4B", "lets Gemma 4 26B-A4B (or a model built on it) see the pictures you show it",
+            "unsloth/gemma-4-26B-A4B-it-GGUF", "mmproj-F16.gguf", 1.19, HelperKind.PictureReader),
+        new("reader-gemma4-12b", "picture reader for Gemma 4 12B", "lets Gemma 4 12B (or a model built on it) see the pictures you show it",
+            "unsloth/gemma-4-12b-it-GGUF", "mmproj-F16.gguf", 0.175, HelperKind.PictureReader),
+        new("reader-gemma4-31b", "picture reader for Gemma 4 31B", "lets Gemma 4 31B (or a model built on it) see the pictures you show it",
+            "unsloth/gemma-4-31B-it-GGUF", "mmproj-F16.gguf", 1.2, HelperKind.PictureReader),
+        new("reader-gemma3-4b", "picture reader for Gemma 3 4B", "lets Gemma 3 4B (or a model built on it) see the pictures you show it",
+            "ggml-org/gemma-3-4b-it-GGUF", "mmproj-model-f16.gguf", 0.85, HelperKind.PictureReader),
+        new("reader-gemma3-12b", "picture reader for Gemma 3 12B", "lets Gemma 3 12B (or a model built on it) see the pictures you show it",
+            "ggml-org/gemma-3-12b-it-GGUF", "mmproj-model-f16.gguf", 0.85, HelperKind.PictureReader),
+        new("reader-gemma3-27b", "picture reader for Gemma 3 27B", "lets Gemma 3 27B (or a model built on it) see the pictures you show it",
+            "ggml-org/gemma-3-27b-it-GGUF", "mmproj-model-f16.gguf", 0.86, HelperKind.PictureReader),
+        new("reader-qwen3vl-2b", "picture reader for Qwen3-VL 2B", "lets Qwen3-VL 2B (or a model built on it) see the pictures you show it",
+            "Qwen/Qwen3-VL-2B-Instruct-GGUF", "mmproj-Qwen3VL-2B-Instruct-F16.gguf", 0.82, HelperKind.PictureReader),
+        new("reader-qwen3vl-4b", "picture reader for Qwen3-VL 4B", "lets Qwen3-VL 4B (or a model built on it) see the pictures you show it",
+            "Qwen/Qwen3-VL-4B-Instruct-GGUF", "mmproj-Qwen3VL-4B-Instruct-F16.gguf", 0.84, HelperKind.PictureReader),
+        new("reader-qwen3vl-8b", "picture reader for Qwen3-VL 8B", "lets Qwen3-VL 8B (or a model built on it) see the pictures you show it",
+            "Qwen/Qwen3-VL-8B-Instruct-GGUF", "mmproj-Qwen3VL-8B-Instruct-F16.gguf", 1.16, HelperKind.PictureReader),
+        new("reader-qwen3vl-32b", "picture reader for Qwen3-VL 32B", "lets Qwen3-VL 32B (or a model built on it) see the pictures you show it",
+            "Qwen/Qwen3-VL-32B-Instruct-GGUF", "mmproj-Qwen3VL-32B-Instruct-F16.gguf", 1.2, HelperKind.PictureReader),
+        new("reader-qwen25vl-3b", "picture reader for Qwen2.5-VL 3B", "lets Qwen2.5-VL 3B (or a model built on it) see the pictures you show it",
+            "ggml-org/Qwen2.5-VL-3B-Instruct-GGUF", "mmproj-Qwen2.5-VL-3B-Instruct-f16.gguf", 1.34, HelperKind.PictureReader),
+        new("reader-qwen25vl-7b", "picture reader for Qwen2.5-VL 7B", "lets Qwen2.5-VL 7B (or a model built on it) see the pictures you show it",
+            "ggml-org/Qwen2.5-VL-7B-Instruct-GGUF", "mmproj-Qwen2.5-VL-7B-Instruct-f16.gguf", 1.35, HelperKind.PictureReader),
     ];
 
     public static HelperFile? Find(string id) =>
         All.FirstOrDefault(f => string.Equals(f.Id, id.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>
+    /// The name a picture reader is saved under beside its chat model: "mmproj-" + the model's name without how it was
+    /// packed ("Qwable-9B-Q6_K.gguf" gives "mmproj-Qwable-9B-F16.gguf"). TalkBuddy (its VisionFiles) pairs a reader named
+    /// after a model with it even when a fine-tune renamed its family inside the file; a feature check keeps the two
+    /// rules in step.
+    /// </summary>
+    public static string ReaderNameFor(string modelPath)
+    {
+        var stem = Regex.Replace(Path.GetFileNameWithoutExtension(modelPath),
+            @"[-_.](?:I?Q\d[\w]*|F16|F32|BF16|MXFP4[\w]*|fp16|fp32)$", "", RegexOptions.IgnoreCase);
+        return $"mmproj-{stem}-F16.gguf";
+    }
+
+    /// <summary>
+    /// TalkBuddy's "--beside path": the chat model a picture reader is for. Only an existing .gguf file that isn't
+    /// itself a reader counts; anything else gives "" (and the downloader then won't save a reader anywhere).
+    /// </summary>
+    public static string BesideFromArgs(IReadOnlyList<string>? args)
+    {
+        if (args is null) return "";
+        for (int i = 0; i + 1 < args.Count; i++)
+        {
+            if (!args[i].Equals("--beside", StringComparison.OrdinalIgnoreCase)) continue;
+            var path = args[i + 1].Trim();
+            try
+            {
+                if (!Path.IsPathFullyQualified(path) || !path.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase)) return "";
+                if (Path.GetFileName(path).StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)) return "";
+                return File.Exists(path) ? Path.GetFullPath(path) : "";
+            }
+            catch { return ""; }
+        }
+        return "";
+    }
 
     /// <summary>
     /// Reads TalkBuddy's "--get id1,id2 [--for name]" arguments. Unknown ids are left out.

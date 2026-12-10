@@ -289,7 +289,7 @@ public partial class HowToWindow : Window
             The pictures wait above the box as small thumbnails (the cross removes one), then go with your next message. You can send a picture with no words at all, or ask something about it. Up to 4 pictures fit in one message. "try again" and "edit" keep the message's pictures.
 
             Which models can see
-            A model sees with its picture reader: a separate file with "mmproj" in its name, kept in the same folder as the model. Models that can see usually offer one beside the model download. TalkBuddy finds it by what's inside, so its file name doesn't matter. If the model has none, TalkBuddy says so when you add a picture.
+            A model sees with its picture reader: a separate file with "mmproj" in its name, kept in the same folder as the model. Models that can see usually offer one beside the model download. TalkBuddy finds it by what's inside, so its file name doesn't matter. If the model has none, TalkBuddy says so when you add a picture. For many models that can see (Qwen3.5, Qwen3-VL, Qwen2.5-VL, Gemma 3 and Gemma 4) it also offers "Get it": the online helper fetches the picture reader made for that kind of model and saves it beside your model, named after it. Models built on one of those (fine-tunes) usually work with it too. Then show your picture again.
             • The built-in engine starts the picture reader the first time you send a picture (a few seconds, once), so it only uses graphics memory when you use it.
             • Ollama: models with "vision" among their abilities can see.
             • A llama.cpp server: started with its picture reader (--mmproj).

@@ -46,6 +46,8 @@ public partial class ModelDownloaderWindow : Window
     private readonly SharedSettings     _settings;
     private readonly string?            _prefilledUrl;
     private readonly HelperFile?        _helper;     // a helper file TalkBuddy asked for: its kind is known, not guessed
+    private readonly string             _beside;     // for a picture reader: the chat model it goes beside ("" when unknown)
+    private string?                     _readerFor;  // set when a download starts: the model this download's reader is named after
     private bool _helperDone;                        // that helper file is in: the button closes the window
     private bool                        _isDownloading;
     private CancellationTokenSource?    _dlCts;
@@ -68,23 +70,24 @@ public partial class ModelDownloaderWindow : Window
     /// filled in, with a line saying what it's for. Nothing starts until the person presses Download.
     /// <paramref name="cascade"/> nudges each further window down and right so they don't hide each other.
     /// </summary>
-    public static ModelDownloaderWindow OpenHelper(HelperFile file, string forModel, int cascade = 0)
+    public static ModelDownloaderWindow OpenHelper(HelperFile file, string forModel, int cascade = 0, string beside = "")
     {
-        var win = new ModelDownloaderWindow(file.Url, file, forModel) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
+        var win = new ModelDownloaderWindow(file.Url, file, forModel, beside) { WindowStartupLocation = WindowStartupLocation.CenterScreen };
         if (cascade > 0)
             win.Opened += (_, _) => win.Position = new PixelPoint(win.Position.X + 40 * cascade, win.Position.Y + 40 * cascade);
         win.Show();
         return win;
     }
 
-    public ModelDownloaderWindow(string? prefilledUrl) : this(prefilledUrl, null, "") { }
+    public ModelDownloaderWindow(string? prefilledUrl) : this(prefilledUrl, null, "", "") { }
 
-    private ModelDownloaderWindow(string? prefilledUrl, HelperFile? helper, string forModel)
+    private ModelDownloaderWindow(string? prefilledUrl, HelperFile? helper, string forModel, string beside)
     {
         InitializeComponent();
         _settings     = SharedSettings.Load();
         _prefilledUrl = prefilledUrl;
         _helper       = helper;
+        _beside       = helper?.Kind == HelperKind.PictureReader ? beside : "";
         if (helper is not null)
         {
             Title = $"Download {helper.Title}";
@@ -94,6 +97,16 @@ public partial class ModelDownloaderWindow : Window
                 "TalkBuddy picks it up by itself when it's done.";
             HelperNoteBorder.IsVisible = true;
             StatusLabel.Text = "Everything is filled in. Press Download when you're ready.";
+            if (helper.Kind == HelperKind.PictureReader)
+            {
+                HelperNote.Text = _beside.Length > 0
+                    ? $"For {(forModel.Length > 0 ? forModel : Path.GetFileNameWithoutExtension(_beside))}: the {helper.Title}, which " +
+                      $"{helper.Purpose}. It's {helper.SizeText}, and it's saved beside the model as {HelperFiles.ReaderNameFor(_beside)}. " +
+                      "Press Download to get it; TalkBuddy picks it up by itself when it's done."
+                    : $"The {helper.Title} goes beside its chat model, but TalkBuddy didn't say which model that is. " +
+                      "Ask for it again from TalkBuddy's chat (show the model a picture).";
+                if (_beside.Length == 0) StatusLabel.Text = "Nothing to do here.";
+            }
         }
         Opened  += (_, _) =>
         {
@@ -109,7 +122,15 @@ public partial class ModelDownloaderWindow : Window
 
     // ── Destination logic ─────────────────────────────────────────────────────
 
+    /// <summary>
+    /// True while this window is getting the picture reader TalkBuddy asked for: saved beside its chat model, under its
+    /// own name. A changed link or a kind the person picked makes it an ordinary download again.
+    /// </summary>
+    private bool GettingReader =>
+        _helper is { Kind: HelperKind.PictureReader } && !_kindChosenByPerson && (UrlBox.Text?.Trim() ?? "") == _helper.Url;
+
     private string GetDestFolder() =>
+        GettingReader ? (_beside.Length > 0 ? Path.GetDirectoryName(_beside) ?? "" : "") :
         RbChat.IsChecked    == true ? _settings.ModelsFolder       :
         RbImage.IsChecked   == true ? _settings.ImageModelsFolder  :
         RbVideo.IsChecked   == true ? _settings.VideoFolder        :   // "Video" next to the picture models
@@ -132,7 +153,13 @@ public partial class ModelDownloaderWindow : Window
     private void UpdateDestination()
     {
         var folder = GetDestFolder();
-        if (string.IsNullOrWhiteSpace(folder))
+        if (string.IsNullOrWhiteSpace(folder) && GettingReader)
+        {
+            DestLabel.Text        = "Beside the chat model";
+            DestWarning.Text      = "TalkBuddy didn't say which chat model this picture reader is for, so there's nowhere to put it.";
+            DestWarning.IsVisible = true;
+        }
+        else if (string.IsNullOrWhiteSpace(folder))
         {
             DestLabel.Text        = "Not set yet";
             DestWarning.Text      = $"TalkBuddy doesn't have {GetFolderSettingName()} set yet. Choose one in TalkBuddy's Settings > Pictures first.";
@@ -159,7 +186,10 @@ public partial class ModelDownloaderWindow : Window
         if (_helper is not null && url == _helper.Url)
         {
             // TalkBuddy said what this file is; don't guess from its name (Qwen3-4B-Q4_K_M.gguf isn't a chat model here)
-            (_helper.Kind switch { HelperKind.Vae => RbVae, HelperKind.Upscaler => RbUpscaler, _ => RbEncoder }).IsChecked = true;
+            (_helper.Kind switch
+            {
+                HelperKind.Vae => RbVae, HelperKind.Upscaler => RbUpscaler, HelperKind.PictureReader => RbChat, _ => RbEncoder,
+            }).IsChecked = true;
             return;
         }
         string ext;
@@ -484,6 +514,7 @@ public partial class ModelDownloaderWindow : Window
     private async Task DownloadAsync(string url, string folder)
     {
         _isDownloading = true;
+        _readerFor = GettingReader && _beside.Length > 0 ? _beside : null;   // decided once, before anything arrives
         _dlCts         = new CancellationTokenSource();
         var ct = _dlCts.Token;
 
@@ -507,7 +538,9 @@ public partial class ModelDownloaderWindow : Window
                 {
                     // Said where the person is looking, so a finished window doesn't still ask for Download
                     _helperDone = true;
-                    HelperNote.Text = $"Done. The {_helper.Title} is in {folder}. You can close this window; TalkBuddy picks it up by itself.";
+                    HelperNote.Text = _readerFor is not null
+                        ? $"Done. The {_helper.Title} is beside the model in {folder}. You can close this window and show the model your picture again."
+                        : $"Done. The {_helper.Title} is in {folder}. You can close this window; TalkBuddy picks it up by itself.";
                 }
             }
             else
@@ -616,8 +649,12 @@ public partial class ModelDownloaderWindow : Window
             throw new InvalidOperationException(
                 "The site returned a web page instead of a file (you may need to log in on the site first).");
 
-        // A helper file with a name of its own (a word list is just "tokenizer.json" on the server)
-        var filename = _helper is { SaveAs.Length: > 0 } named ? named.SaveAs : ExtractFilename(response, url);
+        // A helper file with a name of its own (a word list is just "tokenizer.json" on the server; a picture reader is
+        // named after its chat model, so TalkBuddy pairs them)
+        bool asked = _helper is not null && url == _helper.Url;
+        var filename = asked && _readerFor is { } model ? HelperFiles.ReaderNameFor(model)
+                     : asked && _helper is { SaveAs.Length: > 0 } named ? named.SaveAs
+                     : ExtractFilename(response, url);
 
         // Block known-dangerous extensions regardless of what the user selected
         var ext = Path.GetExtension(filename);

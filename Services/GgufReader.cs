@@ -147,13 +147,16 @@ public static class GgufReader
                 }
             }
 
-            if (blockCount == 0) return null;
+            // A picture reader may say 0 blocks (Gemma 4 12B's official one: clip.vision.block_count = 0, 2026-12-10); anything else
+            // without blocks isn't a model
+            bool visionProjector = hasVisionEncoder && projectionDim > 0 && (generalType == "mmproj" || arch == "clip");
+            if (blockCount == 0 && !visionProjector) return null;
             return new GgufMetadata(arch, blockCount, contextLength, expertCount, expertsUsed, thinkingSwitch)
             {
                 TemplateHasTools = templateHasTools,
                 EmbeddingLength = embeddingLength,
                 ProjectionDim = projectionDim,
-                IsVisionProjector = hasVisionEncoder && projectionDim > 0 && (generalType == "mmproj" || arch == "clip"),
+                IsVisionProjector = visionProjector,
                 Name = name,
                 BaseName = baseName,
             };

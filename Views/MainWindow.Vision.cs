@@ -45,6 +45,8 @@ public partial class MainWindow
         if (_backend is not { } backend || !_modelLoaded) return "Choose a chat model first, then you can show it pictures.";
         if (await backend.CanSeePicturesAsync(CancellationToken.None)) return null;
         var name = _models.Active?.DisplayName is { Length: > 0 } n ? n : "This model";
+        if (ReaderToGet() is { } reader)
+            return $"{name} can't see pictures yet. It needs its picture reader, the one made for {reader.MadeFor} ({reader.SizeText}).";
         return backend switch
         {
             EngineBackend => $"{name} can't see pictures. A model sees with its picture reader: a file with \"mmproj\" in its name, kept in the same folder. Models that can see usually offer one beside the model download.",
@@ -54,11 +56,35 @@ public partial class MainWindow
         };
     }
 
+    /// <summary>The picture reader the online helper could fetch for the chat model, when it has none and one is known.</summary>
+    private PictureReaders.Reader? ReaderToGet() =>
+        CompanionAvailable && _backend?.ModelFileForPictures is { } model ? PictureReaders.Missing(model) : null;
+
+    /// <summary>
+    /// Opens the online helper with the model's picture reader filled in: saved beside the model and named after it
+    /// (the helper works the name out from the model's path), so the next picture finds it.
+    /// </summary>
+    private void GetPictureReader(string modelPath, PictureReaders.Reader reader)
+    {
+        if (!CompanionAvailable) return;
+        var name = _models.Active?.DisplayName is { Length: > 0 } n ? n : Path.GetFileNameWithoutExtension(modelPath);
+        if (LaunchCompanion("--get", reader.Id, "--for", name, "--beside", modelPath))
+            ShowToast("The online helper is open. Press Download there, then show your picture again.", "IconGlobe");
+    }
+
     /// <summary>Copies pictures in (made smaller) and lines them up for the next message.</summary>
     private async Task AddPicturesAsync(IReadOnlyList<(string Name, Func<string> Import)> pictures)
     {
         if (pictures.Count == 0) return;
-        if (await WhyNoPicturesAsync() is { } why) { ShowToast(why, "IconPicture"); return; }
+        if (await WhyNoPicturesAsync() is { } why)
+        {
+            // A reader the online helper can fetch: offered right there, ready to download beside the model
+            if (ReaderToGet() is { } reader && _backend?.ModelFileForPictures is { } model)
+                ShowToast(why, "IconPicture", "Get it", () => GetPictureReader(model, reader));
+            else
+                ShowToast(why, "IconPicture");
+            return;
+        }
         int room = ChatPictures.MaxPerMessage - _pendingPictures.Count;
         if (room <= 0)
         {

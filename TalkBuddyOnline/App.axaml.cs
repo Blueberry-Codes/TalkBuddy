@@ -25,13 +25,14 @@ public class App : Application
             bool starter = desktop.Args?.Any(a => a.Equals("--starter", StringComparison.OrdinalIgnoreCase)) == true;
             // Its Lightbox and Video Studio "Get it" buttons open a downloader per helper file, ready to go.
             var (helpers, forModel) = HelperFiles.FromArgs(desktop.Args);
+            var beside = HelperFiles.BesideFromArgs(desktop.Args);   // a picture reader's chat model
             if (helpers.Count > 0)
             {
                 // The app stays open while any of these windows is (it closes with the last one)
                 desktop.ShutdownMode = ShutdownMode.OnLastWindowClose;
                 for (int i = 0; i < helpers.Count; i++)
                 {
-                    var win = ModelDownloaderWindow.OpenHelper(helpers[i], forModel, cascade: i);
+                    var win = ModelDownloaderWindow.OpenHelper(helpers[i], forModel, cascade: i, beside: beside);
                     if (i == 0) desktop.MainWindow = win;
                 }
             }

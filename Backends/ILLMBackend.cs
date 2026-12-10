@@ -33,6 +33,12 @@ public interface ILLMBackend
     Task<bool> CanSeePicturesAsync(CancellationToken ct) => Task.FromResult(false);
 
     /// <summary>
+    /// The model file a picture reader (mmproj) would go beside, for an engine that sees through one kept next to the
+    /// model (the built-in engine); null for the rest. Lets TalkBuddy offer to fetch a missing reader.
+    /// </summary>
+    string? ModelFileForPictures => null;
+
+    /// <summary>
     /// Whether the loaded model can be offered a tool (its chat template knows tools, or the server says so): the painting
     /// tool is offered only then, so models without tool support never see a tool list. Never throws.
     /// </summary>

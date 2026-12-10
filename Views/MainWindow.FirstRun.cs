@@ -32,7 +32,10 @@ public partial class MainWindow
     private string? _readyModelId;
 
     private bool CompanionAvailable =>
-        !_settings.OfflineMode && File.Exists(CompanionPath);
+        CompanionStandIn is not null || (!_settings.OfflineMode && File.Exists(CompanionPath));
+
+    /// <summary>Checks set this to stand in for the online helper, which a check never starts for real; it gets the arguments.</summary>
+    internal Func<string[], bool>? CompanionStandIn { get; set; }
 
     private static string CompanionPath =>
         Path.Combine(Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory, "TalkBuddyOnline.exe");
@@ -40,6 +43,7 @@ public partial class MainWindow
     /// <summary>Starts the online helper (optionally straight to one of its pages). No IPC, no sockets.</summary>
     private bool LaunchCompanion(params string[] args)
     {
+        if (CompanionStandIn is { } standIn) return standIn(args);
         if (!File.Exists(CompanionPath))
         {
             SetStatus("The online helper isn't installed. The full TalkBuddy package includes it.");
@@ -220,9 +224,17 @@ public partial class MainWindow
     private DispatcherTimer? _toastTimer;
 
     /// <summary>A small glass note near the top that confirms something and fades away.</summary>
-    private void ShowToast(string text, string iconKey = "IconCheck")
+    /// <summary>
+    /// A short note at the top of the chat. With <paramref name="actionText"/> it carries a button that runs
+    /// <paramref name="action"/> and stays longer (and while the pointer is on it), so there's time to press it.
+    /// </summary>
+    private void ShowToast(string text, string iconKey = "IconCheck", string? actionText = null, Action? action = null)
     {
         ToastText.Text = text;
+        _toastAction = action;
+        ToastActionBtn.Content = actionText;
+        ToastActionBtn.IsVisible = action is not null && actionText is not null;
+        Toast.IsHitTestVisible = ToastActionBtn.IsVisible;
         ToastIcon.Data = this.FindResource(iconKey) as Geometry;
         if (Motion.Enabled && Toast.Transitions is null)
             Toast.Transitions = [new DoubleTransition { Property = OpacityProperty, Duration = TimeSpan.FromMilliseconds(320) }];
@@ -232,13 +244,38 @@ public partial class MainWindow
         if (!wasVisible) _ = Motion.Rise(Toast, 8, 300);
 
         _toastTimer?.Stop();
-        _toastTimer = new DispatcherTimer(TimeSpan.FromSeconds(3.6), DispatcherPriority.Background, (s, _) =>
+        int shown = ++_toastShown;
+        _toastTimer = new DispatcherTimer(TimeSpan.FromSeconds(ToastActionBtn.IsVisible ? 12 : 3.6), DispatcherPriority.Background, (s, _) =>
         {
             ((DispatcherTimer)s!).Stop();
+            if (Toast.IsPointerOver) { DispatcherTimer.RunOnce(() => HideToastLater(shown), TimeSpan.FromSeconds(1)); return; }
             Toast.Opacity = 0;
             DispatcherTimer.RunOnce(() => { if (Toast.Opacity == 0) Toast.IsVisible = false; },
                 TimeSpan.FromMilliseconds(Motion.Enabled ? 340 : 0));
         });
         _toastTimer.Start();
+    }
+
+    private Action? _toastAction;
+    private int _toastShown;   // counts toasts, so an older one's late hiding can't hide a newer one
+
+    /// <summary>Hides the toast once the pointer has left it (checked again every second), unless another has replaced it.</summary>
+    private void HideToastLater(int shown)
+    {
+        if (shown != _toastShown || !Toast.IsVisible || Toast.Opacity == 0) return;
+        if (Toast.IsPointerOver) { DispatcherTimer.RunOnce(() => HideToastLater(shown), TimeSpan.FromSeconds(1)); return; }
+        Toast.Opacity = 0;
+        DispatcherTimer.RunOnce(() => { if (Toast.Opacity == 0) Toast.IsVisible = false; }, TimeSpan.FromMilliseconds(Motion.Enabled ? 340 : 0));
+    }
+
+    private void ToastActionBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        var action = _toastAction;
+        _toastAction = null;
+        ToastActionBtn.IsVisible = false;
+        Toast.IsHitTestVisible = false;
+        Toast.Opacity = 0;
+        DispatcherTimer.RunOnce(() => { if (Toast.Opacity == 0) Toast.IsVisible = false; }, TimeSpan.FromMilliseconds(Motion.Enabled ? 340 : 0));
+        action?.Invoke();
     }
 }

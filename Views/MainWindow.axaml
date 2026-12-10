@@ -604,14 +604,18 @@
 
             <!-- Toast: a small glass note that confirms something and fades away -->
             <Border x:Name="Toast" Grid.Row="1" Classes="glass" IsVisible="False" IsHitTestVisible="False"
-                    VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,8,0,0" CornerRadius="999" Padding="16,9"
+                    VerticalAlignment="Top" HorizontalAlignment="Center" Margin="0,8,0,0" CornerRadius="20" Padding="16,9"
                     MaxWidth="560">
-                <StackPanel Orientation="Horizontal" Spacing="9">
+                <!-- A Grid, not a StackPanel: text in a horizontal StackPanel never wraps and ran past the edge -->
+                <Grid ColumnDefinitions="Auto,*,Auto">
                     <controls:HearthIcon x:Name="ToastIcon" Size="15" TextElement.Foreground="{DynamicResource TextAccent}"
-                                         VerticalAlignment="Center"/>
-                    <TextBlock x:Name="ToastText" FontSize="13" Foreground="{DynamicResource TextPrimary}"
+                                         VerticalAlignment="Center" Margin="0,0,9,0"/>
+                    <TextBlock x:Name="ToastText" Grid.Column="1" FontSize="13" Foreground="{DynamicResource TextPrimary}"
                                TextWrapping="Wrap" VerticalAlignment="Center"/>
-                </StackPanel>
+                    <!-- Shown only for a toast that offers something (ShowToast with an action) -->
+                    <Button x:Name="ToastActionBtn" Grid.Column="2" Theme="{StaticResource HearthAccent}" IsVisible="False"
+                            Padding="14,4" FontSize="12.5" VerticalAlignment="Center" Margin="12,0,0,0" Click="ToastActionBtn_Click"/>
+                </Grid>
             </Border>
 
             <!-- Command bar -->
