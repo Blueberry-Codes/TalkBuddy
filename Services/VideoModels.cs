@@ -559,7 +559,8 @@ public sealed record VideoRecipe(
     string Mode, string Prompt, string NegativePrompt, string Model, long Seed,
     int Width, int Height, int Frames, double Fps, int Steps, double Cfg,
     IReadOnlyList<VideoStyleUse> Styles, string? StartPicture, string? EndPicture, string? ContinuesClip,
-    DateTime Created, string? Description = null, string? DescribedBy = null);
+    DateTime Created, string? Description = null, string? DescribedBy = null,
+    string? EnhancedFrom = null, int EnhanceFactor = 0);
 
 /// <summary>A style (LoRA) used on a take, by file name, with its strength.</summary>
 public sealed record VideoStyleUse(string File, string Name, double Strength);

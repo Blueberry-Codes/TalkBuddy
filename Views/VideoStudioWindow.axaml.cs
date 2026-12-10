@@ -658,7 +658,7 @@ public partial class VideoStudioWindow : Window
     {
         var model = CurrentModel;
         bool ready = model is not null && VideoModels.SetupFor(model, _settings).Ready && PictureEngineHost.FindServer() is not null;
-        bool needsTake = _mode == "keep" && _selected is null;
+        bool needsTake = _mode == "keep" && (_selected is null || _selected.Enhanced);
         FilmBtn.IsEnabled = IsWorking || (ready && !needsTake);
         FilmText.Text = IsWorking ? "Stop" : "Film it";
         FilmIcon.Data = Geometry(IsWorking ? "IconStop" : "IconFilm");
@@ -668,7 +668,7 @@ public partial class VideoStudioWindow : Window
         else if (!ready)
             EstimateText.Text = "";
         else if (needsTake)
-            EstimateText.Text = "Pick a take to continue";
+            EstimateText.Text = _selected is { Enhanced: true } ? "An enhanced take is too big to continue: pick the one it came from" : "Pick a take to continue";
         else
         {
             var (w, h) = TargetSize();

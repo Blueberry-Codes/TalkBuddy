@@ -23,7 +23,7 @@ namespace TalkBuddy.Views;
 public partial class VideoStudioWindow
 {
     /// <summary>One take: a saved clip and what made it.</summary>
-    private sealed class Take
+    internal sealed class Take
     {
         public required string Path { get; init; }
         public int N { get; init; }
@@ -42,6 +42,9 @@ public partial class VideoStudioWindow
         public List<int> Joins { get; init; } = [];
         public Bitmap? Thumb { get; set; }
         public bool FromAlbum { get; init; }
+        /// <summary>2 or 4 for a take that is another one made bigger with new detail (Enhance), else 0.</summary>
+        public int EnhanceFactor { get; init; }
+        public bool Enhanced => EnhanceFactor > 0 || Mode == "enhance";
     }
 
     private readonly List<Take> _takes = [];
@@ -109,10 +112,13 @@ public partial class VideoStudioWindow
             var words = new StackPanel { Spacing = 2, VerticalAlignment = VerticalAlignment.Center };
             words.Children.Add(new TextBlock { Text = take.FromAlbum ? $"Take {take.N} (from the album)" : $"Take {take.N}", FontSize = 13.5, FontWeight = FontWeight.SemiBold, Foreground = Res("TextPrimary") });
             words.Children.Add(new TextBlock { Text = $"{Math.Max(0, take.Frames - 1) / take.Fps:0.0} s · {take.Width} × {take.Height}", Classes = { "hint" }, FontSize = 11.5 });
+            var bigger = take.EnhanceFactor == 4 ? "four times as big" : take.EnhanceFactor == 2 ? "twice as big" : "bigger";
             var how = take.Mode switch
             {
                 "picture" => "From a picture", "firstlast" => "First and last",
-                "keep" => take.ContinuesN > 0 ? $"Continues Take {take.ContinuesN}" : "Continued", _ => "Described",
+                "keep" => take.ContinuesN > 0 ? $"Continues Take {take.ContinuesN}" : "Continued",
+                "enhance" => take.ContinuesN > 0 ? $"Take {take.ContinuesN}, {bigger}" : $"Enhanced, {bigger}",
+                _ => "Described",
             };
             words.Children.Add(new TextBlock { Text = take.Seed > 0 ? $"{how} · seed {take.Seed}" : how, Classes = { "hint" }, FontSize = 11.5 });
             if (take.Styles.Count > 0)
@@ -145,7 +151,12 @@ public partial class VideoStudioWindow
                 show.Click += (_, _) => OpenFolder(Path.GetDirectoryName(take.Path) ?? AlbumFolder, take.Path);
                 var del = SmallIconButton("IconTrash", "Delete this take (it goes to the Recycle Bin)");
                 del.Click += (_, _) => DeleteTake(take);
-                actions.Children.Add(keep); actions.Children.Add(last);
+                if (!take.Enhanced) actions.Children.Add(keep);   // Keep going films at the take's own size
+                actions.Children.Add(last);
+                var enhance = SmallPill("IconSparkle", "Enhance", "Make this take bigger with real new detail (RelayVSR). It becomes a new take, with its sound", on: false);
+                enhance.Name = "EnhanceTakeBtn";
+                enhance.Click += (_, _) => { if (!IsWorking) EnhanceMenu(take).ShowAt(enhance); };
+                actions.Children.Add(enhance);
                 if ((take.Description ?? take.Prompt) is { Length: > 0 })
                 {
                     var reuse = SmallPill("IconCopy", "Reuse words", take.Description is null
@@ -311,7 +322,7 @@ public partial class VideoStudioWindow
             Path = path, N = _nextTakeNumber++, Mode = recipe?.Mode ?? "picture", Prompt = recipe?.Prompt ?? "",
             Width = info.Value.Width, Height = info.Value.Height, Frames = info.Value.Frames, Fps = recipe?.Fps ?? AviClip.ReadFps(path) ?? WebpFps(path) ?? 16, Seed = recipe?.Seed ?? 0,
             Styles = recipe?.Styles?.ToList() ?? [], Thumb = thumb, FromAlbum = true,
-            Description = recipe?.Description, DescribedBy = recipe?.DescribedBy,
+            Description = recipe?.Description, DescribedBy = recipe?.DescribedBy, EnhanceFactor = recipe?.EnhanceFactor ?? 0,
         };
         _takes.Add(take);
         SelectTake(take);

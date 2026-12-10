@@ -17,16 +17,26 @@ public static class AnimatedFrames
 {
     public sealed record Frame(Bitmap Picture, int DurationMs);
 
-    /// <summary>Decodes every frame (each composed over the frames it builds on). Empty if unreadable.</summary>
-    public static List<Frame> Decode(byte[] data, int fallbackDurationMs = 62)
+    /// <summary>
+    /// Decodes every frame (each composed over the frames it builds on). Empty if unreadable. With
+    /// <paramref name="maxWidth"/>, wider frames are decoded that wide (an enhanced clip's 3072 px frames would
+    /// otherwise need 25 MB each).
+    /// </summary>
+    public static List<Frame> Decode(byte[] data, int fallbackDurationMs = 62, int maxWidth = 0)
     {
         if (AviClip.IsAvi(data))
         {
             var clip = AviClip.Read(data);
             int ms = (int)Math.Round(1000 / Math.Max(1, clip.Fps));
+            bool shrink = maxWidth > 0 && clip.Width > maxWidth;
             var list = new List<Frame>(clip.Frames.Count);
             foreach (var jpeg in clip.Frames)
-                try { list.Add(new Frame(new Bitmap(new MemoryStream(jpeg)), ms)); } catch { break; }
+                try
+                {
+                    var picture = shrink ? Bitmap.DecodeToWidth(new MemoryStream(jpeg), maxWidth, BitmapInterpolationMode.HighQuality) : new Bitmap(new MemoryStream(jpeg));
+                    list.Add(new Frame(picture, ms));
+                }
+                catch { break; }
             return list;
         }
         // Frame by frame, keeping only the previous raw frame (a long HD clip would need hundreds of MB otherwise)
@@ -51,7 +61,11 @@ public static class AnimatedFrames
                 prev?.Dispose();
                 prev = bmp; prevIndex = i;
 
-                using var image = SKImage.FromBitmap(bmp);
+                using var smaller = maxWidth > 0 && bmp.Width > maxWidth
+                    ? bmp.Resize(new SKImageInfo(maxWidth, Math.Max(1, (int)Math.Round(bmp.Height * (double)maxWidth / bmp.Width)), SKColorType.Rgba8888, SKAlphaType.Premul),
+                                 new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
+                    : null;
+                using var image = SKImage.FromBitmap(smaller ?? bmp);
                 using var png = image.Encode(SKEncodedImageFormat.Png, 100);
                 int ms = i < frameInfo.Length && frameInfo[i].Duration > 0 ? frameInfo[i].Duration : fallbackDurationMs;
                 frames.Add(new Frame(new Bitmap(new MemoryStream(png.ToArray())), ms));

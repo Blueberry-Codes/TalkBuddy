@@ -61,6 +61,8 @@ public partial class VideoStudioWindow
                 PromptBox.Focus(); return;
             case "keep" when _selected is null:
                 SetStatus("Pick a take to continue first (in Takes, choose Keep going)."); return;
+            case "keep" when _selected.Enhanced:
+                SetStatus($"Take {_selected.N} was enhanced, so it's too big to film more of. Continue the take it was made from, then enhance that."); return;
             case "picture" when _startPicture is null || !File.Exists(_startPicture):
                 SetStatus("Choose a picture first: click one in the album on the left, or open one with the + button."); return;
             case "firstlast" when _firstPicture is null || _lastPicture is null || !File.Exists(_firstPicture) || !File.Exists(_lastPicture):

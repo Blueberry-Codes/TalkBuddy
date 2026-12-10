@@ -33,6 +33,9 @@ public partial class VideoStudioWindow
 
     private double FrameRate => _selected?.Fps is > 0 and var fps ? fps : 16;
 
+    /// <summary>The widest frames the player keeps: an enhanced take is shown at this width (its file keeps every pixel).</summary>
+    internal const int PlayerWidth = 1280;
+
     /// <summary>Decodes a take and starts playing it from the beginning.</summary>
     private async Task ShowTake(Take take)
     {
@@ -45,7 +48,7 @@ public partial class VideoStudioWindow
         try
         {
             var data = await Task.Run(() => File.ReadAllBytes(take.Path));
-            frames = await Task.Run(() => AnimatedFrames.Decode(data, (int)Math.Round(1000 / Math.Max(1, take.Fps))));
+            frames = await Task.Run(() => AnimatedFrames.Decode(data, (int)Math.Round(1000 / Math.Max(1, take.Fps)), PlayerWidth));
             sound = await Task.Run(() => SoundOf(data));
         }
         catch (Exception ex)

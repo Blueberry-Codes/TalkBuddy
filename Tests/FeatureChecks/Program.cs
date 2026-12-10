@@ -3612,6 +3612,161 @@ Check("Enhance: RelayVSR paints new detail into a bigger copy, found by its insi
     static bool Pump2(Task<bool> task) { Pump(task); return task.Result; }
 });
 
+Check("Enhance a take: RelayVSR makes a clip bigger part by part, the parts join without a doubled frame, and the sound stays", () =>
+{
+    // Sizes, parts and windows
+    Require(ClipEnhancer.Fits(832, 480, 4) && !ClipEnhancer.Fits(1280, 720, 4) && ClipEnhancer.Fits(1280, 720, 2) && !ClipEnhancer.Fits(1024, 1024, 4)
+            && ClipEnhancer.Fits(2048, 1152, 2) && !ClipEnhancer.Fits(2048, 1160, 2), "Results up to 4096 px across and 4096 × 2304 pixels (what an MP4 holds).");
+    Require(ClipEnhancer.InputSize(1280, 720, 4) == (1024, 576) && ClipEnhancer.InputSize(832, 480, 4) == (832, 480), "Only a clip whose result wouldn't fit is shrunk first.");
+    Require(ClipEnhancer.Parts(49, 16).SequenceEqual([(0, 15), (15, 30), (30, 45), (45, 48)]) && ClipEnhancer.Parts(49, 46).SequenceEqual([(0, 45), (45, 48)])
+            && ClipEnhancer.Parts(16, 16).SequenceEqual([(0, 15)]) && ClipEnhancer.Parts(1, 16).SequenceEqual([(0, 0)]),
+        "Parts are whole windows, each starting on the one before's last frame.");
+    Require(ClipEnhancer.WindowsIn(16) == 1 && ClipEnhancer.WindowsIn(17) == 2 && ClipEnhancer.WindowsIn(49) == 4 && ClipEnhancer.WindowsIn(1) == 1, "Windows of 15 new frames.");
+    Require(ClipEnhancer.PartFrames(3328, 1920) == 46, "A part holds about 1 GB of enhanced frames (three windows at 3328 × 1920).");
+    Require(ClipEnhancer.Script.Contains("video::load(input_path, audio = false)") && ClipEnhancer.Script.Contains("detail = detail")
+            && !ClipEnhancer.Script.Contains((char)0x2014), "The script reads the part without sound and passes detail on.");
+
+    // The player keeps big frames at its own width
+    var wide = new AviClip { Width = 300, Height = 200, Fps = 24, Frames = [Shade(300, 200, 50), Shade(300, 200, 90)] }.Write();
+    var shown = AnimatedFrames.Decode(wide, 42, maxWidth: 120);
+    Require(shown.Count == 2 && shown.All(fr => fr.Picture.PixelSize.Width == 120 && fr.Picture.PixelSize.Height == 80), "An AVI wider than the player is decoded at the player's width.");
+    foreach (var fr in shown) fr.Picture.Dispose();
+    using (var wideBitmap = new SkiaSharp.SKBitmap(300, 200))
+    {
+        wideBitmap.Erase(SkiaSharp.SKColors.Teal);
+        var webpShown = AnimatedFrames.Decode(AnimatedWebpWriter.Write([wideBitmap, wideBitmap], 62), 62, maxWidth: 150);
+        Require(webpShown.Count == 2 && webpShown.All(fr => fr.Picture.PixelSize.Width == 150), "So is an animated WebP.");
+        foreach (var fr in webpShown) fr.Picture.Dispose();
+    }
+
+    using var f = new Fixture();
+    var album = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(album);
+    var models = System.IO.Path.Combine(f.Root, "Models", "Image"); Directory.CreateDirectory(models);
+    var vaes = System.IO.Path.Combine(f.Root, "Models", "VAE"); Directory.CreateDirectory(vaes);
+    var upFolder = System.IO.Path.Combine(f.Root, "Models", "Upscale"); Directory.CreateDirectory(upFolder);
+    var settings = new AppSettings { GenerationsFolder = album, ImageModelsFolder = models, VaeModelsFolder = vaes, VideoModelsFolder = System.IO.Path.Combine(f.Root, "Video") };
+    // A 20-frame clip with sound, each frame its own shade
+    var source = System.IO.Path.Combine(album, "talkbuddy_video_20261210_090000_a_cat_on_a_ledge.avi");
+    var sound = Enumerable.Range(0, 48000 * 4 * 20 / 24).Select(i => (byte)(i * 7)).ToArray();
+    File.WriteAllBytes(source, new AviClip { Width = 96, Height = 64, Fps = 24, Frames = Enumerable.Range(0, 20).Select(i => Shade(96, 64, i * 12)).ToList(), Sound = sound }.Write());
+
+    var soundOutputProp = typeof(VideoStudioWindow).GetProperty("SoundOutput", BindingFlags.NonPublic | BindingFlags.Static)!;
+    var soundOutputWas = soundOutputProp.GetValue(null);
+    soundOutputProp.SetValue(null, (Func<NAudio.Wave.IWavePlayer>)(() => new SilentPlayer()));
+    // Stand-in RelayVSR: each part made bigger by a plain resize; one can fail, one can wait for Stop
+    var parts = new List<AviClip>();
+    string mode = "ok";
+    var partBytesWas = ClipEnhancer.PartBytes;
+    ClipEnhancer.PartBytes = 1;   // a window per part, so 20 frames make two parts
+    ClipEnhancer.RunForChecks = async job =>
+    {
+        var input = AviClip.Read(File.ReadAllBytes(job.Input));
+        lock (parts) parts.Add(input);
+        job.Line("[I] sampling started: method=euler, steps=1 --- sampling.cpp:59");
+        if (mode == "fail") throw new InvalidOperationException("RelayVSR stopped: the card said no.");
+        if (mode == "wait") await Task.Delay(Timeout.Infinite, job.Ct);
+        var bigger = input.Frames.Select(jpeg =>
+        {
+            using var src = SkiaSharp.SKBitmap.Decode(jpeg);
+            using var big = src.Resize(new SkiaSharp.SKImageInfo(src.Width * job.Pair.Scale, src.Height * job.Pair.Scale), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear));
+            using var img = SkiaSharp.SKImage.FromBitmap(big);
+            return img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 95).ToArray();
+        }).ToList();
+        job.Line("[I] relayvsr::decode completed in 597.79 ms --- executor.cpp:249");
+        File.WriteAllBytes(job.Output, new AviClip { Width = input.Width * job.Pair.Scale, Height = input.Height * job.Pair.Scale, Fps = input.Fps, Frames = bigger }.Write());
+    };
+    try
+    {
+        var asked = new List<string>();
+        var studio = new VideoStudioWindow(settings, () => { }, () => Task.CompletedTask, _ => { }, () => null) { GetHelperFilesRequested = (ids, _) => asked.AddRange(ids) };
+        studio.Show(); Drain();
+        studio.OpenClip(source);
+        Until(() => (Find<TextBlock>(studio, "FrameText").Text ?? "").Contains("of 20"));
+        var take = (VideoStudioWindow.Take)GetField(studio, "_selected")!;
+        Require(studio.GetVisualDescendants().OfType<AButton>().Any(b => b.Name == "EnhanceTakeBtn"), "The chosen take has an Enhance button.");
+
+        // No RelayVSR yet: the menu says so and gets it
+        var none = studio.EnhanceMenu(take).Items.OfType<MenuItem>().ToList();
+        var get = none.SingleOrDefault(i => i.Name == "GetRelayVsrItem");
+        Require(none.Any(i => ((string?)i.Header)!.Contains("needs RelayVSR")) && get is not null, "Without RelayVSR the menu offers to get it.");
+        get!.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Require(asked.SequenceEqual(PictureEnhancer.DownloadIds), "Get RelayVSR asks the helper for both files.");
+
+        (string, long[]) T = ("blocks.0.cross_attn.k.weight", new long[] { 3072, 3072 });
+        WriteSafetensorsMeta(System.IO.Path.Combine(upFolder, "dit.safetensors"), new() { ["format"] = "refvsr-wan-v1" }, T);
+        WriteSafetensorsMeta(System.IO.Path.Combine(vaes, "flash.safetensors"), new() { ["format"] = "refvsr-flash-v1", ["config"] = "{\"upscale_factor\": 4}" }, T);
+        var menu = studio.EnhanceMenu(take).Items.OfType<MenuItem>().ToList();
+        Require((string?)menu.Single(i => i.Name == "EnhanceTwiceItem").Header == "Twice as big  ·  192 × 128"
+                && (string?)menu.Single(i => i.Name == "EnhanceFourItem").Header == "Four times as big  ·  384 × 256", "With RelayVSR: twice or four times, with the sizes.");
+        var detail = menu.Where(i => i.ToggleType == MenuItemToggleType.Radio).ToList();
+        Require(detail.Count == 3 && detail.Single(i => i.IsChecked).Header as string == "All the new detail it can add", "How much new detail, from the Lightbox's setting.");
+        detail[1].RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Require(settings.ImageEnhanceDetail == 0.7, "Choosing some detail saves it for the Lightbox too.");
+
+        int workBefore = Directory.GetFiles(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp"), "enhance-*").Length;
+        menu.Single(i => i.Name == "EnhanceTwiceItem").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Pump(studio.EnhanceDone); Drain();
+        var made = Directory.GetFiles(album, "talkbuddy_video_*_a_cat_on_a_ledge_enhanced_2x.avi").Single();
+        var clip = AviClip.Read(File.ReadAllBytes(made));
+        Require(parts.Count == 2 && parts[0].Frames.Count == 16 && parts[1].Frames.Count == 5 && parts.All(p => !p.HasSound),
+            $"Two parts of whole windows, sharing a frame, sent without sound (sent {string.Join(", ", parts.Select(p => p.Frames.Count))}).");
+        Require(clip.Width == 192 && clip.Height == 128 && clip.Frames.Count == 20 && clip.Fps == 24, $"Twice as big, every frame once, at 24 a second ({clip.Width} × {clip.Height}, {clip.Frames.Count} frames, {clip.Fps}).");
+        Require(clip.Sound.SequenceEqual(sound) && clip.SampleRate == 48000 && clip.Channels == 2, "The clip keeps its own sound.");
+        var shades = clip.Frames.Select(jpeg => { using var b = SkiaSharp.SKBitmap.Decode(jpeg); return (int)b.GetPixel(96, 64).Red; }).ToList();
+        Require(shades.Select((red, i) => Math.Abs(red - i * 12) <= 6).All(ok => ok), "Frame by frame in order, none doubled at the join: " + string.Join(" ", shades));
+        Require(VideoStudioWindow.ReadRecipe(made) is { Mode: "enhance", EnhanceFactor: 2 } recipe && recipe.EnhancedFrom == source && recipe.Width == 192,
+            "Its recipe says what it was made from.");
+        Require(Find<TextBlock>(studio, "TakeCountText").Text == "2 takes" && GetField(studio, "_selected") is VideoStudioWindow.Take { Enhanced: true, N: 2 }, "It's a new take, shown now.");
+        var cardWords = studio.GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Require(cardWords.Contains("Take 1, twice as big"), "The card says which take it came from.");
+        var buttons = studio.GetVisualDescendants().OfType<AButton>().ToList();
+        var takeWords = Find<StackPanel>(studio, "TakesList").GetVisualDescendants().OfType<TextBlock>().Select(t => t.Text ?? "").ToList();
+        Require(buttons.Any(b => b.Name == "EnhanceTakeBtn") && takeWords.Contains("Enhance") && !takeWords.Contains("Keep going"),
+            "An enhanced take can be enhanced again but not continued (too big to film more of).");
+        Require(Directory.GetFiles(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp"), "enhance-*").Length == workBefore,
+            "No work files are left behind.");
+
+        // Opened later from the album, it's still an enhanced take
+        var later = new VideoStudioWindow(settings, () => { }, () => Task.CompletedTask, _ => { }, () => null);
+        later.Show(); Drain();
+        later.OpenClip(made);
+        Until(() => (Find<TextBlock>(later, "FrameText").Text ?? "").Contains("of 20"));
+        Require(later.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "Enhanced, twice as big"), "From the album it says it was enhanced.");
+        later.Close(); Drain();
+
+        // A failure says why; Stop saves nothing
+        studio.OpenClip(source);
+        Until(() => GetField(studio, "_selected") is VideoStudioWindow.Take { Enhanced: false });
+        take = (VideoStudioWindow.Take)GetField(studio, "_selected")!;
+        mode = "fail";
+        Pump(studio.EnhanceTakeAsync(take, 4)); Drain();
+        Require(Find<TextBlock>(studio, "StatusText").Text == "RelayVSR stopped: the card said no.", "A failure says why: " + Find<TextBlock>(studio, "StatusText").Text);
+        mode = "wait";
+        var waiting = studio.EnhanceTakeAsync(take, 4);
+        Until(() => studio.IsWorking && parts.Count >= 4);
+        Require((string?)Find<TextBlock>(studio, "FilmText").Text == "Stop", "While it works the Film button is Stop.");
+        studio.CancelWork();
+        Pump(waiting); Drain();
+        Require(Find<TextBlock>(studio, "StatusText").Text == "Stopped. Nothing was saved." && Directory.GetFiles(album, "*_enhanced_4x*").Length == 0 && !studio.IsWorking,
+            "Stop saves nothing.");
+        studio.Close(); Drain();
+    }
+    finally
+    {
+        ClipEnhancer.RunForChecks = null;
+        ClipEnhancer.PartBytes = partBytesWas;
+        soundOutputProp.SetValue(null, soundOutputWas);
+    }
+
+    static byte[] Shade(int w, int h, int red)
+    {
+        using var b = new SkiaSharp.SKBitmap(w, h);
+        b.Erase(new SkiaSharp.SKColor((byte)red, 80, 160));
+        using var img = SkiaSharp.SKImage.FromBitmap(b);
+        return img.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 95).ToArray();
+    }
+});
+
 Check("Album thumbnails read only a clip's first frame, and Ollama's redraws go to a progress bar, not the log", () =>
 {
     using var f = new Fixture();
