@@ -4,9 +4,9 @@ namespace TalkBuddy.Services;
 /// Which build of an engine TalkBuddy runs. The packaged copy (<c>engine\</c> or <c>picture-engine\</c> beside
 /// TalkBuddy.exe) and the online helper's installs (<c>%AppData%\TalkBuddy\Engine</c> or <c>PictureEngine</c>,
 /// one folder per build) compete: the newest build wins, then the best kind (CUDA, Vulkan, ...), then the
-/// packaged copy, then the newest folder. Before 1.0.1 the packaged copy always won, so "Check for newer" in
+/// packaged copy, then the newest folder. Before 1.1.0 the packaged copy always won, so "Check for newer" in
 /// the helper installed an engine TalkBuddy never used.
-/// <para>A packaged copy names its build in <c>build.txt</c> (package.ps1 writes it from 1.0.1 on). One without
+/// <para>A packaged copy names its build in <c>build.txt</c> (package.ps1 writes it from 1.1.0 on). One without
 /// it (the 1.0 package) counts as the oldest build, so an install the person asked the helper for wins; with
 /// no install, it is still used, so an offline package keeps working.</para>
 /// </summary>

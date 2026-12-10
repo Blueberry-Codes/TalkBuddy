@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TalkBuddy</RootNamespace>
     <AssemblyName>TalkBuddy</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <!-- Helpers/Mp4Writer.cs calls Windows' Media Foundation through its function tables -->
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <!-- Avalonia's source generator needs this -->

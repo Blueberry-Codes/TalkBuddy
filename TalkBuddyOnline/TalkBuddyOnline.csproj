@@ -6,7 +6,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <RootNamespace>TalkBuddyOnline</RootNamespace>
     <AssemblyName>TalkBuddyOnline</AssemblyName>
-    <Version>1.0.1</Version>
+    <Version>1.1.0</Version>
     <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
     <!-- Stamps <Version> into TalkBuddyOnline.exe (no hand-written AssemblyInfo exists); the update check
          falls back to it when the helper runs without TalkBuddy.exe beside it -->
