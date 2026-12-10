@@ -12,6 +12,9 @@ public sealed record HelperFile(string Id, string Title, string Purpose, string 
 {
     public string Url => $"https://huggingface.co/{Repo}/resolve/main/{File}";
 
+    /// <summary>The name to save it under when the file's own name says too little (a bare tokenizer.json); "" keeps it.</summary>
+    public string SaveAs { get; init; } = "";
+
     public string SizeText => SizeGb >= 1 ? $"about {SizeGb:0.#} GB" : $"about {Math.Round(SizeGb * 1000 / 10) * 10:0} MB";
 }
 
@@ -30,7 +33,7 @@ public static class HelperFiles
             "Comfy-Org/Z-Image-Turbo", "split_files/vae/ae.safetensors", 0.34, HelperKind.Vae),
         new("vae-flux2", "FLUX.2 VAE", "turns FLUX.2 klein and FLUX.2 dev pictures into pixels",
             "Comfy-Org/Flux-2-Klein-4B", "split_files/vae/flux2-vae.safetensors", 0.34, HelperKind.Vae),
-        new("vae-qwen-image", "Qwen-Image VAE", "turns Qwen-Image and Qwen-Image Edit pictures into pixels",
+        new("vae-qwen-image", "Qwen-Image VAE", "turns Qwen-Image, Qwen-Image Edit and Krea 2 pictures into pixels",
             "Comfy-Org/Qwen-Image", "split_files/vae/qwen_image_vae.safetensors", 0.25, HelperKind.Vae),
         new("vae-wan21", "Wan 2.1 VAE", "turns Wan 2.1 and Wan 2.2 14B videos into pixels",
             "Comfy-Org/Wan-2.1", "split_files/vae/wan_2.1_vae.safetensors", 0.25, HelperKind.Vae),
@@ -62,7 +65,7 @@ public static class HelperFiles
             "Comfy-Org/Hunyuan-Video-1.5", "split_files/text_encoders/byt5_small_glyphxl_fp16.safetensors", 0.44, HelperKind.TextEncoder),
         new("gemma3-12b", "Gemma 3 12B text encoder", "reads your description for LTX-2.3",
             "unsloth/gemma-3-12b-it-GGUF", "gemma-3-12b-it-Q4_K_M.gguf", 7.30, HelperKind.TextEncoder),
-        new("qwen3vl-4b", "Qwen3-VL 4B text encoder", "reads your description for LingBot-Video",
+        new("qwen3vl-4b", "Qwen3-VL 4B text encoder", "reads your description for Krea 2 and LingBot-Video",
             "Qwen/Qwen3-VL-4B-Instruct-GGUF", "Qwen3VL-4B-Instruct-Q4_K_M.gguf", 2.50, HelperKind.TextEncoder),
         new("ltx23-vae-distilled", "LTX-2.3 distilled video VAE", "turns LTX-2.3 distilled clips into pixels",
             "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-distilled_video_vae.safetensors", 1.45, HelperKind.Vae),
@@ -75,6 +78,16 @@ public static class HelperFiles
         // One sound VAE serves dev and distilled (the repo's two copies are the same file, 364,853,140 bytes, 2026-11-28)
         new("ltx23-audio-vae", "LTX-2.3 sound VAE", "turns LTX-2.3's soundtrack into sound",
             "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-distilled_audio_vae.safetensors", 0.36, HelperKind.Vae),
+
+        // MOSS-Image (Apache-2.0): Qwen3.5 9B reads the description, with its word list beside it (the engine's
+        // --tokenizer; Qwen3.5's vocabulary is bigger than the Qwen one the engine knows). Sizes 5,680,522,464 and
+        // 19,989,325 bytes, both answer with X-Linked-ETag (checked 2026-12-10). The word list is saved under a
+        // name of its own so it can't clash with another tokenizer.json. Krea 2 uses qwen3vl-4b and vae-qwen-image
+        // (Comfy-Org's Krea 2 repo ships that very VAE file); the Krea 2 model itself is never fetched by id.
+        new("qwen35-9b", "Qwen3.5 9B text encoder", "reads your description for MOSS-Image",
+            "unsloth/Qwen3.5-9B-GGUF", "Qwen3.5-9B-Q4_K_M.gguf", 5.68, HelperKind.TextEncoder),
+        new("qwen35-tokenizer", "Qwen3.5 word list", "tells Qwen3.5 which words it knows, for MOSS-Image",
+            "OpenMOSS-Team/MOSS-Image-Base", "tokenizer/tokenizer.json", 0.02, HelperKind.TextEncoder) { SaveAs = "qwen3.5-tokenizer.json" },
 
         // "Make it bigger" (TalkBuddy's PictureUpscaler): Real-ESRGAN x4plus, BSD-3-Clause, Comfy-Org's safetensors copy
         // (66,857,836 bytes, checked 2026-11-29; the engine reads it, the 2x model's pixel-unshuffle layout it can't)

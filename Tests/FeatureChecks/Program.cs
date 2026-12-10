@@ -1081,7 +1081,7 @@ Check("The helper-file detective tells VAEs and text encoders apart by their ins
     Require(PartDetective.Identify(qwenVl) is { Text: TextFamily.Qwen25Vl, HasVision: true }, "Qwen2.5-VL with its vision layers.");
     Require(PartDetective.Identify(vision) is { Role: PartRole.ClipVision }, "CLIP vision H.");
     Require(PartDetective.Identify(lora) is { Role: PartRole.Style }, "A LoRA is a style.");
-    Require(PartDetective.Identify(flux2).Sentence == "This is the FLUX.2 VAE. It goes with FLUX.2 klein and FLUX.2 dev models.", PartDetective.Identify(flux2).Sentence);
+    Require(PartDetective.Identify(flux2).Sentence == "This is the FLUX.2 VAE. It goes with FLUX.2 klein, FLUX.2 dev and MOSS-Image models.", PartDetective.Identify(flux2).Sentence);
     Require(!PartDetective.Identify(P("not-there.gguf")).Known && !PartDetective.Identify(f.Write("junk.safetensors", "nonsense")).Known,
         "Missing or junk files are simply unknown.");
     File.WriteAllBytes(P("cut.gguf"), File.ReadAllBytes(qwen3)[..40]);
@@ -1125,6 +1125,86 @@ Check("A picture model's own input layers say exactly which VAE and text encoder
     Require(rows.All(r => r.State == NeedState.Ready), "The right pair is ready.");
     Require(PartDetective.Score(HelperSlot.Llm, klein4, "painter-1.gguf", qwen4) > PartDetective.NameScore(HelperSlot.Llm, klein4, "flux-2-klein-4b.gguf", "Qwen3-4B.gguf"),
         "A file confirmed by its insides beats a name guess.");
+});
+Check("Krea 2 and MOSS-Image are known by their insides, with the helper files, word list and settings they need", () =>
+{
+    using var f = new Fixture();
+    string P(string name) => System.IO.Path.Combine(f.Root, name);
+    // Names and shapes read from real files 2026-12-10: a Krea 2 fine-tune, realrebelai's Krea 2 Turbo GGUF, a MOSS-Image SFT, leejet's MOSS GGUF
+    (string, long[])[] kreaParts = [("blocks.0.attn.wq.weight", [6144, 6144]), ("first.weight", [6144, 64]), ("last.linear.weight", [64, 6144]),
+        ("txtfusion.layerwise_blocks.0.attn.wq.weight", [2560, 2560]), ("txtfusion.projector.weight", [1, 12])];
+    (string, long[])[] mossParts = [("layers.0.proj.qkv.weight", [9216, 3072]), ("shared_block_modulation.weight", [18432, 3072]),
+        ("text_embedder.proj.weight", [3072, 4096]), ("video_embedder.weight", [3072, 128]), ("final_linear_video.weight", [128, 3072])];
+    var kreaPath = WriteSafetensorsMeta(P("painter-k.safetensors"), new() { ["modelspec.architecture"] = "krea2" }, kreaParts);
+    var kreaTurbo = WriteGguf(P("Krea-2-Turbo-Q4_K_M.gguf"), [("general.architecture", "krea2")], kreaParts);
+    var mossPath = WriteSafetensors(P("painter-m.safetensors"), mossParts);
+    var mossGguf = WriteGguf(P("painter-m.gguf"), [], mossParts);   // leejet's MOSS GGUFs carry no metadata at all
+    var krea = ModelInspector.Inspect(kreaPath);
+    Require(krea is { Arch: ModelArch.Krea2, IsDiffusionOnly: true, NeedsVae: true, NeedVae: VaeFamily.Wan21, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 2560 },
+        NeedsTokenizer: false, NeedsT5: false, NeedsClipL: false }, $"Krea 2: {krea}");
+    Require(ModelInspector.Inspect(kreaTurbo).Arch == ModelArch.Krea2, "Krea 2's GGUF too.");
+    var moss = ModelInspector.Inspect(mossPath);
+    Require(moss is { Arch: ModelArch.Moss, NeedVae: VaeFamily.Flux2, NeedLlm: { Family: TextFamily.Qwen35, Width: 4096 }, NeedsTokenizer: true }, $"MOSS-Image: {moss}");
+    Require(ModelInspector.Inspect(mossGguf) is { Arch: ModelArch.Moss, NeedsTokenizer: true, NeedLlm.Width: 4096 }, "MOSS-Image's GGUF, with no metadata.");
+    Require(PartDetective.Identify(kreaPath).Role == PartRole.Painter && PartDetective.Identify(mossGguf).Role == PartRole.Painter
+        && PartDetective.VideoFamilyOf(ModelHeader.Read(mossPath)!) is null, "Both are picture models; MOSS's video-named layers don't make it a video model.");
+
+    // Settings from the engine's own recipes
+    Require(ImageRecipes.For(krea, "painter-k.safetensors") is { Family: "Krea 2", Steps: 20, Cfg: 3.5, LongSide: 1024 }, "Krea 2 (Raw) settings.");
+    Require(ImageRecipes.For(ModelInspector.Inspect(kreaTurbo), "Krea-2-Turbo-Q4_K_M.gguf") is { Family: "Krea 2 Turbo", Steps: 8, Cfg: 1.0 }, "Krea 2 Turbo settings.");
+    Require(ImageRecipes.For(moss, "painter-m.safetensors") is { Family: "MOSS-Image", Steps: 20, Cfg: 3.0, LongSide: 1024 }, "MOSS-Image settings.");
+
+    // Their helper files, by their insides
+    var qwenVae = WriteSafetensors(P("qwen_image_vae.safetensors"), ("decoder.conv1.weight", [384, 16, 3, 3, 3]));
+    var wanVae = WriteSafetensors(P("wan_2.1_vae.safetensors"), ("decoder.conv1.weight", [384, 16, 3, 3, 3]));
+    var flux2Vae = WriteSafetensors(P("vae-f2.safetensors"), ("decoder.conv_in.weight", [512, 32, 3, 3]));
+    var qwen3vl = WriteGguf(P("enc-vl.gguf"), [("general.architecture", "qwen3vl"), ("qwen3vl.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    var qwen3 = WriteGguf(P("enc-3.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    var qwen35 = WriteGguf(P("enc-35.gguf"), [("general.architecture", "qwen35"), ("qwen35.embedding_length", 4096u)], ("token_embd.weight", [248320, 4096]));
+    var qwen35St = WriteSafetensors(P("enc-35.safetensors"), ("model.language_model.embed_tokens.weight", [248320, 4096]),
+        ("model.language_model.layers.3.self_attn.q_norm.weight", [256]), ("model.visual.merger.norm.weight", [1152]));
+    Require(PartDetective.Identify(qwen35) is { Role: PartRole.TextEncoder, Text: TextFamily.Qwen35, Width: 4096, Name: "Qwen3.5 9B" }, "Qwen3.5 9B (GGUF).");
+    Require(PartDetective.Identify(qwen35St) is { Text: TextFamily.Qwen35, Width: 4096, HasVision: true }, "Qwen3.5 9B (Comfy-Org's safetensors, with vision).");
+    Require(PartDetective.Identify(qwen3vl) is { Text: TextFamily.Qwen3Vl, Name: "Qwen3-VL 4B" } && PartDetective.Identify(qwen3vl).GoesWith.Contains("Krea 2"), "Qwen3-VL 4B goes with Krea 2.");
+
+    // Word lists, told apart by their special words (laid out like the start of a real tokenizer.json), never by name
+    Directory.CreateDirectory(P("tokens"));
+    string WordList(string name, int endOfText) => f.Write(name,
+        "{\n  \"version\": \"1.0\",\n  \"truncation\": null,\n  \"padding\": null,\n  \"added_tokens\": [\n" +
+        $"    {{ \"id\": {endOfText}, \"content\": \"<|endoftext|>\", \"single_word\": false, \"special\": true }},\n" +
+        $"    {{ \"id\": {endOfText + 1}, \"content\": \"<|im_start|>\", \"single_word\": false, \"special\": true }}\n  ],\n" +
+        "  \"normalizer\": { \"type\": \"NFC\" },\n  \"model\": { \"type\": \"BPE\", \"vocab\": { \"a\": 0 } }\n}");
+    var words35 = WordList(System.IO.Path.Combine("tokens", "zz-qwen3.5-words.json"), 248044);
+    var words3 = WordList(System.IO.Path.Combine("tokens", "tokenizer.json"), 151643);
+    f.Write(System.IO.Path.Combine("tokens", "notes.json"), "[1, 2, 3]");
+    Require(TokenizerFiles.FamilyOf(words35) == TextFamily.Qwen35 && TokenizerFiles.FamilyOf(words3) == TextFamily.Qwen3, "Qwen3.5's word list, and the older Qwen one.");
+    Require(TokenizerFiles.FamilyOf(P(System.IO.Path.Combine("tokens", "notes.json"))) == TextFamily.Unknown && TokenizerFiles.FamilyOf(P("nope.json")) == TextFamily.Unknown, "Other JSON, or no file, is unknown.");
+    Require(TokenizerFiles.FindFor(moss.NeedLlm, P("nothing-here"), P("tokens")) == words35, "Found by what it is, past a tokenizer.json of the wrong kind.");
+
+    // What it needs, row by row
+    var rows = PartDetective.Rows(krea, slot => slot == HelperSlot.Vae ? wanVae : qwen3);
+    Require(rows.Count == 2 && rows[0] is { State: NeedState.Ready, Wants: "the Qwen-Image VAE", PartId: "vae-qwen-image" } && rows[0].Detail.Contains("should work"),
+        $"Wan 2.1's VAE should work for Krea 2: {rows[0]}");
+    Require(rows[1] is { State: NeedState.Wrong, PartId: "qwen3vl-4b", Wants: "Qwen3-VL 4B" }, $"Plain Qwen3 4B isn't Qwen3-VL 4B: {rows[1]}");
+    rows = PartDetective.Rows(krea, slot => slot == HelperSlot.Vae ? qwenVae : qwen3vl);
+    Require(rows.All(r => r.State == NeedState.Ready) && !rows[0].Detail.Contains("should work"), "Krea 2 with its own pair is ready.");
+    string MossSlot(HelperSlot slot, string words) => slot switch { HelperSlot.Vae => flux2Vae, HelperSlot.Llm => qwen35, HelperSlot.Tokenizer => words, _ => "" };
+    rows = PartDetective.Rows(moss, slot => MossSlot(slot, words3));
+    Require(rows.Count == 3 && rows[2] is { Label: "Word list", State: NeedState.Wrong, PartId: TokenizerFiles.Qwen35Id } && rows[2].Detail.Contains("Qwen2.5 and Qwen3"),
+        $"The wrong word list is named: {rows[2]}");
+    Require(PartDetective.Rows(moss, slot => MossSlot(slot, ""))[2] is { State: NeedState.Missing, PartId: "qwen35-tokenizer" }, "A missing word list offers Get it.");
+    Require(PartDetective.Rows(moss, slot => MossSlot(slot, words35)).All(r => r.State == NeedState.Ready), "MOSS-Image with its three helper files is ready.");
+
+    // The service finds the word list (beside the text encoder, then in the folder); only MOSS gets one, as --tokenizer
+    var service = new ImageGenService { LlmPath = qwen35, TextEncodersFolder = P("tokens") };
+    Require(service.TokenizerPathFor(mossPath) == words35 && service.TokenizerPathFor(kreaPath) == "", "MOSS's word list is found; Krea 2 needs none.");
+    var args = PictureEngineHost.FileArguments(new PictureModelFiles(mossPath, true, flux2Vae, Llm: qwen35, Tokenizer: words35));
+    Require(string.Join(" ", args) == $"--diffusion-model {mossPath} --vae {flux2Vae} --llm {qwen35} --tokenizer {words35}", string.Join(" ", args));
+    Require(!PictureEngineHost.FileArguments(new PictureModelFiles(kreaPath, true, qwenVae, Llm: qwen3vl)).Contains("--tokenizer"), "No word list, no --tokenizer.");
+
+    // The online helper saves the word list under a name of its own
+    var helperWords = TalkBuddyOnline.Services.HelperFiles.Find(TokenizerFiles.Qwen35Id)!;
+    Require(helperWords.SaveAs == TokenizerFiles.Qwen35FileName && helperWords.SaveAs.EndsWith(".json") && helperWords.SizeText == "about 20 MB", "qwen3.5-tokenizer.json, about 20 MB.");
 });
 Check("The Lightbox picks helper files by what they are, and offers Get it only when the online helper may fetch them", () =>
 {
@@ -1368,7 +1448,7 @@ Check("The online helper knows every helper file TalkBuddy can ask for, and read
     Require(TalkBuddyOnline.Services.HelperFiles.All.Count == PartDetective.DownloadIds.Count, "Both lists should hold the same files.");
     foreach (var family in Enum.GetValues<VaeFamily>())
         if (PartDetective.VaeId(family, false) is { } a) Require(PartDetective.DownloadIds.Contains(a), a);
-    foreach (var need in new TextNeed[] { new(TextFamily.Qwen3, 2560), new(TextFamily.Qwen3, 4096), new(TextFamily.Qwen25Vl, 3584), new(TextFamily.Mistral, 5120), new(TextFamily.Umt5) })
+    foreach (var need in new TextNeed[] { new(TextFamily.Qwen3, 2560), new(TextFamily.Qwen3, 4096), new(TextFamily.Qwen25Vl, 3584), new(TextFamily.Mistral, 5120), new(TextFamily.Umt5), new(TextFamily.Qwen3Vl, 2560), new(TextFamily.Qwen35, 4096) })
         Require(PartDetective.TextId(need) is { } t && PartDetective.DownloadIds.Contains(t), $"{need}");
     var (files, forModel) = TalkBuddyOnline.Services.HelperFiles.FromArgs(["--get", "vae-flux2, qwen3-4b,nope", "--for", "flux-2-klein-4b"]);
     Require(files.Select(x => x.Id).SequenceEqual(["vae-flux2", "qwen3-4b"]) && forModel == "flux-2-klein-4b", "Ids and the model name come through; unknown ids are dropped.");

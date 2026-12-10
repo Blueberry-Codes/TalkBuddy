@@ -125,8 +125,11 @@ public partial class ImageGenWindow
             lines.Add("Everything it needs is here.");
         else
             lines.Add($"It needs {string.Join(" and ", rows.Select(r => r.Wants))}.");
+        // Krea 2 and MOSS-Image came after the classic engine's last update; it can't load them.
+        if (info.Arch is ModelArch.Krea2 or ModelArch.Moss && !_imgGen.UseEngine)
+            lines.Add($"Note: {(info.Arch == ModelArch.Krea2 ? "Krea 2" : "MOSS-Image")} needs the built-in picture engine. The classic engine is on in Settings > Pictures, and it doesn't know this kind of model.");
         // GGUF picture models are only experimentally supported by the classic engine.
-        if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine)
+        else if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine)
             lines.Add("Note: the classic engine's GGUF support is experimental. If it won't load, use the model's .safetensors version, or the built-in picture engine.");
         ModelReqLabel.Text = string.Join("\n", lines);
         RenderNeedRows(rows, Path.GetFileNameWithoutExtension(_selectedModelFile));
@@ -139,6 +142,7 @@ public partial class ImageGenWindow
         HelperSlot.ClipL => _imgGen.ClipLPath,
         HelperSlot.ClipG => _imgGen.ClipGPath,
         HelperSlot.T5 => _imgGen.T5xxlPath,
+        HelperSlot.Tokenizer => SelectedImageModelPath() is { } model ? _imgGen.TokenizerPathFor(model) : "",
         _ => "",
     };
 

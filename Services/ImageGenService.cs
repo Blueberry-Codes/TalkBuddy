@@ -53,6 +53,7 @@ public class ImageGenService : IDisposable
     private string? _loadedT5xxlPath;
     private string? _loadedLlmPath;
     private string? _loadedControlNetPath;
+    private string? _loadedTokenizerPath;
     private EventHandler<StableDiffusionProgressEventArgs>? _progressHandler;
     private EventHandler<StableDiffusionLogEventArgs>?      _logHandler;
 
@@ -158,6 +159,22 @@ public class ImageGenService : IDisposable
     // LLM text encoder (sd.cpp --llm): required for Z-Image (Qwen3) and Qwen-Image (Qwen2.5-VL).
     public string LlmPath    { get; set; } = "";
 
+    /// <summary>The text encoders folder, where a word list (tokenizer.json) is looked for when the text encoder's own folder has none.</summary>
+    public string TextEncodersFolder { get; set; } = "";
+
+    /// <summary>
+    /// The word list the model's text encoder needs handed over separately (MOSS-Image's Qwen3.5), found beside
+    /// the chosen text encoder or in the text encoders folder; "" when the model needs none or there is none yet.
+    /// Only the built-in engine reads it.
+    /// </summary>
+    public string TokenizerPathFor(string modelPath)
+    {
+        var info = InspectModel(modelPath);
+        if (!info.NeedsTokenizer) return "";
+        var llmFolder = string.IsNullOrEmpty(LlmPath) ? "" : Path.GetDirectoryName(LlmPath);
+        return TokenizerFiles.FindFor(info.NeedLlm, llmFolder, TextEncodersFolder);
+    }
+
     // LoRA folder + active selections: applied per-generation, no model reload needed
     public string LoraFolder { get; set; } = "";
     public List<LoraSelection> ActiveLoras { get; set; } = [];
@@ -178,6 +195,7 @@ public class ImageGenService : IDisposable
         _loadedT5xxlPath       = null;
         _loadedLlmPath         = null;
         _loadedControlNetPath  = null;
+        _loadedTokenizerPath   = null;
     }
 
     public static readonly IReadOnlyList<string> SamplerNames =
@@ -799,8 +817,9 @@ public class ImageGenService : IDisposable
         // The engine always keeps weights in RAM and copies them to the card, at full speed when they fit;
         // it's only slower (and only worth saying so) when the model really doesn't fit.
         var offload = await Task.Run(() => ExceedsVram(fullPath), ct);
+        var tokenizer = TokenizerPathFor(fullPath);
         var files = new PictureModelFiles(fullPath, arch.IsDiffusionOnly, VaePath, ClipLPath, ClipGPath, T5xxlPath,
-            LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode);
+            LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode, Tokenizer: tokenizer);
         _engine ??= new PictureEngineHost();
         _engine.IdleReleaseSeconds = EngineIdleReleaseSeconds;
         await _engine.StartAsync(files, ct);
@@ -812,6 +831,7 @@ public class ImageGenService : IDisposable
         _loadedT5xxlPath      = T5xxlPath;
         _loadedLlmPath        = LlmPath;
         _loadedControlNetPath = ControlNetModelPath;
+        _loadedTokenizerPath  = tokenizer;
     }
 
     /// <summary>
@@ -829,6 +849,7 @@ public class ImageGenService : IDisposable
         ClipGPath           = In(s.TextEncodersFolder, s.LastClipGName);
         T5xxlPath           = In(s.TextEncodersFolder, s.LastT5xxlName);
         LlmPath             = In(s.TextEncodersFolder, s.LastLlmEncoderName);
+        TextEncodersFolder  = s.TextEncodersFolder;
         LoraFolder          = s.LoraModelsFolder;
         ActiveLoras         = s.ActiveLoras;
         ControlNetModelPath = "";
@@ -974,7 +995,8 @@ public class ImageGenService : IDisposable
         !IsModelLoaded || _loadedModelPath != fullPath || _loadedVaePath != VaePath
         || _loadedClipLPath != ClipLPath || _loadedClipGPath != ClipGPath
         || _loadedT5xxlPath != T5xxlPath || _loadedLlmPath != LlmPath
-        || _loadedControlNetPath != ControlNetModelPath;
+        || _loadedControlNetPath != ControlNetModelPath
+        || (UseEngine && _loadedTokenizerPath != TokenizerPathFor(fullPath));
 
     /// <summary>Clears the crash flag on a deliberate app exit (a native call may still be running then).</summary>
     public static void ClearCrashFlag() => DeleteCrashFlag();

@@ -14,7 +14,7 @@ Made for everyday people, including people who are new to computers or AI. Every
 
 **Show it things.** Attach PDFs, Word documents and text files to a chat, or drop or paste a picture and ask about it (with a chat model that can see).
 
-**Paint pictures in the Lightbox.** Describe a picture and paint it. Restyle a photo, erase or redraw part of it, or describe a change in words. "Make it bigger" makes a sharper copy twice or four times the size, and **Enhance** paints in real new detail as it does (fur, skin, leaves, fabric; it uses RelayVSR, which the helper can fetch). A soul can polish your description first, and it can paint right in the chat too: just ask, or type `/picture` and a description. Works with Stable Diffusion 1.5 and SDXL, FLUX.1 and FLUX.2, Z-Image, Qwen-Image, SD3 and more.
+**Paint pictures in the Lightbox.** Describe a picture and paint it. Restyle a photo, erase or redraw part of it, or describe a change in words. "Make it bigger" makes a sharper copy twice or four times the size, and **Enhance** paints in real new detail as it does (fur, skin, leaves, fabric; it uses RelayVSR, which the helper can fetch). A soul can polish your description first, and it can paint right in the chat too: just ask, or type `/picture` and a description. Works with Stable Diffusion 1.5 and SDXL, FLUX.1 and FLUX.2, Z-Image, Qwen-Image, Krea 2, MOSS-Image, SD3 and more.
 
 **Film short videos in the Video Studio.** Describe a scene, bring a picture to life, or give a first and a last picture and film what happens in between. "Keep going" makes a take longer, styles change the look, and any take can be saved as an MP4 that plays on phones and websites. Works with Wan 2.1 and 2.2, and LTX-2.3, which makes sound too.
 

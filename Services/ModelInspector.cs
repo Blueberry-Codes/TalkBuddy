@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
-public enum ModelArch { AllInOne, ZImage, CrossAttnDiT, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2 }
+public enum ModelArch { AllInOne, ZImage, CrossAttnDiT, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss }
 
 /// <summary>
 /// What a model file actually is and what companion files it needs, determined by
@@ -44,6 +44,12 @@ public sealed record ModelArchInfo(
     /// <summary>The language-model text encoder it needs (family and width), when it needs one.</summary>
     public TextNeed? NeedLlm { get; init; }
 
+    /// <summary>
+    /// Needs its text encoder's word list as a separate tokenizer.json (the engine's <c>--tokenizer</c>):
+    /// MOSS-Image, whose Qwen3.5 reads words the engine's built-in Qwen word list doesn't know.
+    /// </summary>
+    public bool NeedsTokenizer { get; init; }
+
     public static readonly ModelArchInfo Unknown =
         new(ModelArch.Unknown, false, false, false, false, false, false,
             "Unknown model", "couldn't read the model's header, will try standard loading");
@@ -70,11 +76,15 @@ public static class ModelInspector
     private const string SigSingleBlocks = "single_blocks";            // Flux
     private const string SigJointBlocks  = "joint_blocks";             // SD3
     private const string SigQwenImage    = "transformer_blocks";       // Qwen-Image (DiT)
+    private const string SigKrea2        = "txtfusion.";               // Krea 2 (its text fusion blocks read Qwen3-VL)
+    private const string SigMossVideoIn  = "video_embedder.";          // MOSS-Image (picture input; the layout came from video)
+    private const string SigMossShared   = "shared_block_modulation";  // MOSS-Image (one modulation shared by every layer)
 
     private struct Signals
     {
         public bool FirstStage, Conditioner, TextEncoders, Sdxl;
         public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage, Flux2;
+        public bool Krea2, MossVideoIn, MossShared;
     }
 
     /// <summary>Classify a model file by reading its tensor names. Never throws.</summary>
@@ -119,6 +129,18 @@ public static class ModelInspector
         // structurally-specific block layouts (Flux, SD3) BEFORE the generic adaLN
         // signal, since several DiT families use adaLN modulation internally.
         var needVae = !hasVae;
+
+        // Krea 2 and MOSS-Image have layouts of their own (no FLUX or SD blocks), so they can go first.
+        // Read from real files 2026-12-10: Krea 2's first layer takes 16 VAE channels (the Qwen-Image VAE,
+        // Wan 2.1's twin) and its text fusion is 2560 wide (Qwen3-VL 4B); MOSS takes 32 (the FLUX.2 VAE)
+        // and reads with Qwen3.5 9B, which needs its tokenizer.json beside it.
+        if (s.Krea2)
+            return new ModelArchInfo(ModelArch.Krea2, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", "the Qwen-Image VAE + Qwen3-VL 4B");
+        if (s.MossVideoIn && s.MossShared)
+            return new ModelArchInfo(ModelArch.Moss, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", "the FLUX.2 VAE + Qwen3.5 9B and its word list")
+            { NeedsTokenizer = true };
 
         // FLUX.2 (klein 4B/9B, dev) keeps FLUX's double/single blocks but conditions on an LLM
         // (Qwen3 for klein, Mistral Small for dev) and uses its own VAE, so test it first.
@@ -236,5 +258,8 @@ public static class ModelInspector
         if (key.Contains(SigSingleBlocks, ci)) s.SingleBlocks = true;
         if (key.Contains(SigJointBlocks,  ci)) s.JointBlocks  = true;
         if (key.Contains(SigQwenImage,    ci)) s.QwenImage    = true;
+        if (key.Contains(SigKrea2,        ci)) s.Krea2        = true;
+        if (key.Contains(SigMossVideoIn,  ci)) s.MossVideoIn  = true;
+        if (key.Contains(SigMossShared,   ci)) s.MossShared   = true;
     }
 }

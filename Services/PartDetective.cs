@@ -6,7 +6,7 @@ using System.Linq;
 namespace TalkBuddy.Services;
 
 /// <summary>What a file is for.</summary>
-public enum PartRole { Unknown, Painter, VideoPainter, AllInOne, Vae, TextEncoder, ClipVision, Style, VisionAddOn, AudioVae, Connectors }
+public enum PartRole { Unknown, Painter, VideoPainter, AllInOne, Vae, TextEncoder, ClipVision, Style, VisionAddOn, AudioVae, Connectors, WordList }
 
 /// <summary>
 /// VAE families, told apart by how many channels the VAE's sketches have (the first decoder layer's input):
@@ -17,10 +17,10 @@ public enum PartRole { Unknown, Painter, VideoPainter, AllInOne, Vae, TextEncode
 public enum VaeFamily { Unknown, Sd, Flux, Flux2, Wan21, Wan22, Hunyuan15, Ltx2, Other }
 
 /// <summary>Text encoder families, told apart by vocabulary size, width and a few telltale layers.</summary>
-public enum TextFamily { Unknown, ClipL, ClipG, T5, Umt5, ByT5, Qwen3, Qwen3Vl, Qwen25Vl, Mistral, Gemma, Gemma3, Gemma4, OtherLlm }
+public enum TextFamily { Unknown, ClipL, ClipG, T5, Umt5, ByT5, Qwen3, Qwen3Vl, Qwen25Vl, Mistral, Gemma, Gemma3, Gemma4, OtherLlm, Qwen35 }
 
-/// <summary>The helper-file slots the Lightbox and Video Studio fill.</summary>
-public enum HelperSlot { Vae, ClipL, ClipG, T5, Llm, ClipVision }
+/// <summary>The helper-file slots the Lightbox and Video Studio fill. Tokenizer is never chosen by hand: TalkBuddy finds it.</summary>
+public enum HelperSlot { Vae, ClipL, ClipG, T5, Llm, ClipVision, Tokenizer }
 
 /// <summary>How well a helper file fits a slot for a model.</summary>
 public enum Fit
@@ -112,7 +112,8 @@ public static class PartDetective
 
     private static bool IsPainter(ModelHeader h) =>
         h.Has("model.diffusion_model.") || h.Has("double_blocks.") || h.Has("joint_blocks.") || h.Has("input_blocks.")
-        || h.Has("transformer_blocks.") || h.Has("adaln_modulation") || h.Has("x_embedder.") || h.Has("cap_embedder.");
+        || h.Has("transformer_blocks.") || h.Has("adaln_modulation") || h.Has("x_embedder.") || h.Has("cap_embedder.")
+        || h.Has("txtfusion.") || (h.Has("video_embedder.") && h.Has("shared_block_modulation"));   // Krea 2, MOSS-Image
 
     /// <summary>"a Wan video model", "an LTX-2 video model"... when the file is a video model TalkBuddy knows; otherwise null.</summary>
     public static string? VideoFamilyOf(ModelHeader h)
@@ -166,10 +167,10 @@ public static class PartDetective
         {
             VaeFamily.Sd    => ("an SD 1.5 / SDXL VAE", "SD 1.5 and SDXL models (most have one built in)"),
             VaeFamily.Flux  => ("the FLUX.1 VAE", "FLUX.1, Z-Image and Chroma models"),
-            VaeFamily.Flux2 => ("the FLUX.2 VAE", "FLUX.2 klein and FLUX.2 dev models"),
-            VaeFamily.Wan21 when qwen && !wan => ("the Qwen-Image VAE", "Qwen-Image and Qwen-Image Edit models"),
+            VaeFamily.Flux2 => ("the FLUX.2 VAE", "FLUX.2 klein, FLUX.2 dev and MOSS-Image models"),
+            VaeFamily.Wan21 when qwen && !wan => ("the Qwen-Image VAE", "Qwen-Image, Qwen-Image Edit and Krea 2 models"),
             VaeFamily.Wan21 when wan          => ("the Wan 2.1 VAE", "Wan 2.1 video models, Wan 2.2's 14B models and LingBot"),
-            VaeFamily.Wan21 => ("the Wan 2.1 VAE or its twin, the Qwen-Image VAE", "Wan 2.1 video models, or Qwen-Image models"),
+            VaeFamily.Wan21 => ("the Wan 2.1 VAE or its twin, the Qwen-Image VAE", "Wan 2.1 video models, or Qwen-Image and Krea 2 models"),
             VaeFamily.Wan22 => ("the Wan 2.2 VAE", "Wan 2.2 TI2V 5B"),
             VaeFamily.Hunyuan15 => ("the HunyuanVideo 1.5 VAE", "HunyuanVideo 1.5 models"),
             VaeFamily.Ltx2  => ("an LTX-2 video VAE", "the LTX-2 video model of the same version and kind (dev or distilled)"),
@@ -205,6 +206,8 @@ public static class PartDetective
             return vocab >= 250_000 || basename.Contains("umt5") ? Text(TextFamily.Umt5, width) : Text(TextFamily.T5, width);
         if (arch == "qwen3") return Text(TextFamily.Qwen3, width);
         if (arch == "qwen3vl") return Text(TextFamily.Qwen3Vl, width);
+        if (arch == "qwen35") return Text(TextFamily.Qwen35, width);
+        if (arch == "qwen35moe") return Text(TextFamily.OtherLlm, width, "a Qwen3.5 language model (the mixture-of-experts kind)");
         if (arch == "qwen3vlmoe") return Text(TextFamily.OtherLlm, width, "a Qwen3-VL language model");
         if (arch.StartsWith("qwen2", StringComparison.Ordinal))
             return width == 3584 ? Text(TextFamily.Qwen25Vl, width) : Text(TextFamily.OtherLlm, width, "a Qwen2.5 language model");
@@ -256,6 +259,8 @@ public static class PartDetective
                 return width == 3584 ? Text(TextFamily.Qwen25Vl, width) with { HasVision = vision }
                                      : Text(TextFamily.OtherLlm, width, "a Qwen2.5 language model");
             }
+            // Qwen3.5's bigger vocabulary (248,320 words with its special ones; checked on Comfy-Org's copy 2026-12-10)
+            if (vocab is >= 248_000 and <= 248_400) return Text(TextFamily.Qwen35, width) with { HasVision = vision };
             if (vocab == 131_072) return Text(TextFamily.Mistral, width) with { HasVision = vision };
             if (vocab >= 256_000)
             {
@@ -279,7 +284,8 @@ public static class PartDetective
             TextFamily.T5    => ("the T5-XXL text encoder", "FLUX.1, Chroma and SD 3 models"),
             TextFamily.Umt5  => ("the UMT5-XXL text encoder", "Wan video models"),
             TextFamily.ByT5  => ("the byT5 glyph encoder", "HunyuanVideo 1.5 (it reads lettering in your description)"),
-            TextFamily.Qwen3Vl => (width == 2560 ? "Qwen3-VL 4B" : "a Qwen3-VL language model", width == 2560 ? "LingBot video models" : ""),
+            TextFamily.Qwen3Vl => (width == 2560 ? "Qwen3-VL 4B" : "a Qwen3-VL language model", width == 2560 ? "Krea 2 models and LingBot video models" : ""),
+            TextFamily.Qwen35 => (width == 4096 ? "Qwen3.5 9B" : "a Qwen3.5 language model", width == 4096 ? "MOSS-Image models (with its word list, tokenizer.json)" : ""),
             TextFamily.Gemma3 => (width == 3840 ? "Gemma 3 12B" : "a Gemma 3 language model", width == 3840 ? "LTX-2.3 video models" : ""),
             TextFamily.Gemma4 => (width == 3840 ? "Gemma 4 12B" : "a Gemma 4 language model", width == 3840 ? "LTX-2.5 video models (its own version, with the projection)" : ""),
             TextFamily.Qwen3 => (Qwen3Name(width), width switch
@@ -324,8 +330,8 @@ public static class PartDetective
         var vae = info.Arch switch
         {
             ModelArch.Flux or ModelArch.ZImage or ModelArch.Sd3 => VaeFamily.Flux,
-            ModelArch.Flux2 => VaeFamily.Flux2,
-            ModelArch.QwenImage or ModelArch.CrossAttnDiT => VaeFamily.Wan21,
+            ModelArch.Flux2 or ModelArch.Moss => VaeFamily.Flux2,
+            ModelArch.QwenImage or ModelArch.CrossAttnDiT or ModelArch.Krea2 => VaeFamily.Wan21,
             _ => VaeFamily.Unknown,
         };
         TextNeed? llm = info.Arch switch
@@ -334,6 +340,8 @@ public static class PartDetective
             ModelArch.Flux2 => new(TextFamily.Qwen3),
             ModelArch.QwenImage => new(TextFamily.Qwen25Vl, 3584),
             ModelArch.CrossAttnDiT => new(TextFamily.Qwen3),
+            ModelArch.Krea2 => new(TextFamily.Qwen3Vl, 2560),
+            ModelArch.Moss => new(TextFamily.Qwen35, 4096),
             _ => null,
         };
         if (h is null) return info with { NeedVae = vae, NeedLlm = llm };
@@ -343,6 +351,8 @@ public static class PartDetective
         {
             ModelArch.Flux or ModelArch.Flux2 or ModelArch.QwenImage => In("img_in.weight") / 4,   // 2x2 patches
             ModelArch.ZImage => In("x_embedder.weight") / 4,
+            ModelArch.Krea2 => In("first.weight") / 4,
+            ModelArch.Moss => In("video_embedder.weight") / 4,
             ModelArch.Sd3 => In("x_embedder.proj.weight"),
             _ => 0,
         };
@@ -382,6 +392,12 @@ public static class PartDetective
             case ModelArch.QwenImage when In("txt_in.weight") is > 0 and var w:
                 llm = new TextNeed(TextFamily.Qwen25Vl, (int)w);
                 break;
+            case ModelArch.Krea2 when In("layerwise_blocks.0.attn.wq.weight") is > 0 and var w:
+                llm = new TextNeed(TextFamily.Qwen3Vl, (int)w);   // its text fusion is as wide as the language model
+                break;
+            case ModelArch.Moss when In("text_embedder.proj.weight") is > 0 and var w:
+                llm = new TextNeed(TextFamily.Qwen35, (int)w);
+                break;
             case ModelArch.Flux when h.ShapeEndingWith("vector_in.in_layer.weight") is null:
                 // Chroma: FLUX.1's layout without the CLIP-L input
                 info = info with { NeedsClipL = false, Needs = "the FLUX.1 VAE + T5-XXL" };
@@ -396,6 +412,7 @@ public static class PartDetective
 
     public static Fit Check(HelperSlot slot, ModelArchInfo model, string path, out PartInfo part)
     {
+        if (slot == HelperSlot.Tokenizer) return TokenizerFiles.Check(model.NeedLlm, path, out part);
         part = Identify(path);
         if (!part.Known) return Fit.Unsure;
         var name = Path.GetFileName(path);
@@ -403,7 +420,7 @@ public static class PartDetective
         {
             case HelperSlot.Vae:
                 if (part.Role != PartRole.Vae) return Fit.Wrong;
-                return VaeFit(model.NeedVae, model.Arch == ModelArch.QwenImage, model.Arch == ModelArch.Sd3, part, name);
+                return VaeFit(model.NeedVae, UsesQwenImageVae(model), model.Arch == ModelArch.Sd3, part, name);
             case HelperSlot.ClipL: return part.Text == TextFamily.ClipL ? Fit.Right : Fit.Wrong;
             case HelperSlot.ClipG: return part.Text == TextFamily.ClipG ? Fit.Right : Fit.Wrong;
             case HelperSlot.T5:    return part.Text == TextFamily.T5 ? Fit.Right : Fit.Wrong;
@@ -414,6 +431,12 @@ public static class PartDetective
         }
         return Fit.Unsure;
     }
+
+    /// <summary>
+    /// Models that want the Qwen-Image VAE rather than its twin, the Wan 2.1 VAE: Qwen-Image itself, and Krea 2
+    /// (Comfy-Org ships Krea 2 with the very same qwen_image_vae file; the engine's docs say Wan 2.1's works too).
+    /// </summary>
+    public static bool UsesQwenImageVae(ModelArchInfo model) => model.Arch is ModelArch.QwenImage or ModelArch.Krea2;
 
     /// <summary>How a VAE fits a wanted family. Twins share a layout, so the name decides between them.</summary>
     public static Fit VaeFit(VaeFamily want, bool forQwenImage, bool forSd3, PartInfo part, string fileName)
@@ -472,6 +495,8 @@ public static class PartDetective
                         => item.Equals("ae.safetensors", StringComparison.OrdinalIgnoreCase) || item.StartsWith("ae.", StringComparison.OrdinalIgnoreCase) ? 10
                          : Has(item, "flux2", "flux.2", "wan", "qwen") ? 0 : Has(item, "flux", "z_image", "zimage") ? 8 : 0,
                     ModelArch.QwenImage => Has(item, "qwen") ? 10 : 0,
+                    ModelArch.Krea2 => Has(item, "qwen") ? 10 : Has(item, "wan2.1", "wan_2.1", "wan21") ? 6 : 0,
+                    ModelArch.Moss => Has(item, "flux2", "flux.2", "flux_2") ? 10 : 0,
                     ModelArch.CrossAttnDiT => Has(item, "wan2.1", "wan_2.1", "wan21") ? 10 : Has(item, "wan") && !Has(item, "2.2", "2_2") ? 6 : 0,
                     ModelArch.Sd3 => Has(item, "sd3") ? 10 : 0,
                     _ => 0,
@@ -484,6 +509,8 @@ public static class PartDetective
                     ModelArch.Flux2 => Has(item, "mistral") ? 10 : 0,
                     ModelArch.ZImage or ModelArch.CrossAttnDiT => Qwen3Size(item, "4b") ? 10 : Has(item, "qwen3", "qwen_3") ? 5 : 0,
                     ModelArch.QwenImage => Has(item, "qwen2.5", "qwen_2.5", "qwen25", "2.5-vl", "2.5_vl") ? 10 : 0,
+                    ModelArch.Krea2 => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "4b") ? 10 : 5) : 0,
+                    ModelArch.Moss => Has(item, "qwen3.5", "qwen3_5", "qwen35") ? (Has(item, "9b") ? 10 : 5) : 0,
                     _ => 0,
                 };
             case HelperSlot.ClipL:
@@ -563,8 +590,9 @@ public static class PartDetective
             });
         }
 
-        Add(model.NeedsVae, HelperSlot.Vae, "VAE", VaeWants(model), VaeId(model.NeedVae, model.Arch == ModelArch.QwenImage));
+        Add(model.NeedsVae, HelperSlot.Vae, "VAE", VaeWants(model), VaeId(model.NeedVae, UsesQwenImageVae(model)));
         Add(model.NeedsLlm, HelperSlot.Llm, "Text encoder", TextWants(model.NeedLlm), TextId(model.NeedLlm));
+        Add(model.NeedsTokenizer, HelperSlot.Tokenizer, "Word list", TokenizerFiles.Wants(model.NeedLlm), TokenizerFiles.DownloadId(model.NeedLlm));
         Add(model.NeedsClipL, HelperSlot.ClipL, "CLIP-L", "CLIP-L", "clip-l");
         Add(model.NeedsClipG, HelperSlot.ClipG, "CLIP-G", "CLIP-G", "clip-g");
         Add(model.NeedsT5, HelperSlot.T5, "T5-XXL", "T5-XXL", "t5xxl");
@@ -576,7 +604,7 @@ public static class PartDetective
         VaeFamily.Flux when model.Arch == ModelArch.Sd3 => "an SD 3 VAE",
         VaeFamily.Flux => "the FLUX.1 VAE (ae)",
         VaeFamily.Flux2 => "the FLUX.2 VAE",
-        VaeFamily.Wan21 when model.Arch == ModelArch.QwenImage => "the Qwen-Image VAE",
+        VaeFamily.Wan21 when UsesQwenImageVae(model) => "the Qwen-Image VAE",
         VaeFamily.Wan21 => "the Wan 2.1 VAE",
         VaeFamily.Wan22 => "the Wan 2.2 VAE",
         VaeFamily.Sd => "an SD VAE",
@@ -588,6 +616,8 @@ public static class PartDetective
         { Family: TextFamily.Qwen3, Width: > 0 } => Qwen3Name(need.Width),
         { Family: TextFamily.Qwen3 } => "a Qwen3 text encoder",
         { Family: TextFamily.Qwen25Vl } => "Qwen2.5-VL 7B",
+        { Family: TextFamily.Qwen3Vl, Width: 2560 } => "Qwen3-VL 4B",
+        { Family: TextFamily.Qwen35, Width: 4096 } => "Qwen3.5 9B",
         { Family: TextFamily.Mistral, Width: 5120 } => "Mistral Small (24B)",
         { Family: TextFamily.Umt5 } => "UMT5-XXL",
         _ => "a language-model text encoder",
@@ -602,6 +632,8 @@ public static class PartDetective
         "clip-l", "clip-g", "t5xxl", "umt5", "qwen3-4b", "qwen3-8b", "qwen25vl-7b", "mistral-small", "clip-vision-h",
         // video families (VideoModels): HunyuanVideo 1.5, LTX-2.3 (dev and distilled each have their own), LingBot
         "vae-hunyuan15", "byt5-glyph", "gemma3-12b", "qwen3vl-4b",
+        // Krea 2 uses qwen3vl-4b and vae-qwen-image; MOSS-Image its own Qwen3.5 9B and that model's word list
+        "qwen35-9b", TokenizerFiles.Qwen35Id,
         "ltx23-vae-distilled", "ltx23-vae-dev", "ltx23-connectors-distilled", "ltx23-connectors-dev", "ltx23-audio-vae",
         // Make it bigger (PictureUpscaler) and Enhance (PictureEnhancer)
         PictureUpscaler.DownloadId, PictureEnhancer.ModelId, PictureEnhancer.VaeId,
@@ -623,6 +655,8 @@ public static class PartDetective
         { Family: TextFamily.Qwen25Vl } => "qwen25vl-7b",
         { Family: TextFamily.Mistral, Width: 5120 } => "mistral-small",
         { Family: TextFamily.Umt5 } => "umt5",
+        { Family: TextFamily.Qwen3Vl, Width: 2560 } => "qwen3vl-4b",
+        { Family: TextFamily.Qwen35, Width: 4096 } => "qwen35-9b",
         _ => null,
     };
 }

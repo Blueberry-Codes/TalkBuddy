@@ -29,7 +29,8 @@ public sealed record PictureModelFiles(
     string ClipVision = "",       // Wan 2.1 14B picture-to-video models
     string HighNoiseModel = "",   // Wan 2.2 14B: the high noise half (ModelPath is the low noise half)
     string EmbeddingsConnectors = "",   // LTX-2.3: the text connectors between Gemma and the model
-    string AudioVae = "");              // LTX-2: its sound VAE, so clips come with sound (an AVI)
+    string AudioVae = "",               // LTX-2: its sound VAE, so clips come with sound (an AVI)
+    string Tokenizer = "");             // MOSS-Image: Qwen3.5's word list (tokenizer.json), which the engine doesn't know by heart
 
 /// <summary>
 /// The built-in picture engine: stable-diffusion.cpp's <c>sd-server</c>, started and owned by TalkBuddy,
@@ -118,19 +119,8 @@ public sealed class PictureEngineHost : IDisposable
 
         Port = EngineHost.FreePort();
         var args = new List<string> { "--listen-ip", "127.0.0.1", "--listen-port", Port.ToString() };
-        args.AddRange(files.DiffusionOnly ? ["--diffusion-model", files.ModelPath] : ["-m", files.ModelPath]);
+        args.AddRange(FileArguments(files));
         void Opt(string flag, string value) { if (!string.IsNullOrEmpty(value)) { args.Add(flag); args.Add(value); } }
-        Opt("--vae", files.Vae);
-        Opt("--clip_l", files.ClipL);
-        Opt("--clip_g", files.ClipG);
-        Opt("--t5xxl", files.T5xxl);
-        Opt("--llm", files.Llm);
-        Opt("--control-net", files.ControlNet);
-        Opt("--clip_vision", files.ClipVision);
-        Opt("--high-noise-diffusion-model", files.HighNoiseModel);
-        Opt("--embeddings-connectors", files.EmbeddingsConnectors);
-        Opt("--audio-vae", files.AudioVae);
-        if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
         // Weights live in RAM and are copied onto the graphics card as needed; the engine keeps those copies
         // while it runs, so a model that fits loses nothing. When the card is shared (a resident chat model,
         // a game), this was 1.5 to 1.8x faster than letting --auto-fit stream from the model file
@@ -200,6 +190,27 @@ public sealed class PictureEngineHost : IDisposable
         }
         Files = files;
         WriteLogFile();
+    }
+
+    /// <summary>The engine options that name the model's files (the model, its VAE, encoders, word list...).</summary>
+    internal static List<string> FileArguments(PictureModelFiles files)
+    {
+        var args = new List<string>();
+        args.AddRange(files.DiffusionOnly ? ["--diffusion-model", files.ModelPath] : ["-m", files.ModelPath]);
+        void Opt(string flag, string value) { if (!string.IsNullOrEmpty(value)) { args.Add(flag); args.Add(value); } }
+        Opt("--vae", files.Vae);
+        Opt("--clip_l", files.ClipL);
+        Opt("--clip_g", files.ClipG);
+        Opt("--t5xxl", files.T5xxl);
+        Opt("--llm", files.Llm);
+        Opt("--control-net", files.ControlNet);
+        Opt("--clip_vision", files.ClipVision);
+        Opt("--high-noise-diffusion-model", files.HighNoiseModel);
+        Opt("--embeddings-connectors", files.EmbeddingsConnectors);
+        Opt("--audio-vae", files.AudioVae);
+        Opt("--tokenizer", files.Tokenizer);
+        if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
+        return args;
     }
 
     public void Stop()

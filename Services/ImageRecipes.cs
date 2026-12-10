@@ -53,6 +53,14 @@ public static class ImageRecipes
                 => new("Z-Image", 1024, 28, 4.0, "Euler", false),
             ModelArch.QwenImage
                 => new("Qwen-Image", 1024, 25, 2.5, "Euler", false),
+            // Krea 2 and MOSS-Image: the engine's own recipes (examples/server/recipes/krea2-*.json, moss-image-*.json);
+            // the engine sets their flow shift itself (1.15 and 5)
+            ModelArch.Krea2 when fast
+                => new("Krea 2 Turbo", 1024, 8, 1.0, "Euler", false),
+            ModelArch.Krea2
+                => new("Krea 2", 1024, 20, 3.5, "Euler", false),
+            ModelArch.Moss
+                => new("MOSS-Image", 1024, 20, 3.0, "Euler", false),
             _ => null,
         };
     }

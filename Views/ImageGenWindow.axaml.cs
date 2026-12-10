@@ -506,6 +506,7 @@ public partial class ImageGenWindow : Window
         _imgGen.ClipGPath = EncoderPath(_settings.LastClipGName);
         _imgGen.T5xxlPath = EncoderPath(_settings.LastT5xxlName);
         _imgGen.LlmPath   = EncoderPath(_settings.LastLlmEncoderName);
+        _imgGen.TextEncodersFolder = folder;   // where a word list (tokenizer.json) is found for MOSS-Image
 
         _loading = false;
     }

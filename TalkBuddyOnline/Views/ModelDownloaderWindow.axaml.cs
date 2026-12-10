@@ -225,6 +225,16 @@ public partial class ModelDownloaderWindow : Window
                     "This file claims to be a GGUF model but its content doesn't start with the GGUF format marker. Download cancelled for your safety.");
             return;
         }
+        if (ext.Equals(".json", StringComparison.OrdinalIgnoreCase))
+        {
+            // A word list (tokenizer.json): text that starts with '{' (after any byte-order mark or spaces)
+            int i = count >= 3 && header[0] == 0xEF && header[1] == 0xBB && header[2] == 0xBF ? 3 : 0;
+            while (i < count && header[i] is (byte)' ' or (byte)'\t' or (byte)'\r' or (byte)'\n') i++;
+            if (i >= count || header[i] != (byte)'{')
+                throw new InvalidOperationException(
+                    "This file claims to be a JSON file but its content isn't JSON. Download cancelled for your safety.");
+            return;
+        }
         if (ext.Equals(".safetensors", StringComparison.OrdinalIgnoreCase))
         {
             // Format: u64 little-endian JSON-header length, then '{'
@@ -606,7 +616,8 @@ public partial class ModelDownloaderWindow : Window
             throw new InvalidOperationException(
                 "The site returned a web page instead of a file (you may need to log in on the site first).");
 
-        var filename = ExtractFilename(response, url);
+        // A helper file with a name of its own (a word list is just "tokenizer.json" on the server)
+        var filename = _helper is { SaveAs.Length: > 0 } named ? named.SaveAs : ExtractFilename(response, url);
 
         // Block known-dangerous extensions regardless of what the user selected
         var ext = Path.GetExtension(filename);
@@ -614,7 +625,7 @@ public partial class ModelDownloaderWindow : Window
             throw new InvalidOperationException(
                 $"The server is sending a '{ext}' file, which is not a model format. Download cancelled for your safety.");
 
-        if (!_modelExtensions.Contains(ext) && !string.IsNullOrEmpty(ext))
+        if (!_modelExtensions.Contains(ext) && !string.IsNullOrEmpty(ext) && _helper is null)
             ShowLog($"Note: '{ext}' is an unusual extension for a model file. Continuing anyway.");
 
         var finalPath = Path.Combine(folder, filename);
