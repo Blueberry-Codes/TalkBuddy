@@ -24,6 +24,7 @@ public partial class MainWindow
             OpenClipRequested = path => OpenVideoStudio(path),
             AskAboutRequested = AskAboutPicture,
             MakeBiggerRequested = MakeAlbumPictureBigger,
+            EnhanceRequested = EnhanceAlbumPicture,
             AlbumChanged = () =>
             {
                 _imageStudio?.AlbumChangedElsewhere();
@@ -55,6 +56,13 @@ public partial class MainWindow
     {
         OpenImageStudio();
         if (_imageStudio is { IsClosed: false } studio) studio.MakeBiggerFromAlbum(path, factor);
+    }
+
+    /// <summary>The Album's "Enhance in the Lightbox": the picture in the Lightbox's Enhance tab, ready to choose a size.</summary>
+    private void EnhanceAlbumPicture(string path)
+    {
+        OpenImageStudio();
+        if (_imageStudio is { IsClosed: false } studio) studio.EnhanceFromAlbum(path);
     }
 
     /// <summary>"Ask about it": the picture goes into the message being written, and the chat comes forward.</summary>

@@ -16,6 +16,7 @@ public partial class ImageGenWindow
     private bool _enlarging;
     private CancellationTokenSource? _biggerCts;
     private int? _pendingBigger;   // the Album asked before the Lightbox had opened
+    private bool _pendingEnhance;  // the same, for the Album's Enhance
 
     /// <summary>The album file a picture on the print was saved as; null when it was never saved, or has gone since.</summary>
     private string? SavedFileOf(Avalonia.Media.Imaging.Bitmap? shown)
@@ -143,9 +144,30 @@ public partial class ImageGenWindow
         _ = MakeBiggerAsync(factor);
     }
 
+    /// <summary>
+    /// The Album's "Enhance in the Lightbox": the picture on the print, then in the Enhance tab with its sizes and
+    /// detail (or what Enhance still needs). Waits for the Lightbox to open.
+    /// </summary>
+    public void EnhanceFromAlbum(string path)
+    {
+        if (!_openedOnce) { _pendingAlbumPicture = path; _pendingEnhance = true; return; }
+        if (_busy || _enlarging) { ImgStatus.Text = "The Lightbox is busy. Enhance when it's done."; return; }
+        ShowAlbumPicture(path);
+        if (!ReferenceEquals(_lastBitmap, _createBitmap) || _createSavedPath != path) return;   // it didn't open
+        EnhanceFromAlbumDone = EnhanceShownPictureAsync(null);
+    }
+
+    /// <summary>Done when the Album's last Enhance has put its picture in the Enhance tab (the checks wait on it).</summary>
+    internal Task EnhanceFromAlbumDone { get; private set; } = Task.CompletedTask;
+
     /// <summary>Runs one waiting from before the Lightbox opened (called once it has).</summary>
     private void RunPendingBigger()
     {
+        if (_pendingEnhance)
+        {
+            _pendingEnhance = false;
+            if (_createSavedPath is { } saved) EnhanceFromAlbum(saved);
+        }
         if (_pendingBigger is not { } factor) return;
         _pendingBigger = null;
         if (_createSavedPath is { } path) MakeBiggerFromAlbum(path, factor);

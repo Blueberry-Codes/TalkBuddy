@@ -59,6 +59,8 @@ public partial class AlbumWindow : Window
     public Action<string>? AskAboutRequested { get; set; }
     /// <summary>"Make it bigger": the picture and how many times as big (2 or 4). The Lightbox does it.</summary>
     public Action<string, int>? MakeBiggerRequested { get; set; }
+    /// <summary>"Enhance in the Lightbox": the picture opens in the Lightbox's Enhance tab (bigger, with real new detail).</summary>
+    public Action<string>? EnhanceRequested { get; set; }
     /// <summary>A picture or clip went to the Recycle Bin: the Lightbox's and Video Studio's rails look again.</summary>
     public Action? AlbumChanged { get; set; }
     /// <summary>Moves a file to the Recycle Bin. The checks swap in a plain delete (never the real Recycle Bin).</summary>
@@ -356,6 +358,17 @@ public partial class AlbumWindow : Window
                 {
                     StatusText.Text = "Making it bigger in the Lightbox.";
                     bigger(item.Path, factor);
+                };
+                sub.Items.Add(m);
+            }
+            if (EnhanceRequested is { } enhance)
+            {
+                sub.Items.Add(new Separator());
+                var m = new MenuItem { Header = "With new detail: Enhance in the Lightbox…" };
+                m.Click += (_, _) =>
+                {
+                    StatusText.Text = "Opened in the Lightbox's Enhance tab.";
+                    enhance(item.Path);
                 };
                 sub.Items.Add(m);
             }

@@ -59,6 +59,9 @@ public static class PictureUpscaler
             return Directory.GetFiles(folder)
                 .Where(f => Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
                 .Where(f => !PictureEnhancer.IsRelayVsr(f))   // Enhance's model and VAE share the folder
+                // A file the detective knows as something else (a chat model, picture model, text encoder, VAE...) is no
+                // upscaler, whatever folder it's in; ESRGAN files are ones it doesn't know
+                .Where(f => !PartDetective.Identify(f).Known)
                 .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch { return []; }

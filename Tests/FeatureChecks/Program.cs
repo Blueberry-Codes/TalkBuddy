@@ -3315,6 +3315,13 @@ Check("Make it bigger: an upscaler makes a sharper copy in the album, twice or f
         File.WriteAllText(System.IO.Path.Combine(upFolder, "readme.txt"), "not an upscaler");
         Require(System.IO.Path.GetFileName(PictureUpscaler.Pick(settings)) == "RealESRGAN_x4plus.safetensors" && PictureUpscaler.Find(settings).Count == 2,
             "Real-ESRGAN x4plus is picked, the text file isn't listed.");
+        // A chat model or a VAE left in the folder is known as what it is, so it isn't offered as an upscaler
+        var strayChat = WriteGguf(System.IO.Path.Combine(upFolder, "Qwen3-4B-Q4_K_M.gguf"), [("general.architecture", "qwen3"), ("qwen3.block_count", 2), ("qwen3.embedding_length", 2560)],
+            ("token_embd.weight", [151936, 2560]), ("blk.0.attn_q.weight", [4096, 2560]));
+        var strayVae = WriteSafetensors(System.IO.Path.Combine(upFolder, "ae.safetensors"), ("decoder.conv_in.weight", new long[] { 512, 16, 3, 3 }));
+        Require(PartDetective.Identify(strayChat).Known && PartDetective.Identify(strayVae).Known && PictureUpscaler.Find(settings).Count == 2,
+            "A chat model and a VAE in the upscaler folder aren't listed: " + string.Join(", ", PictureUpscaler.Find(settings).Select(System.IO.Path.GetFileName)));
+        File.Delete(strayChat); File.Delete(strayVae);
         var menu = lightbox.BiggerMenu();
         Require((string?)Item(menu, "TwiceAsBigItem").Header == "Twice as big  ·  640 × 400" && (string?)Item(menu, "FourTimesAsBigItem").Header == "Four times as big  ·  1280 × 800",
             "The choices say the sizes they make.");
@@ -3567,6 +3574,30 @@ Check("Enhance: RelayVSR paints new detail into a bigger copy, found by its insi
         File.Move(WritePng(f, "banner.png", 2100, 40), huge);
         lightbox.ShowAlbumPicture(huge); Drain();
         Require(!lightbox.BiggerMenu().Items.OfType<MenuItem>().Any(i => i.Name?.StartsWith("Enhance") == true), "Over 2048 px across: no Enhance.");
+        File.Delete(huge);
+
+        // From the Album: right-click, Make it bigger, With new detail: the picture opens in the Enhance tab
+        var asked = new List<string>();
+        var album = new AlbumWindow(settings, () => { }, folder) { MakeBiggerRequested = (_, _) => { }, EnhanceRequested = asked.Add };
+        album.Show(); Drain();
+        Until(() => album.TileCount >= 1);
+        var albumMenu = album.GetVisualDescendants().OfType<Avalonia.Controls.Panel>().Select(p => p.ContextMenu).OfType<ContextMenu>().First();
+        var enhanceItem = albumMenu.Items.OfType<MenuItem>().Single(i => (string?)i.Header == "Make it bigger").Items.OfType<MenuItem>()
+            .Single(i => ((string?)i.Header)!.StartsWith("With new detail"));
+        enhanceItem.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent)); Drain();
+        Require(asked.Count == 1 && asked[0].EndsWith(".png"), "The Album asks for the picture to be enhanced.");
+        album.Close(); Drain();
+        Click(Find<AButton>(lightbox, "CreateModeBtn"));
+        lightbox.EnhanceFromAlbum(picture); Drain();
+        Pump(lightbox.EnhanceFromAlbumDone); Drain();
+        Require(Find<TextBlock>(lightbox, "EnhanceDockNote").IsVisible && (string?)Find<AButton>(lightbox, "GenerateBtn").Content == "Enhance",
+            "The picture waits in the Enhance tab for a size and a press.");
+        var waiting = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { });
+        waiting.EnhanceFromAlbum(picture);
+        waiting.Show(); Drain();
+        Pump(waiting.EnhanceFromAlbumDone); Drain();
+        Require(Find<TextBlock>(waiting, "EnhanceDockNote").IsVisible, "A request from before the Lightbox opened is shown once it has.");
+        waiting.Close(); Drain();
         if (args.Contains("--previews"))
         {
             WriteSafetensorsMeta(vae4, new() { ["format"] = "refvsr-flash-v1" }, T);

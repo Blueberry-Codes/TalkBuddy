@@ -223,7 +223,7 @@ public static class PartDetective
             int w = (int)h.MetaNumber("clip.text.embedding_length");
             return w == 768 ? Text(TextFamily.ClipL, w) : w == 1280 ? Text(TextFamily.ClipG, w) : null;
         }
-        return Text(TextFamily.OtherLlm, width, $"a {arch} language model");
+        return Text(TextFamily.OtherLlm, width, $"{("aeiou".Contains(char.ToLowerInvariant(arch.FirstOrDefault('x'))) ? "an" : "a")} {arch} language model");
     }
 
     private static PartInfo? IdentifySafetensorsText(ModelHeader h, string fileName)
