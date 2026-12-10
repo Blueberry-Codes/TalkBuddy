@@ -67,11 +67,17 @@ public sealed class EngineHost : IDisposable
         var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "Engine");
         // The packaged engine and the helper's installs: newest build first (see EngineChoice)
-        var candidates = EngineChoice.Ordered(Path.Combine(appDir, "engine"), root, exe, BuildNumber, KindRank).ToList();
+        var candidates = EngineChoice.Ordered(Path.Combine(appDir, "engine"), root, exe, BuildNumber, RankKind, Fit).ToList();
         candidates.Add(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData),
             "TalkBuddy", "Tools", "llama.cpp", exe));
         return candidates.FirstOrDefault(File.Exists);
     }
+
+    /// <summary>How well a build runs on this computer (see <see cref="EngineFit"/>): llama.cpp's names carry their CUDA version ("b12359-cuda13.5").</summary>
+    internal static int Fit(string name) => EngineFit.Tier(name, EngineFit.Current, EngineFit.CudaIn(name));
+
+    /// <summary>For the same build: CUDA first (the newest CUDA first), then Vulkan, then plain CPU.</summary>
+    internal static int RankKind(string name) => EngineFit.KindThenCuda(KindRank(name), EngineFit.CudaIn(name));
 
     /// <summary>For the same build: CUDA first, then Vulkan, then plain CPU.</summary>
     internal static int KindRank(string dir)

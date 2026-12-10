@@ -230,8 +230,9 @@ public static class GpuInfo
     }
 
     // Known integrated GPU name patterns: skip these in registry scan
-    private static bool IsIntegratedGpu(string name) =>
+    internal static bool IsIntegratedGpu(string name) =>
         string.IsNullOrEmpty(name) ||
+        IsAmdProcessorGraphics(name) ||
         name.Contains("Intel UHD",         StringComparison.OrdinalIgnoreCase) ||
         name.Contains("Intel Iris",        StringComparison.OrdinalIgnoreCase) ||
         name.Contains("Intel HD Graphics", StringComparison.OrdinalIgnoreCase) ||
@@ -239,6 +240,13 @@ public static class GpuInfo
         name.Contains("Intel(R) Iris",     StringComparison.OrdinalIgnoreCase) ||
         name.Contains("Microsoft Basic",   StringComparison.OrdinalIgnoreCase) ||
         name.Contains("RemoteFX",          StringComparison.OrdinalIgnoreCase);
+
+    // AMD's graphics built into Ryzen processors: "AMD Radeon(TM) Graphics", "AMD Radeon(TM) 780M Graphics",
+    // "AMD Radeon(TM) Vega 8 Graphics", "AMD Radeon R7 Graphics". Cards say RX, Pro or VII ("AMD Radeon RX 7800 XT").
+    private static bool IsAmdProcessorGraphics(string name) =>
+        name.Contains("Radeon", StringComparison.OrdinalIgnoreCase)
+        && name.TrimEnd().EndsWith("Graphics", StringComparison.OrdinalIgnoreCase)
+        && !System.Text.RegularExpressions.Regex.IsMatch(name, @"\b(RX|Pro|VII)\b", System.Text.RegularExpressions.RegexOptions.IgnoreCase);
 
     // ── Linux ─────────────────────────────────────────────────────────────────
 

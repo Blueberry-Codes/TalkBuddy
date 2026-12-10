@@ -83,11 +83,20 @@ public sealed class PictureEngineHost : IDisposable
         var appDir = Path.GetDirectoryName(Environment.ProcessPath) ?? AppContext.BaseDirectory;
         var root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "TalkBuddy", "PictureEngine");
         // The packaged engine and the helper's installs: newest build first (see EngineChoice)
-        return EngineChoice.Ordered(Path.Combine(appDir, "picture-engine"), root, ExeName, BuildNumber, KindRank).FirstOrDefault(File.Exists);
+        return EngineChoice.Ordered(Path.Combine(appDir, "picture-engine"), root, ExeName, BuildNumber, RankKind, Fit).FirstOrDefault(File.Exists);
     }
 
     /// <summary>True when TalkBuddy should paint with the built-in engine.</summary>
     public static bool ShouldUse(Models.AppSettings s) => !s.ClassicPictureEngine && FindServer() is not null;
+
+    /// <summary>stable-diffusion.cpp's one CUDA build, named "cuda12", is made with CUDA 12.8 (it has code for RTX 50 cards).</summary>
+    internal static readonly Version CudaBuild = new(12, 8);
+
+    /// <summary>How well a build runs on this computer (see <see cref="EngineFit"/>).</summary>
+    internal static int Fit(string name) => EngineFit.Tier(name, EngineFit.Current, EngineFit.CudaIn(name, CudaBuild));
+
+    /// <summary>For the same build: CUDA first (the newest CUDA first), then Vulkan, ROCm, CPU.</summary>
+    internal static int RankKind(string name) => EngineFit.KindThenCuda(KindRank(name), EngineFit.CudaIn(name, CudaBuild));
 
     internal static int KindRank(string dir)
     {

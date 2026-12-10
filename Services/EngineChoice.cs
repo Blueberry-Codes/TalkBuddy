@@ -29,11 +29,13 @@ public static class EngineChoice
 
     /// <summary>
     /// Every candidate program, best first: <paramref name="packaged"/> and each build folder under
-    /// <paramref name="installRoot"/> (skipping ones still unpacking), ranked by the engine's own
-    /// <paramref name="build"/> and <paramref name="kind"/> rules applied to the build name.
+    /// <paramref name="installRoot"/> (skipping ones still unpacking), ranked first by <paramref name="tier"/>
+    /// (how well the build runs on this computer, <see cref="EngineFit.Tier"/>: a newer build that can't use the
+    /// graphics card must not win), then by the engine's own <paramref name="build"/> and <paramref name="kind"/>
+    /// rules applied to the build name.
     /// </summary>
     public static IEnumerable<string> Ordered(string packaged, string installRoot, string exe,
-        Func<string, int> build, Func<string, int> kind)
+        Func<string, int> build, Func<string, int> kind, Func<string, int>? tier = null)
     {
         var all = new List<(string Dir, string Name, bool Packaged)> { (packaged, PackagedName(packaged), true) };
         try
@@ -44,7 +46,7 @@ public static class EngineChoice
                         all.Add((dir, Path.GetFileName(dir), false));
         }
         catch { }
-        return all.OrderByDescending(c => build(c.Name)).ThenBy(c => kind(c.Name))
+        return all.OrderBy(c => tier?.Invoke(c.Name) ?? 0).ThenByDescending(c => build(c.Name)).ThenBy(c => kind(c.Name))
                   .ThenByDescending(c => c.Packaged).ThenByDescending(c => FolderTime(c.Dir))
                   .Select(c => Path.Combine(c.Dir, exe));
     }

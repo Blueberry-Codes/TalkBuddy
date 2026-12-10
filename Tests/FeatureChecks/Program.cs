@@ -1535,9 +1535,11 @@ Check("Model and voice downloads are kept only when they match the checksum thei
                               TalkBuddyOnline.Services.VoiceInstaller.AccurateListening })
         Require(System.Text.RegularExpressions.Regex.IsMatch(f.Sha256, "^[0-9a-f]{64}$"), $"The {f.What} has a pinned SHA-256.");
 });
-Check("The newest engine build wins, whether it came in the package or from the helper", () =>
+Check("The newest engine build that runs on this computer wins, whether it came in the package or from the helper", () =>
 {
     var root = Path.Combine(Path.GetTempPath(), "tb-enginechoice-" + Guid.NewGuid().ToString("N"));
+    // Made-up computers (never this one): an RTX 40 card on a CUDA 13 driver to begin with
+    EngineFit.ForChecks = new EngineFit.Hardware(new Version(13, 5), 8.9, Amd: false);
     try
     {
         string Make(string dir, string? marker = null)
@@ -1547,7 +1549,7 @@ Check("The newest engine build wins, whether it came in the package or from the 
             return dir;
         }
         string Pick(string packaged, string installs) => Path.GetFileName(Path.GetDirectoryName(
-            EngineChoice.Ordered(packaged, installs, "sd-server.exe", PictureEngineHost.BuildNumber, PictureEngineHost.KindRank).First(File.Exists))!);
+            EngineChoice.Ordered(packaged, installs, "sd-server.exe", PictureEngineHost.BuildNumber, PictureEngineHost.RankKind, PictureEngineHost.Fit).First(File.Exists))!);
         var installs = Path.Combine(root, "PictureEngine");
         // The 1.0 package: no build.txt. Alone it is used (offline packages keep working)...
         var old = Make(Path.Combine(root, "app1", "picture-engine"));
@@ -1570,8 +1572,41 @@ Check("The newest engine build wins, whether it came in the package or from the 
             "An install is named by its folder.");
         Require(EngineHost.BuildNumber("b12359-cuda13.5") == 12359 && PictureEngineHost.BuildNumber("master-1206-baf0da0-cuda12") == 1206
             && PictureEngineHost.BuildNumber("") == 0, "Build numbers come from bare names too.");
+
+        // Several kinds side by side (a package with all of them, or installs from before a new card): what runs here comes first
+        Require(EngineFit.CudaIn("b12359-cuda13.5") == new Version(13, 5) && EngineFit.CudaIn("llama-b1-bin-win-cuda-12.4-x64") == new Version(12, 4)
+                && EngineFit.CudaIn("master-1206-baf0da0-cuda12", PictureEngineHost.CudaBuild) == new Version(12, 8)
+                && EngineFit.CudaIn("master-1206-baf0da0-cuda12") == new Version(12, 0) && EngineFit.CudaIn("b12359-vulkan") is null,
+            "A build's CUDA version comes from its name (stable-diffusion.cpp's bare cuda12 is 12.8).");
+        var chat = Path.Combine(root, "Engine");
+        string PickChat(params string[] installs)
+        {
+            foreach (var name in installs) { Directory.CreateDirectory(Path.Combine(chat, name)); File.WriteAllText(Path.Combine(chat, name, "llama-server.exe"), ""); }
+            var best = EngineChoice.Ordered(Path.Combine(root, "noapp", "engine"), chat, "llama-server.exe", EngineHost.BuildNumber, EngineHost.RankKind, EngineHost.Fit).First(File.Exists);
+            Directory.Delete(chat, true);
+            return Path.GetFileName(Path.GetDirectoryName(best))!;
+        }
+        Require(PickChat("b12500-cpu", "b12359-cuda13.5", "b12400-vulkan") == "b12359-cuda13.5", "NVIDIA card: an older CUDA build beats newer Vulkan and processor builds.");
+        Require(PickChat("b12500-cuda12.4", "b12500-cuda13.5") == "b12500-cuda13.5", "The same build: the newer CUDA first.");
+        EngineFit.ForChecks = new EngineFit.Hardware(new Version(13, 5), 12.0, Amd: false);   // an RTX 50 card
+        Require(PickChat("b12600-cuda12.4", "b12359-cuda13.5") == "b12359-cuda13.5", "RTX 50: a CUDA 12.4 build has no code for it, however new.");
+        Require(PictureEngineHost.Fit("master-1206-baf0da0-cuda12") == EngineFit.Native, "RTX 50: the picture engine's cuda12 (12.8) build runs.");
+        EngineFit.ForChecks = new EngineFit.Hardware(new Version(12, 6), 8.9, Amd: false);   // an older driver
+        Require(PickChat("b12600-cuda13.5", "b12359-cuda12.4") == "b12359-cuda12.4", "A CUDA 12 driver can't run a CUDA 13 build: the CUDA 12 one wins.");
+        Require(PickChat("b12600-cuda13.5", "b12359-vulkan") == "b12359-vulkan", "...and with no CUDA 12 build, Vulkan.");
+        EngineFit.ForChecks = new EngineFit.Hardware(null, 0, Amd: true);   // an AMD card
+        Require(PickChat("b12600-cuda13.5", "b12500-cpu", "b12359-vulkan") == "b12359-vulkan", "AMD card: Vulkan beats newer CUDA and processor builds.");
+        Require(PickChat("b12600-cuda13.5", "b12359-cpu") == "b12359-cpu", "...and with no Vulkan, the processor build beats CUDA.");
+        Require(PictureEngineHost.Fit("master-1206-baf0da0-rocm") == EngineFit.Native && PictureEngineHost.Fit("master-1206-baf0da0-cuda12") == EngineFit.WontRun,
+            "ROCm suits an AMD card; CUDA doesn't.");
+        EngineFit.ForChecks = new EngineFit.Hardware(null, 0, Amd: false);   // no graphics card the engines know
+        Require(PickChat("b12600-cuda13.5", "b12500-cpu", "b12359-vulkan") == "b12359-vulkan" && PictureEngineHost.Fit("master-1206-baf0da0-rocm") == EngineFit.WontRun,
+            "No NVIDIA or AMD card: Vulkan (most graphics have it), then the processor.");
+        Require(new[] { "AMD Radeon(TM) Graphics", "AMD Radeon(TM) 780M Graphics", "AMD Radeon(TM) Vega 8 Graphics", "AMD Radeon R7 Graphics", "Intel(R) UHD Graphics 770" }.All(GpuInfo.IsIntegratedGpu)
+                && !new[] { "AMD Radeon RX 7800 XT", "AMD Radeon Pro W7900", "AMD Radeon VII", "NVIDIA GeForce RTX 5070", "Intel(R) Arc(TM) A770 Graphics" }.Any(GpuInfo.IsIntegratedGpu),
+            "Graphics built into the processor (a Ryzen's Radeon Graphics too) isn't counted as a graphics card; cards are.");
     }
-    finally { try { Directory.Delete(root, true); } catch { } }
+    finally { EngineFit.ForChecks = null; try { Directory.Delete(root, true); } catch { } }
 });
 Check("open_file opens only files for viewing, and file names can't hide data streams", () =>
 {
