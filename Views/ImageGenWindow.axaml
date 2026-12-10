@@ -532,8 +532,8 @@
                             ToolTip.Tip="Blend in styles (LoRA)"
                             Content="styles" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="13" Foreground="{DynamicResource TextMuted}"/>
                     <Button x:Name="EnhanceBtn" Theme="{StaticResource HearthRow}" Padding="8,4" Click="EnhanceBtn_Click"
-                            ToolTip.Tip="Let the chat model expand your prompt into a detailed description, sized for the picture model (about 50 words for SD 1.5 and SDXL, up to 80 for newer models). Settings, Pictures chooses who writes it: the soul, or a neutral writer."
-                            Content="enhance" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="13" Foreground="{DynamicResource TextAccent}"/>
+                            ToolTip.Tip="Polish: let the chat model expand your prompt into a detailed description, sized for the picture model (about 50 words for SD 1.5 and SDXL, up to 80 for newer models). Settings, Pictures chooses who writes it: the soul, or a neutral writer."
+                            Content="polish" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="13" Foreground="{DynamicResource TextAccent}"/>
                     <TextBlock x:Name="ActiveLorasHint" IsVisible="False" Foreground="{DynamicResource TextAccent}" FontSize="12"
                                VerticalAlignment="Center" Margin="8,0,0,0" TextWrapping="Wrap"/>
                 </WrapPanel>

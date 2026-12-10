@@ -130,9 +130,12 @@ public partial class ChatBubble : UserControl
         UserText.IsVisible = hasWords || UserPicturesPanel.Children.Count == 0;
     }
 
+    // A chat picture opens in the picture viewer; a saved chat naming any other kind of file opens nothing
+    private static readonly HashSet<string> PictureTypes = new(StringComparer.OrdinalIgnoreCase) { ".png", ".jpg", ".jpeg", ".webp", ".bmp", ".gif" };
+
     private static void OpenFile(string path)
     {
-        if (!System.IO.File.Exists(path)) return;
+        if (!PictureTypes.Contains(System.IO.Path.GetExtension(path)) || !System.IO.File.Exists(path)) return;
         try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(path) { UseShellExecute = true }); }
         catch { }
     }

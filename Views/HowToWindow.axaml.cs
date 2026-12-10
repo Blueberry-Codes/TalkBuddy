@@ -438,7 +438,7 @@ public partial class HowToWindow : Window
             • "Painting with" at the top shows the picture model. Click it to choose one or see what it needs.
             • "Video" at the top right opens the Video Studio.
             • "Simple" at the top left hides the Advanced options for a cleaner screen.
-            • Under the prompt: "history," "keep prompt," "library," "styles" and "enhance." Beside it: Advanced (size, sampler, seed and more) and Develop.
+            • Under the prompt: "history," "keep prompt," "library," "styles" and "polish." Beside it: Advanced (size, sampler, seed and more) and Develop.
 
             Under a finished picture: "Edit this picture," "Bring to life" (the Video Studio opens with the picture) and "Ask about it" (the picture goes into your chat message). After an edit: "Show before," "Edit this result," "Bring to life" and "Ask about it." The floppy disk on the print saves a copy somewhere else.
 
@@ -481,7 +481,7 @@ public partial class HowToWindow : Window
             Tips:
             • Describe lighting, mood and style, not just the subject. With an older SD 1.5 or SDXL model, keep it to about 50 words with the subject first; see "How Long Should a Description Be?"
             • Click Develop again for a different picture each time (as long as the seed is -1, as it starts).
-            • "enhance" lets the chat model expand a short description first. See "Prompt Enhancement."
+            • "polish" lets the chat model expand a short description first. See "Prompt Enhancement."
             • "history" brings back prompts you've used ("Use this prompt"); "keep prompt" saves this one to your "library," where you can mark favourites.
             """),
 
@@ -579,7 +579,7 @@ public partial class HowToWindow : Window
 
             Where it's used:
             • /picture in chat: the finished picture shows your words, and under them the description it was painted from.
-            • The Lightbox: the "enhance" button under the prompt rewrites what's in the box when you click it. It follows the same setting: the soul when it's "By the soul," otherwise the neutral writer (even when the setting is Off, because clicking the button is asking for it). The new description goes into the box, so you can read it, change anything, then Develop. If you type in the box while it's being written, your version is kept.
+            • The Lightbox: the "polish" button under the prompt rewrites what's in the box when you click it. It follows the same setting: the soul when it's "By the soul," otherwise the neutral writer (even when the setting is Off, because clicking the button is asking for it). The new description goes into the box, so you can read it, change anything, then Develop. If you type in the box while it's being written, your version is kept.
             • The Video Studio: see below.
 
             The length suits the picture model: about 50 words for older Stable Diffusion 1.5 and SDXL models, with the most important things first, and up to 80 for newer ones such as FLUX, Z-Image and Qwen-Image. If a description for an older model runs long, TalkBuddy ends it at the last sentence that fits. "How Long Should a Description Be?" explains why.
@@ -591,7 +591,7 @@ public partial class HowToWindow : Window
 
             Each take shows the description it was filmed from, and "Reuse words" puts it back in the box so you can change it. Descriptions of 60 words or more count as already detailed and are filmed exactly as written, so your own long descriptions, or a reused one you've edited, are never rewritten again. Filming the same words again reuses the last description.
 
-            It needs a chat model. If the chat model is resting to make room for pictures or video, it wakes for a moment to write. If no chat model is loaded, or the chat model goes quiet for a minute (three minutes before its first word), TalkBuddy uses your own words and says so. To stop sooner, click "stop enhancing" in the Lightbox (your words stay in the box), or Stop in chat or the Video Studio.
+            It needs a chat model. If the chat model is resting to make room for pictures or video, it wakes for a moment to write. If no chat model is loaded, or the chat model goes quiet for a minute (three minutes before its first word), TalkBuddy uses your own words and says so. To stop sooner, click "stop polishing" in the Lightbox (your words stay in the box), or Stop in chat or the Video Studio.
             """),
 
         ["How Long Should a Description Be?"] = new("How Long Should a Description Be?",
@@ -607,7 +607,7 @@ public partial class HowToWindow : Window
             What this means for you
             • With an SD 1.5 or SDXL model, keep to about 50 words and put the most important things first: "a red fox asleep in fresh snow, soft dawn light, pine forest," not a sentence about the light before you get to the fox.
             • With newer picture models and with video, write as much as you like. For video, describe how everything looks, then what happens, in order.
-            • Prompt enhancement does this for you: about 50 words for SD 1.5 and SDXL, up to 80 for newer picture models, and 80 to 120 for video. TalkBuddy works out which kind of model you have from the file itself, and after "enhance" the Lightbox says when a model reads only about 50 words.
+            • Prompt enhancement does this for you: about 50 words for SD 1.5 and SDXL, up to 80 for newer picture models, and 80 to 120 for video. TalkBuddy works out which kind of model you have from the file itself, and after "polish" the Lightbox says when a model reads only about 50 words.
 
             Too many things, not too many words
             Even models that read long descriptions get confused by too many separate things: several people or animals, lots of colours to place, or more actions than a clip of a few seconds can hold. Details then land on the wrong thing (the red hat ends up on the wrong person) or get left out. More words about one subject help; more subjects make it harder. For a short clip, one or two actions is plenty.

@@ -351,7 +351,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// The Lightbox's "enhance" button: rewrites its prompt for the chosen picture model's length. The soul writes when
+    /// The Lightbox's "polish" button (EnhanceBtn): rewrites its prompt for the chosen picture model's length. The soul writes when
     /// Settings say "By the soul", otherwise the neutral writer (clicking the button is asking for it, so Off still
     /// writes). A chat model the Lightbox rested for a picture wakes for it, after the Lightbox's picture engine lets
     /// go of the card. Writer is the soul's name, or null for the neutral writer. Never throws except when cancelled.

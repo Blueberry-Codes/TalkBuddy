@@ -1471,7 +1471,7 @@ Check("The newest engine build wins, whether it came in the package or from the 
         Make(Path.Combine(installs, "master-1206-baf0da0-cuda12"));
         Make(Path.Combine(installs, "master-1300-aaaaaaa-cuda12.installing-1"));
         Require(Pick(old, installs) == "master-1206-baf0da0-cuda12", "The helper's install wins over an unmarked package; one still unpacking is skipped.");
-        // A 1.0.1 package names its build: newer than the install, it wins; the same build, the package wins
+        // A 1.1.0 package names its build: newer than the install, it wins; the same build, the package wins
         Require(Pick(Make(Path.Combine(root, "app2", "picture-engine"), "master-1300-bbbbbbb-cuda12"), installs) == "picture-engine",
             "A newer packaged build wins.");
         Require(Pick(Make(Path.Combine(root, "app3", "picture-engine"), "master-1206-baf0da0-cuda12"), installs) == "picture-engine",
@@ -2358,7 +2358,7 @@ Check("Menu commands typed in full run (even with no chat model), and pinning a 
     main.Close(); Drain();
 });
 
-Check("The Lightbox's enhance follows Settings and the picture model: soul or neutral writer, 50 words for SDXL", () =>
+Check("The Lightbox's polish button follows Settings and the picture model: soul or neutral writer, 50 words for SDXL", () =>
 {
     using var f = new Fixture();
     var models = System.IO.Path.Combine(f.Root, "Pictures"); Directory.CreateDirectory(models);
@@ -2399,7 +2399,7 @@ Check("The Lightbox's enhance follows Settings and the picture model: soul or ne
     backend.Fail = true;
     prompt.Text = "a cabin in the woods";
     Enhance();
-    Require(prompt.Text == "a cabin in the woods" && status.Text!.StartsWith("Couldn't enhance"), "A failed rewrite keeps the person's words: " + status.Text);
+    Require(prompt.Text == "a cabin in the woods" && status.Text!.StartsWith("Couldn't polish"), "A failed rewrite keeps the person's words: " + status.Text);
     Require(Find<AButton>(studio, "EnhanceBtn").IsEnabled
         && (bool)typeof(MainWindow).GetProperty("ModelIsFree", BindingFlags.NonPublic | BindingFlags.Instance)!.GetValue(main)!,
         "Chat and enhance are free again afterwards.");
@@ -2482,11 +2482,11 @@ Check("A description may take as long as it needs while words keep coming, and g
     prompt.Text = "a fox asleep in the snow";
     Click(enhance);
     Until(() => chat.SendCount == 1);
-    Require(enhance.IsEffectivelyEnabled && enhance.Content as string == "stop enhancing", $"While it writes, the button stops it: {enhance.Content}.");
+    Require(enhance.IsEffectivelyEnabled && enhance.Content as string == "stop polishing", $"While it writes, the button stops it: {enhance.Content}.");
     Click(enhance);
     Until(() => !(bool)GetField(studio, "_enhancing")!);
     var status = Find<TextBlock>(studio, "ImgStatus").Text ?? "";
-    Require(prompt.Text == "a fox asleep in the snow" && status.StartsWith("Enhancement stopped") && enhance.Content as string == "enhance",
+    Require(prompt.Text == "a fox asleep in the snow" && status.StartsWith("Polishing stopped") && enhance.Content as string == "polish",
         $"Stopped: the person's words stay. {status}");
     main.Close(); Drain();
 });

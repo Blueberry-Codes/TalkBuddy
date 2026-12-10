@@ -54,7 +54,7 @@ public partial class ImageGenWindow : Window
     public void AlbumChangedElsewhere() { if (!IsClosed) RefreshAlbum(); }
 
     /// <summary>
-    /// "enhance": the main window rewrites the prompt with the chat model and the soul (Settings > Pictures), sized for
+    /// "polish" (EnhanceBtn, prompt enhancement; not the Enhance tab): the main window rewrites the prompt with the chat model and the soul (Settings > Pictures), sized for
     /// the picture model. Gets the prompt, the model's make-up and a progress line; gives the text, the soul's name
     /// (null for the neutral writer) and, when nothing was written, why.
     /// </summary>
@@ -1113,19 +1113,19 @@ public partial class ImageGenWindow : Window
         }
         if (_chatBusy() || IsUsingInference)
         {
-            ImgStatus.Text = "Finish the current model operation before enhancing a prompt. You can still browse the options.";
+            ImgStatus.Text = "Finish the current model operation before polishing a prompt. You can still browse the options.";
             return;
         }
         if (EnhanceRequested is not { } enhance)
         {
-            ImgStatus.Text = "Enhance works when the Lightbox is opened from TalkBuddy's chat window.";
+            ImgStatus.Text = "Polish works when the Lightbox is opened from TalkBuddy's chat window.";
             return;
         }
 
         var current = PromptBox.Text?.Trim() ?? "";
         if (string.IsNullOrEmpty(current))
         {
-            ImgStatus.Text = "Type a prompt first, then enhance.";
+            ImgStatus.Text = "Type a prompt first, then polish.";
             return;
         }
         var modelPath = SelectedImageModelPath();
@@ -1137,7 +1137,7 @@ public partial class ImageGenWindow : Window
         _enhancing = true;
         InferenceStateChanged?.Invoke();
         RefreshChatAvailability();
-        EnhanceBtn.Content   = "stop enhancing";
+        EnhanceBtn.Content   = "stop polishing";
         ImgStatus.Text       = "Writing a detailed description…";
         LastSeedLabel.IsVisible = false;
         void Stage(string line) => Dispatcher.UIThread.Post(() => { if (_enhancing) ImgStatus.Text = line; });
@@ -1146,7 +1146,7 @@ public partial class ImageGenWindow : Window
         {
             var (text, writer, note) = await enhance(current, arch, Stage, ct);
             if (text is null)
-                ImgStatus.Text = $"Couldn't enhance the prompt: {note ?? "nothing came back"}. Your own words are still in the box.";
+                ImgStatus.Text = $"Couldn't polish the prompt: {note ?? "nothing came back"}. Your own words are still in the box.";
             else if ((PromptBox.Text?.Trim() ?? "") != current)
                 ImgStatus.Text = "You changed the prompt while it was being rewritten, so your version was kept.";
             else
@@ -1155,12 +1155,12 @@ public partial class ImageGenWindow : Window
                 ImgStatus.Text = EnhancedStatus(writer, text, MainWindow.PictureWordLimit(arch));
             }
         }
-        catch (OperationCanceledException) { ImgStatus.Text = "Enhancement stopped. Your own words are still in the box."; }
-        catch (Exception ex)               { ImgStatus.Text = $"Enhance error: {ex.Message}"; }
+        catch (OperationCanceledException) { ImgStatus.Text = "Polishing stopped. Your own words are still in the box."; }
+        catch (Exception ex)               { ImgStatus.Text = $"Couldn't polish the prompt: {ex.Message}"; }
         finally
         {
             EnhanceBtn.IsEnabled = true;
-            EnhanceBtn.Content   = "enhance";
+            EnhanceBtn.Content   = "polish";
             _enhanceCts?.Dispose();
             _enhanceCts = null;
             _enhancing = false;
@@ -1202,7 +1202,7 @@ public partial class ImageGenWindow : Window
         GenerateBtn.IsEnabled = _busy || (!chatBusy && !_enhancing && !_reloadingChat && !videoBusy && !_enlarging);
         EnhanceBtn.IsEnabled = _enhancing || (!chatBusy && !IsUsingInference && !videoBusy);   // while enhancing it stops
         if (chatBusy && !IsUsingInference)
-            ImgStatus.Text = "Chat is replying. You can browse options; generate or enhance after the reply finishes.";
+            ImgStatus.Text = "Chat is replying. You can browse options; generate or polish after the reply finishes.";
         else if (ImgStatus.Text?.StartsWith("Chat is replying.", StringComparison.Ordinal) == true)
             ImgStatus.Text = "Ready. Browsing options does not unload the chat model.";
     }
