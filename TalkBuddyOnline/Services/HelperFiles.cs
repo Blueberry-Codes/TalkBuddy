@@ -80,6 +80,13 @@ public static class HelperFiles
         // (66,857,836 bytes, checked 2026-11-29; the engine reads it, the 2x model's pixel-unshuffle layout it can't)
         new("esrgan-x4", "Real-ESRGAN upscaler", "makes pictures bigger with sharp detail",
             "Comfy-Org/Real-ESRGAN", "RealESRGAN_x4plus.safetensors", 0.067, HelperKind.Upscaler),
+
+        // "Enhance" (TalkBuddy's PictureEnhancer): RelayVSR four times, Apache-2.0, not gated. The model and the VAE made
+        // for it (5,164,179,952 and 127,759,784 bytes, checked 2026-12-09); both go in the upscalers folder.
+        new("relayvsr-x4", "RelayVSR (4x)", "paints real new detail into a picture as it makes it bigger (Enhance)",
+            "Comfy-Org/RelayVSR", "diffusion_models/relayvsr_x4_int8_convrot.safetensors", 5.16, HelperKind.Upscaler),
+        new("relayvsr-vae-x4", "RelayVSR flash VAE (4x)", "turns RelayVSR's work into pixels (Enhance)",
+            "Comfy-Org/RelayVSR", "vae/relayvsr_flash_vae_x4_fp32.safetensors", 0.128, HelperKind.Upscaler),
     ];
 
     public static HelperFile? Find(string id) =>

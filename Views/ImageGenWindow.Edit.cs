@@ -35,7 +35,10 @@ public partial class ImageGenWindow
 
     private bool PaintTool => _editTool == "Paint";
     private bool DescribeTool => _editTool == "Describe";
-    private string GenerateIdleLabel => _editMode ? "Apply edit" : "Develop";
+    private bool EnhanceTool => _editTool == "Enhance";
+    /// <summary>The Enhance tab is showing: no description, no Advanced sheet, RelayVSR does the work.</summary>
+    private bool InEnhanceTab => _editMode && EnhanceTool;
+    private string GenerateIdleLabel => !_editMode ? "Develop" : EnhanceTool ? "Enhance" : "Apply edit";
 
     private const string WholeHint =
         "Describe how the whole picture should look afterwards, for example: \"the same scene at night, moonlight, glowing windows\". Faces and small details can shift a little.";
@@ -57,7 +60,7 @@ public partial class ImageGenWindow
     /// <summary>Called from LoadControls while _loading is set.</summary>
     private void LoadEditControls()
     {
-        _editTool = _settings.ImageEditTool is "Paint" or "Describe" ? _settings.ImageEditTool : "Whole";
+        _editTool = _settings.ImageEditTool is "Paint" or "Describe" or "Enhance" ? _settings.ImageEditTool : "Whole";
         BrushSizeSlider.Value     = Math.Clamp(_settings.ImageBrushSize, 4, 80);
         MaskLayer.BrushRadius     = BrushSizeSlider.Value;
         FillMaskedCheck.IsChecked = _settings.ImageInpaintFill;
@@ -65,13 +68,19 @@ public partial class ImageGenWindow
         HighlightEditSizeChip();
     }
 
-    // ── Tool: Whole Photo / Paint an Area ─────────────────────────────────
+    // ── Tool: Restyle / Erase / Instruct / Enhance ────────────────────────
 
     private void EditToolBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (_busy || sender is not Button { Tag: string tool }) return;
+        SelectEditTool(tool);
+    }
+
+    /// <summary>Opens one of the tool tabs ("Whole", "Paint", "Describe" or "Enhance"), leaving Create if needed.</summary>
+    private void SelectEditTool(string tool)
+    {
         bool wasEditing = _editMode;
-        if (!_editMode) SetEditMode(true);   // the Restyle / Erase / Instruct tabs are the edit tools
+        if (!_editMode) SetEditMode(true);   // the Restyle / Erase / Instruct / Enhance tabs are the edit tools
         if (!_editMode || (wasEditing && tool == _editTool)) return;
         _editTool = tool;
         _settings.ImageEditTool = tool;
@@ -82,6 +91,10 @@ public partial class ImageGenWindow
             ImgStatus.Text = "Paint over the part to change. Right-click (or Eraser) removes paint.";
         else if (DescribeTool)
             ImgStatus.Text = "Type your instruction below, then press Apply edit.";
+        else if (EnhanceTool)
+            ImgStatus.Text = _editPhotoPath is null
+                ? "Choose a picture (or drop one on the frame), then press Enhance."
+                : "Choose the size, then press Enhance.";
     }
 
     private void ApplyEditToolUi()
@@ -90,15 +103,27 @@ public partial class ImageGenWindow
         WholePhotoToolBtn.Theme   = TabTheme(_editMode && _editTool == "Whole");
         PaintToolBtn.Theme        = TabTheme(_editMode && PaintTool);
         DescribeToolBtn.Theme     = TabTheme(_editMode && DescribeTool);
+        EnhanceToolBtn.Theme      = TabTheme(InEnhanceTab);
         PaintToolsPanel.IsVisible = PaintTool;
         StrengthPanel.IsVisible   = !DescribeTool;   // instruction edits redraw from the photo; no strength
-        StrengthTitle.Text        = PaintTool ? "How much to change the painted area" : "How much to change";
+        StrengthTitle.Text        = PaintTool ? "How much to change the painted area" : EnhanceTool ? "How much new detail" : "How much to change";
+        // Enhance reads no description: the box, its tools and the Advanced sheet step aside
+        PromptBox.IsVisible       = !InEnhanceTab;
+        PromptToolsRow.IsVisible  = !InEnhanceTab;
+        EnhanceDockNote.IsVisible = InEnhanceTab;
+        EnhanceSizePanel.IsVisible = EnhanceTool;
+        if (!_busy) GenerateBtn.Content = GenerateIdleLabel;
+        UpdateModeVisibility();
         UpdateEditHint();
-        // Each tool remembers its own strength: removals need much more freedom than restyles.
+        // Each tool remembers its own strength: removals need much more freedom than restyles. Enhance's slider is
+        // RelayVSR's own "detail", which goes up to all of it.
         _syncingStrength = true;
-        EditStrengthSlider.Value = Math.Clamp(PaintTool ? _settings.ImageInpaintStrength : _settings.ImageEditStrength, 0.1, 0.95);
+        EditStrengthSlider.Maximum = EnhanceTool ? 1.0 : 0.95;
+        EditStrengthSlider.Value = EnhanceTool ? Math.Clamp(_settings.ImageEnhanceDetail, 0.1, 1.0)
+            : Math.Clamp(PaintTool ? _settings.ImageInpaintStrength : _settings.ImageEditStrength, 0.1, 0.95);
         _syncingStrength = false;
         UpdateStrengthLabel();
+        RefreshEnhanceSizes();
     }
 
     private string? SelectedImageModelPath() =>
@@ -133,6 +158,8 @@ public partial class ImageGenWindow
     private void UpdateEditHint()
     {
         if (EditHintText is null) return;
+        EnhanceFilesPanel.IsVisible = false;
+        if (EnhanceTool) { UpdateEnhanceHint(); return; }
         var hint = DescribeTool ? DescribeHint : PaintTool ? PaintHint : WholeHint;
         if (DescribeTool && _selectedModelFile is { } name)
         {
@@ -207,11 +234,12 @@ public partial class ImageGenWindow
         _lastBitmap           = on ? _editBitmap : _createBitmap;
         SaveBtn.IsVisible     = _lastBitmap != null;
         LastSeedLabel.IsVisible = false;
-        ImgStatus.Text = on
-            ? _editPhotoPath is null
+        ImgStatus.Text = !on ? ""
+            : EnhanceTool
+                ? _editPhotoPath is null ? "Choose a picture (or drop one on the frame), then press Enhance." : "Choose the size, then press Enhance."
+            : _editPhotoPath is null
                 ? "Choose a photo (or drop one on the frame), describe how it should look, then press Apply edit."
-                : "Describe the change, then press Apply edit."
-            : "";
+                : "Describe the change, then press Apply edit.";
         RefreshImageView();
     }
 
@@ -328,8 +356,9 @@ public partial class ImageGenWindow
         ClearEditPhotoBtn.IsVisible = true;
         MaskLayer.Reset(size.Value.Width, size.Value.Height);   // a new photo always starts unpainted
         FitSizeToPhoto();
-        ImgStatus.Text = PaintTool
-            ? "Photo ready. Paint over the part to change, describe it, then press Apply edit."
+        RefreshEnhanceSizes();
+        ImgStatus.Text = PaintTool ? "Photo ready. Paint over the part to change, describe it, then press Apply edit."
+            : EnhanceTool ? "Picture ready. Choose the size, then press Enhance."
             : "Photo ready. Describe how it should look, then press Apply edit.";
         RefreshImageView();
         ReleaseUnused(oldPhoto);
@@ -388,13 +417,15 @@ public partial class ImageGenWindow
         UpdateStrengthLabel();
         if (_loading || _syncingStrength) return;
         var v = Math.Round(EditStrengthSlider.Value, 2);
-        if (PaintTool) _settings.ImageInpaintStrength = v; else _settings.ImageEditStrength = v;
+        if (EnhanceTool) _settings.ImageEnhanceDetail = v;
+        else if (PaintTool) _settings.ImageInpaintStrength = v;
+        else _settings.ImageEditStrength = v;
     }
 
     private void UpdateStrengthLabel()
     {
         var v = EditStrengthSlider.Value;
-        var word = v switch
+        var word = EnhanceTool ? v switch { < 0.35 => "Gentle", < 0.7 => "Medium", < 0.95 => "Strong", _ => "Full" } : v switch
         {
             < 0.3  => "Subtle",
             < 0.5  => "Light",
@@ -489,7 +520,7 @@ public partial class ImageGenWindow
             SourceImage.IsVisible      = hasPhoto;
             SourceImage.Opacity        = hasPhoto ? 0.45 : 0;
             ImagePlaceholder.IsVisible = !hasPhoto;
-            ImagePlaceholder.Text      = _editMode ? "Editing your photo…" : "Your picture will appear here";
+            ImagePlaceholder.Text      = InEnhanceTab ? "Enhancing your picture…" : _editMode ? "Editing your photo…" : "Your picture will appear here";
             BeforeAfterBadge.IsVisible = false;
             ResultActionBar.IsVisible  = false;
             MaskLayer.IsVisible        = false;
@@ -556,6 +587,9 @@ public partial class ImageGenWindow
         WholePhotoToolBtn.IsEnabled = !locked;
         PaintToolBtn.IsEnabled      = !locked;
         DescribeToolBtn.IsEnabled   = !locked;
+        EnhanceToolBtn.IsEnabled    = !locked;
+        EnhanceSizePanel.IsEnabled  = !locked;
+        EnhanceFilesPanel.IsEnabled = !locked;
         BrushSizeSlider.IsEnabled   = !locked;
         EraserBtn.IsEnabled         = !locked;
         FillMaskedCheck.IsEnabled   = !locked;

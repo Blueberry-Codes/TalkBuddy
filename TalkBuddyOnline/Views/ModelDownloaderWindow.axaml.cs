@@ -169,7 +169,7 @@ public partial class ModelDownloaderWindow : Window
         // Picture, video and helper files are often .gguf too, so the file name decides first.
         var name = Uri.UnescapeDataString(new Uri(url).Segments[^1]).ToLowerInvariant();
         bool Has(params string[] parts) => parts.Any(name.Contains);
-        if (Has("esrgan", "upscal", "4x-", "4x_", "_x4", "x4plus", "remacri", "ultrasharp", "superscale"))
+        if (Has("esrgan", "upscal", "4x-", "4x_", "_x4", "x4plus", "remacri", "ultrasharp", "superscale", "relayvsr"))
                                                                             RbUpscaler.IsChecked = true;
         else if (Has("vae"))                                                RbVae.IsChecked = true;
         // Styles before the model families: LoRA names usually carry their model's name too (flux_lora_..., wan21_..._lora)

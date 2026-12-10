@@ -3223,6 +3223,192 @@ Check("Make it bigger: an upscaler makes a sharper copy in the album, twice or f
     finally { PictureUpscaler.RunForChecks = null; }
 });
 
+Check("Enhance: RelayVSR paints new detail into a bigger copy, found by its insides, from its own tab or Make it bigger's menu", () =>
+{
+    using var f = new Fixture();
+    var folder = System.IO.Path.Combine(f.Root, "Album"); Directory.CreateDirectory(folder);
+    var models = System.IO.Path.Combine(f.Root, "Models", "Image"); Directory.CreateDirectory(models);
+    var vaes = System.IO.Path.Combine(f.Root, "Models", "VAE"); Directory.CreateDirectory(vaes);
+    var upFolder = System.IO.Path.Combine(f.Root, "Models", "Upscale"); Directory.CreateDirectory(upFolder);
+    var settings = new AppSettings { GenerationsFolder = folder, ImageModelsFolder = models, VaeModelsFolder = vaes };
+
+    // The real files' signatures (read from Comfy-Org/RelayVSR and lightx2v/RelayVSR_X2): "format", and "upscale_factor" in "config"
+    (string, long[]) T = ("blocks.0.cross_attn.k.weight", new long[] { 3072, 3072 });
+    var x4 = WriteSafetensorsMeta(System.IO.Path.Combine(upFolder, "dit-a.safetensors"), new() { ["format"] = "refvsr-wan-v1", ["config"] = "{\"patch_size\": [1, 2, 2]}" }, T);
+    var x2 = WriteSafetensorsMeta(System.IO.Path.Combine(upFolder, "dit-b.safetensors"), new() { ["format"] = "relayvsr-wan-x2-v1", ["config"] = "{\"upscale_factor\": 2}" }, T);
+    var vae4 = System.IO.Path.Combine(vaes, "flash-a.safetensors");
+    File.WriteAllBytes(System.IO.Path.Combine(upFolder, "RealESRGAN_x4plus.safetensors"), [1]);
+    Require(PictureEnhancer.Look(x4) == (PictureEnhancer.PartKind.Model, 4) && PictureEnhancer.Look(x2) == (PictureEnhancer.PartKind.Model, 2),
+        "The four-times model says no factor (so 4); the two-times one says 2.");
+    Require(PictureEnhancer.Look(System.IO.Path.Combine(upFolder, "RealESRGAN_x4plus.safetensors")).Kind == PictureEnhancer.PartKind.None
+            && PictureEnhancer.Look(WriteSafetensorsMeta(System.IO.Path.Combine(f.Root, "other.safetensors"), new() { ["format"] = "pt" }, T)).Kind == PictureEnhancer.PartKind.None,
+        "An ESRGAN upscaler and other safetensors aren't RelayVSR.");
+    Require(PictureEnhancer.Find(settings) is null && PictureEnhancer.MissingHalf(settings).Contains("VAE"), "Two models and no VAE: no pair, and the VAE is what's missing.");
+    WriteSafetensorsMeta(vae4, new() { ["format"] = "refvsr-flash-v1", ["config"] = "{\"condition_channels\": 48, \"upscale_factor\": 4}" }, T);
+    Require(PictureEnhancer.Find(settings) is { Scale: 4 } pair && pair.Model == x4 && pair.Vae == vae4, "The four-times model pairs with its VAE from the VAE folder.");
+    Require(PictureUpscaler.Find(settings).Select(System.IO.Path.GetFileName).SequenceEqual(["RealESRGAN_x4plus.safetensors"]),
+        "Make it bigger's upscaler list leaves RelayVSR out.");
+    File.Delete(x2);
+
+    // Sizes: results up to 4096 across; a picture too big for four times RelayVSR is shrunk first
+    Require(PictureEnhancer.Fits(1024, 768, 4) && !PictureEnhancer.Fits(1025, 10, 4) && PictureEnhancer.Fits(2048, 2048, 2) && !PictureEnhancer.Fits(2049, 1, 2),
+        "Four times up to 1024 px, twice up to 2048.");
+    Require(PictureEnhancer.InputSize(2048, 1536, 4) == (1024, 768) && PictureEnhancer.InputSize(501, 333, 4) == (501, 333) && PictureEnhancer.InputSize(2048, 1000, 2) == (2048, 1000),
+        "Only what wouldn't fit is shrunk.");
+    Require(PictureEnhancer.NeedBytes(4096, 4096) is > 13_000_000_000 and < 15_000_000_000 && PictureEnhancer.NeedBytes(2048, 2048) is > 8_000_000_000 and < 9_500_000_000,
+        "The memory estimate matches what the RTX 5070 used (14 GB and 8.8 GB).");
+
+    // Progress, from the engine's real lines
+    var lines = new[]
+    {
+        "[I] Detected model family: RelayVSR (relayvsr_x4_int8_convrot.safetensors) --- component_sources.cpp:66",
+        "[I] sampling started: method=euler, steps=1 --- sampling.cpp:59",
+        "[I] sample completed in 1.75 s --- executor.cpp:249",
+        "[I] relayvsr::decode completed in 597.79 ms --- executor.cpp:249",
+    };
+    var stages = lines.Select(PictureEnhancer.StageOf).ToList();
+    Require(stages.All(s => s is not null) && stages.Select(s => s!.Value.Fraction).Zip(stages.Skip(1).Select(s => s!.Value.Fraction)).All(p => p.First < p.Second),
+        "Each stage moves the bar on.");
+    Require(PictureEnhancer.StageOf("  |#########                                         |  201/1133 -   3.44GB/s\u001b[K") is null
+            && PictureEnhancer.StageOf("  |==================================================| 1/1 -   1.75s/it\u001b[K") is null
+            && PictureEnhancer.StageOf("[W] device memory precheck on CUDA0: need 1576.46 MB device") is null, "Bars and warnings don't.");
+    double crept = stages[1]!.Value.Fraction;
+    for (int i = 0; i < 20; i++) crept = PictureEnhancer.Creep(crept);   // ten seconds of sampling
+    Require(crept > 0.4 && crept < stages[2]!.Value.Fraction && Enumerable.Range(0, 500).Aggregate(crept, (c, _) => PictureEnhancer.Creep(c)) < stages[2]!.Value.Fraction
+            && PictureEnhancer.Creep(0.03) == 0.03 && PictureEnhancer.Creep(0.7) == 0.7,
+        "While it samples the bar creeps on, never past where sampling ends; otherwise it waits for the engine.");
+    Require(PictureEnhancer.Script.Contains("image::load(input_path, channels = 3)") && PictureEnhancer.Script.Contains("detail = detail") && !PictureEnhancer.Script.Contains((char)0x2014),
+        "The script reads 3 channels and passes detail on.");
+    foreach (var id in PictureEnhancer.DownloadIds)
+        Require(TalkBuddyOnline.Services.HelperFiles.Find(id) is { Kind: TalkBuddyOnline.Services.HelperKind.Upscaler, Repo: "Comfy-Org/RelayVSR" }, $"The helper fetches {id} into the upscalers folder.");
+    Require(TalkBuddyOnline.Services.HelperFiles.Find(PictureEnhancer.ModelId)!.SizeText == "about 5.2 GB" && TalkBuddyOnline.Services.HelperFiles.Find(PictureEnhancer.VaeId)!.SizeText == "about 130 MB",
+        "Their sizes.");
+
+    // Stand-in RelayVSR: four times by a plain resize, recording each job; one can fail, one can wait for Stop
+    var jobs = new List<PictureEnhancer.Job>();
+    string mode = "ok";
+    PictureEnhancer.RunForChecks = async job =>
+    {
+        lock (jobs) jobs.Add(job);
+        job.Progress?.Report((0.5, "Adding detail…"));
+        if (mode == "fail") throw new InvalidOperationException("RelayVSR stopped: the card said no.");
+        if (mode == "wait") await Task.Delay(Timeout.Infinite, job.Ct);
+        await Task.Run(() =>
+        {
+            using var src = SkiaSharp.SKBitmap.Decode(job.Picture);
+            using var big = src.Resize(new SkiaSharp.SKImageInfo(src.Width * job.Pair.Scale, src.Height * job.Pair.Scale), new SkiaSharp.SKSamplingOptions(SkiaSharp.SKFilterMode.Linear));
+            using var data = big.Encode(SkiaSharp.SKEncodedImageFormat.Png, 100);
+            File.WriteAllBytes(job.Output, data.ToArray());
+        });
+    };
+    try
+    {
+        var picture = System.IO.Path.Combine(folder, "talkbuddy_20261209_100000_harbour.png");
+        File.Move(WritePng(f, "harbour.png", 320, 200), picture);
+        File.SetLastWriteTime(picture, DateTime.Now.AddMinutes(-5));
+        ImageGenWindow.WriteRecipe(picture, new ImageGenWindow.PictureRecipe("a quiet harbour at night", "blurry", "model.safetensors", 9, 320, 200, 20, 7, "Euler a", "Create", null, DateTime.Now));
+        var gets = new List<string>();
+        var lightbox = new ImageGenWindow(settings, imgGen: new ImageGenService(), saveSettings: () => { }, reloadSettings: () => { })
+        { GetHelperFilesRequested = (ids, _) => gets.AddRange(ids), CanGetHelperFiles = () => true };
+        lightbox.Show(); Drain();
+
+        // The tab: no description, no Advanced sheet; the slider is "How much new detail"
+        Click(Find<AButton>(lightbox, "EnhanceToolBtn"));
+        Require(!Find<TextBox>(lightbox, "PromptBox").IsVisible && Find<TextBlock>(lightbox, "EnhanceDockNote").IsVisible
+                && !Find<AButton>(lightbox, "AdvancedToggleBtn").IsVisible && !Find<WrapPanel>(lightbox, "PromptToolsRow").IsVisible,
+            "Enhance reads no description: the box and its tools step aside.");
+        Require((string?)Find<AButton>(lightbox, "GenerateBtn").Content == "Enhance" && Find<TextBlock>(lightbox, "StrengthTitle").Text == "How much new detail"
+                && Find<Slider>(lightbox, "EditStrengthSlider").Maximum == 1.0, "Develop becomes Enhance; the slider is RelayVSR's detail.");
+        Require(!Find<StackPanel>(lightbox, "EnhanceFilesPanel").IsVisible && !Find<TextBlock>(lightbox, "EditHintText").Text!.Contains("needs RelayVSR"),
+            "The pair is there (from two folders): nothing to get.");
+
+        // Without RelayVSR: the hint says what's needed, and Get asks the helper for both files
+        File.Move(x4, x4 + ".away");
+        Click(Find<AButton>(lightbox, "WholePhotoToolBtn")); Click(Find<AButton>(lightbox, "EnhanceToolBtn"));
+        Require(Find<TextBlock>(lightbox, "EditHintText").Text!.Contains("RelayVSR is missing the RelayVSR model itself") && Find<StackPanel>(lightbox, "EnhanceFilesPanel").IsVisible,
+            "Hint: " + Find<TextBlock>(lightbox, "EditHintText").Text);
+        Click(Find<AButton>(lightbox, "EnhanceGetBtn"));
+        Require(gets.SequenceEqual(PictureEnhancer.DownloadIds), "Get asks the online helper for the model and its VAE.");
+        File.Move(x4 + ".away", x4);
+        Click(Find<AButton>(lightbox, "WholePhotoToolBtn")); Click(Find<AButton>(lightbox, "EnhanceToolBtn"));
+        Require(!Find<StackPanel>(lightbox, "EnhanceFilesPanel").IsVisible, "Back: the Get button goes.");
+
+        // A picture, four times as big, gentler detail
+        Require(Pump2(lightbox.LoadEditPhotoAsync(picture)), "The picture opens in the tab.");
+        Require((string?)Find<AButton>(lightbox, "EnhanceTwiceBtn").Content == "Twice as big  ·  640 × 400"
+                && (string?)Find<AButton>(lightbox, "EnhanceFourBtn").Content == "Four times as big  ·  1280 × 800", "The chips say the sizes they make.");
+        Click(Find<AButton>(lightbox, "EnhanceFourBtn"));
+        Find<Slider>(lightbox, "EditStrengthSlider").Value = 0.5; Drain();
+        Require(settings.ImageEnhanceFactor == 4 && settings.ImageEnhanceDetail == 0.5 && Find<TextBlock>(lightbox, "EditStrengthLabel").Text == "Medium · 50%",
+            "Size and detail are remembered.");
+        Click(Find<AButton>(lightbox, "GenerateBtn"));
+        Pump(lightbox.EnhanceDone); Drain();
+        var made = Directory.GetFiles(folder, "talkbuddy_*_harbour_enhanced_4x.png").Single();
+        using (var bmp = SkiaSharp.SKBitmap.Decode(made)) Require(bmp.Width == 1280 && bmp.Height == 800, $"Four times as big is 1280 × 800 (got {bmp.Width} × {bmp.Height}).");
+        Require(ImageGenWindow.ReadRecipe(made) is { Width: 1280, Height: 800, Prompt: "a quiet harbour at night", Mode: "Enhanced 4x" }, "The copy keeps its description, with its new size.");
+        Require(jobs.Count == 1 && jobs[0].Detail == 0.5 && jobs[0].Pair.Scale == 4 && !File.Exists(jobs[0].Picture) && !File.Exists(jobs[0].Output) && File.Exists(picture),
+            "RelayVSR got the detail; the original stays and the work files are gone.");
+        Require(Find<TextBlock>(lightbox, "ImgStatus").Text!.StartsWith("Enhanced: 1280 × 800") && Find<AButton>(lightbox, "CompareBtn").IsVisible
+                && Find<Avalonia.Controls.Border>(lightbox, "BeforeAfterBadge").IsVisible && (string?)Find<AButton>(lightbox, "GenerateBtn").Content == "Enhance",
+            "Status: " + Find<TextBlock>(lightbox, "ImgStatus").Text);
+        Require(ImageGenWindow.AlbumPictures(folder, 7)[0] == made, "The enhanced copy is the newest in the album.");
+
+        // It fails plainly, and Stop stops it
+        mode = "fail";
+        int before = Directory.GetFiles(folder, "*.png").Length;
+        Click(Find<AButton>(lightbox, "GenerateBtn")); Pump(lightbox.EnhanceDone); Drain();
+        Require(Find<TextBlock>(lightbox, "ImgStatus").Text == "Couldn't enhance it: RelayVSR stopped: the card said no.", "Status: " + Find<TextBlock>(lightbox, "ImgStatus").Text);
+        mode = "wait";
+        Click(Find<AButton>(lightbox, "GenerateBtn"));
+        Until(() => jobs.Count == 3);
+        Require((string?)Find<AButton>(lightbox, "GenerateBtn").Content == "Stop" && !Find<AButton>(lightbox, "WholePhotoToolBtn").IsEnabled, "While it works: Stop, and the tabs wait.");
+        Click(Find<AButton>(lightbox, "GenerateBtn")); Pump(lightbox.EnhanceDone); Drain();
+        Require(Find<TextBlock>(lightbox, "ImgStatus").Text == "Stopped. The picture wasn't enhanced." && Directory.GetFiles(folder, "*.png").Length == before
+                && !Directory.GetFiles(folder, "*.part").Any(), "Stopped, and nothing half-made is left.");
+        mode = "ok";
+
+        // Back to Restyle: the description box returns
+        Click(Find<AButton>(lightbox, "WholePhotoToolBtn"));
+        Require(Find<TextBox>(lightbox, "PromptBox").IsVisible && (string?)Find<AButton>(lightbox, "GenerateBtn").Content == "Apply edit"
+                && Find<Slider>(lightbox, "EditStrengthSlider").Maximum == 0.95, "Restyle is as it was.");
+
+        lightbox.ShowAlbumPicture(made); Drain();
+        Require(Find<TextBlock>(lightbox, "LastSeedLabel").Text!.EndsWith("enhanced"), "An enhanced picture on the print says so.");
+
+        // From Make it bigger's menu: the picture goes to the Enhance tab and is enhanced
+        lightbox.ShowAlbumPicture(picture); Drain();
+        static MenuItem Item(MenuFlyout menu, string name) => menu.Items.OfType<MenuItem>().Single(i => i.Name == name);
+        var menu = lightbox.BiggerMenu();
+        Require((string?)Item(menu, "EnhanceTwiceItem").Header == "Twice as big, with new detail  ·  640 × 400"
+                && (string?)Item(menu, "EnhanceFourItem").Header == "Four times as big, with new detail  ·  1280 × 800", "The menu offers new detail at both sizes.");
+        Item(menu, "EnhanceTwiceItem").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        Until(() => Directory.GetFiles(folder, "talkbuddy_*_harbour_enhanced_2x.png").Length == 1 && lightbox.EnhanceDone.IsCompleted); Drain();
+        using (var bmp = SkiaSharp.SKBitmap.Decode(Directory.GetFiles(folder, "talkbuddy_*_harbour_enhanced_2x.png").Single()))
+            Require(bmp.Width == 640 && bmp.Height == 400 && jobs[^1].Pair.Scale == 4, "Twice as big: the four-times picture, halved.");
+        Require(Find<TextBlock>(lightbox, "EnhanceDockNote").IsVisible && Find<AButton>(lightbox, "CompareBtn").IsVisible, "It opened in the Enhance tab, with Before and After.");
+
+        // Without RelayVSR the menu opens the tab, which says what's needed; a picture too big for it gets nothing
+        File.Delete(vae4);
+        lightbox.ShowAlbumPicture(picture); Drain();
+        Require(lightbox.BiggerMenu().Items.OfType<MenuItem>().Any(i => i.Name == "EnhanceTabItem"), "No RelayVSR: the menu points to the Enhance tab.");
+        var huge = System.IO.Path.Combine(folder, "talkbuddy_20261209_090000_banner.png");
+        File.Move(WritePng(f, "banner.png", 2100, 40), huge);
+        lightbox.ShowAlbumPicture(huge); Drain();
+        Require(!lightbox.BiggerMenu().Items.OfType<MenuItem>().Any(i => i.Name?.StartsWith("Enhance") == true), "Over 2048 px across: no Enhance.");
+        if (args.Contains("--previews"))
+        {
+            WriteSafetensorsMeta(vae4, new() { ["format"] = "refvsr-flash-v1" }, T);
+            lightbox.Width = 1100; lightbox.Height = 820;
+            Pump2(lightbox.LoadEditPhotoAsync(picture)); Click(Find<AButton>(lightbox, "WholePhotoToolBtn")); Click(Find<AButton>(lightbox, "EnhanceToolBtn"));
+            SavePreview(lightbox, "lightbox-enhance.png");
+        }
+        lightbox.Close(); Drain();
+    }
+    finally { PictureEnhancer.RunForChecks = null; }
+
+    static bool Pump2(Task<bool> task) { Pump(task); return task.Result; }
+});
+
 Check("Album thumbnails read only a clip's first frame, and Ollama's redraws go to a progress bar, not the log", () =>
 {
     using var f = new Fixture();

@@ -135,6 +135,9 @@
                     <Button x:Name="DescribeToolBtn" Theme="{StaticResource HearthTab}" Content="Instruct"
                             Click="EditToolBtn_Click" Tag="Describe"
                             ToolTip.Tip="Type the change as an instruction, like &quot;make it night&quot;. Needs an edit model such as Qwen-Image-Edit or FLUX Kontext."/>
+                    <Button x:Name="EnhanceToolBtn" Theme="{StaticResource HearthTab}" Content="Enhance"
+                            Click="EditToolBtn_Click" Tag="Enhance"
+                            ToolTip.Tip="Make a picture bigger with real new detail: fur, skin, leaves, fabric. Nothing to type. Uses RelayVSR."/>
                     <Button x:Name="EditModeBtn" Theme="{StaticResource HearthTab}" Content="Edit" IsVisible="False"
                             Click="EditModeBtn_Click"/>
                 </StackPanel>
@@ -477,8 +480,22 @@
                                     <TextBlock Text="Remove what I paint" FontSize="12"/>
                                 </CheckBox>
                             </StackPanel>
+                            <StackPanel x:Name="EnhanceSizePanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
+                                <TextBlock Text="Size" Classes="hint" VerticalAlignment="Center"/>
+                                <Button x:Name="EnhanceTwiceBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="12,0" FontSize="12"
+                                        Tag="2" Content="Twice as big" Click="EnhanceSizeBtn_Click"/>
+                                <Button x:Name="EnhanceFourBtn" Theme="{StaticResource HearthPill}" Height="30" Padding="12,0" FontSize="12"
+                                        Tag="4" Content="Four times as big" Click="EnhanceSizeBtn_Click"/>
+                            </StackPanel>
                         </WrapPanel>
-                        <TextBlock x:Name="EditHintText" Classes="hint" Text=""/>
+                        <TextBlock x:Name="EditHintText" Classes="hint" Text="" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="EnhanceFilesPanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
+                            <Button x:Name="EnhanceGetBtn" Theme="{StaticResource HearthPill}" Classes="on" Height="32" Padding="12,0" FontSize="12"
+                                    Content="Get RelayVSR (about 5.3 GB)" Click="EnhanceGetBtn_Click"
+                                    ToolTip.Tip="The online helper downloads the two files into your upscalers folder. Nothing starts until you press Download."/>
+                            <Button x:Name="EnhanceFolderBtn" Theme="{StaticResource HearthPill}" Height="32" Padding="12,0" FontSize="12"
+                                    Content="Open the upscalers folder" Click="EnhanceFolderBtn_Click"/>
+                        </StackPanel>
                     </StackPanel>
                 </Border>
 
@@ -486,6 +503,9 @@
                     <TextBox x:Name="PromptBox" Classes="bare" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="96" MinHeight="40"
                              FontFamily="{StaticResource SerifFont}" FontSize="17" Padding="2,8"
                              PlaceholderText="Describe the picture, or the change you want"/>
+                    <TextBlock x:Name="EnhanceDockNote" IsVisible="False" VerticalAlignment="Center" TextWrapping="Wrap"
+                               FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="15" Foreground="{DynamicResource TextMuted}"
+                               Text="Nothing to describe: Enhance looks at the picture itself."/>
                     <Button x:Name="AdvancedToggleBtn" Grid.Column="1" Theme="{StaticResource HearthPill}" Height="42" Margin="8,0,0,0"
                             VerticalAlignment="Bottom" Click="AdvancedToggleBtn_Click" ToolTip.Tip="Size, sampler, seed and more">
                         <StackPanel Orientation="Horizontal" Spacing="7">
@@ -498,7 +518,7 @@
                             Content="Develop" Click="GenerateBtn_Click"/>
                 </Grid>
 
-                <WrapPanel>
+                <WrapPanel x:Name="PromptToolsRow">
                     <Button x:Name="HistoryBtn" Theme="{StaticResource HearthRow}" Padding="8,4" Click="HistoryBtn_Click"
                             ToolTip.Tip="Prompts you've used before"
                             Content="history" FontFamily="{StaticResource SerifFont}" FontStyle="Italic" FontSize="13" Foreground="{DynamicResource TextMuted}"/>

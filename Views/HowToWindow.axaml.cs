@@ -431,6 +431,7 @@ public partial class HowToWindow : Window
             • Restyle: change the look of a whole photo (time of day, weather, style).
             • Erase: paint over part of a photo to remove or change it; the rest stays exactly as it was.
             • Instruct: type a change as an instruction, like "make it night." Needs an edit model.
+            • Enhance: make a picture bigger with real new detail (fur, skin, leaves). Nothing to type. Needs RelayVSR.
 
             Around the picture:
             • The album runs down the left side: your newest pictures and video clips (clips have a small play mark), the album icon for the whole album, and + to open a photo to edit.
@@ -509,11 +510,28 @@ public partial class HowToWindow : Window
             The first time, TalkBuddy needs an upscaler file. With the online helper installed, "Get the upscaler" in the menu fetches Real-ESRGAN (about 70 MB) and puts it in the right folder. Otherwise, put an ESRGAN upscaler (.safetensors or .pth) in the "Upscale" folder next to your picture models folder; "Open the upscaler folder" in the menu opens it. With more than one upscaler there, the menu lets you choose (an anime upscaler suits drawings).
 
             This is different from "Extra detail pass (Hires Fix)" in Advanced: Hires Fix makes a new picture bigger while it's being painted, which takes longer and can change small details. "Make it bigger" works on any finished picture, even a photo, and keeps it exactly as it was, only bigger and sharper.
+
+            For real new detail rather than sharpness, the same menu has "with new detail" choices, which use Enhance (see "Enhance: Adding Real Detail").
+            """),
+
+        ["Enhance: Adding Real Detail"] = new("Enhance: Adding Real Detail",
+            """
+            Enhance makes a picture bigger and paints in real new detail: single hairs in fur, the texture of skin, leaves and fabric. "Make it bigger" sharpens what's already there; Enhance adds what was never in the picture. It uses RelayVSR, a free model (Apache-2.0 licence) that runs on this computer, and it reads no description, so there's nothing to type.
+
+            Open the Enhance tab in the Lightbox, choose a picture ("Choose photo," the + in the album, or drag one onto the frame), choose "Twice as big" or "Four times as big," then press Enhance. You can also start from "Make it bigger" under any finished picture: its "with new detail" choices open the picture in the Enhance tab and enhance it straight away.
+
+            "How much new detail" goes from Gentle to Full. Full adds all it can; gentler keeps closer to the original. Enhance can change small things a little, such as eyes or lettering, so press "Show before" to compare. The enhanced copy is a new picture in your album, and your original stays as it was. Its file name ends in "enhanced."
+
+            Sizes: results can be up to 4096 pixels across, so pictures up to 1024 pixels can be made four times as big, and up to 2048 twice. A bigger picture is made smaller first, so its result still fits.
+
+            Speed: on a recent graphics card, a 512 picture takes under 10 seconds and a 1024 picture about 15 to 20. Enhance needs a lot of graphics memory (about 14 GB for a 4096 result), so the chat model rests while it works when the two don't fit on the card together, and comes back when the Lightbox closes. NVIDIA cards borrow system memory when they run short, which is slower but works. It needs the picture engine (online helper, Picture engine card). Press Stop to stop.
+
+            The first time, Enhance needs RelayVSR's two files (about 5.3 GB together). With the online helper installed, "Get RelayVSR" in the Enhance tab fetches both and puts them in the right folder. Otherwise, put them in the "Upscale" folder next to your picture models folder (the tab's "Open the upscalers folder" opens it): the model (relayvsr_x4_int8_convrot.safetensors) and its flash VAE (relayvsr_flash_vae_x4_fp32.safetensors), from Comfy-Org/RelayVSR on Hugging Face.
             """),
 
         ["Changing a Photo"] = new("Changing a Photo",
             """
-            Choose a tab (Restyle, Erase or Instruct), then "Choose photo," the + in the album, or drag a photo (PNG, JPG, WEBP or BMP) onto the picture. You can also click "Edit this picture" under anything you've made. In these tabs, Develop becomes "Apply edit."
+            Choose a tab (Restyle, Erase or Instruct; Enhance has its own topic, "Enhance: Adding Real Detail"), then "Choose photo," the + in the album, or drag a photo (PNG, JPG, WEBP or BMP) onto the picture. You can also click "Edit this picture" under anything you've made. In these tabs, Develop becomes "Apply edit."
 
             Restyle changes the whole photo. "How much to change" sets how far it may stray, from Subtle to Reimagine: low keeps the photo, high reimagines it. Describe the result you want.
 

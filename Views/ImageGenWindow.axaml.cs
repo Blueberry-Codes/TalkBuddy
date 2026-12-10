@@ -166,6 +166,7 @@ public partial class ImageGenWindow : Window
         _imgGen.StageChanged    += OnEngineStage;
         _imgGen.PreviewReady    += OnEnginePreview;
         InitEditPhoto();
+        InitEnhance();
         InferenceStateChanged += ApplyPendingBackend;
         Opened  += OnOpened;
         Closing += OnWindowClosing;
@@ -407,8 +408,9 @@ public partial class ImageGenWindow : Window
 
     private void UpdateModeVisibility()
     {
-        AdvancedToggleBtn.IsVisible = !_simpleMode;
-        AdvancedPanel.IsVisible     = !_simpleMode && _advancedOpen;
+        // Enhance has no settings in the Advanced sheet (size and detail sit in the tab itself)
+        AdvancedToggleBtn.IsVisible = !_simpleMode && !InEnhanceTab;
+        AdvancedPanel.IsVisible     = !_simpleMode && _advancedOpen && !InEnhanceTab;
     }
 
     private void SimpleModeSwitch_IsCheckedChanged(object? sender, RoutedEventArgs e)
@@ -1231,6 +1233,7 @@ public partial class ImageGenWindow : Window
             ImgStatus.Text = "Choose a photo to edit first: press Choose photo, or drag one onto the frame.";
             return;
         }
+        if (editing && EnhanceTool) { StartEnhance(); return; }   // RelayVSR: no model, no description
         // Paint an Area: snapshot the painted mask now (the canvas stays editable after the run).
         byte[]? maskPng = null;
         if (editing && PaintTool)
@@ -1299,18 +1302,7 @@ public partial class ImageGenWindow : Window
 
         try
         {
-            // Load balancing: pause the chat model when Low VRAM is on or both models don't fit the card
-            // (Settings > Pictures). It comes back when the Lightbox closes.
-            var pause = PictureMemory.ShouldPauseChat(_settings, _imgGen.EstimatedNeedBytes(modelPath),
-                _settings.LastModelPath, _llmBackend?.IsModelLoaded == true);
-            if (pause.Pause && _llmBackend?.IsModelLoaded == true)
-            {
-                SwapPanel.IsVisible          = true;
-                SwapProgress.IsIndeterminate = true;
-                SwapStatus.Text              = $"Pausing the chat model: {pause.Reason}…";
-                await Task.Run(() => _llmBackend.UnloadModel());
-                _llmWasUnloadedThisSession = true;
-            }
+            await PauseChatIfNeededAsync(_imgGen.EstimatedNeedBytes(modelPath));
 
             // Load image model if needed: first Generate, model switch, or a changed VAE/encoder/ControlNet.
             if (_imgGen.NeedsLoad(modelPath))
@@ -1442,15 +1434,7 @@ public partial class ImageGenWindow : Window
         }
         finally
         {
-            // Lazy reload: keep the LLM unloaded until Image Studio closes (or user chats).
-            // MainWindow.SendMessage will reload on demand if needed.
-            if (_llmWasUnloadedThisSession)
-            {
-                SwapStatus.Text          = "Chat model resting. It comes back when the Lightbox closes.";
-                SwapProgress.IsIndeterminate = false; // stop spinner: operation complete (success or fail)
-                SwapProgress.Value           = 0;
-            }
-
+            ShowChatResting();
             StopDotTimer();
             StopLoadAnim();
             TimeRemainingLabel.IsVisible = false;
@@ -1466,6 +1450,34 @@ public partial class ImageGenWindow : Window
             ReleaseUnused(replacedResult);
             if (_pendingDispose && _ownsImgGen) { _pendingDispose = false; _imgGen.Dispose(); }
         }
+    }
+
+    /// <summary>
+    /// Load balancing (Settings > Pictures): rests the chat model when Low VRAM is on or it and the work don't fit the
+    /// card together. It comes back when the Lightbox closes.
+    /// </summary>
+    private async Task PauseChatIfNeededAsync(long needBytes)
+    {
+        var backend = _llmBackend;
+        var pause = PictureMemory.ShouldPauseChat(_settings, needBytes, _settings.LastModelPath, backend?.IsModelLoaded == true);
+        if (!pause.Pause || backend?.IsModelLoaded != true) return;
+        SwapPanel.IsVisible          = true;
+        SwapProgress.IsIndeterminate = true;
+        SwapStatus.Text              = $"Pausing the chat model: {pause.Reason}…";
+        await Task.Run(() => backend.UnloadModel());
+        _llmWasUnloadedThisSession = true;
+    }
+
+    /// <summary>
+    /// After the work: a rested chat model stays unloaded until the Lightbox closes (or a chat message needs it:
+    /// MainWindow.SendMessage reloads it on demand).
+    /// </summary>
+    private void ShowChatResting()
+    {
+        if (!_llmWasUnloadedThisSession) return;
+        SwapStatus.Text              = "Chat model resting. It comes back when the Lightbox closes.";
+        SwapProgress.IsIndeterminate = false; // stop spinner: operation complete (success or fail)
+        SwapProgress.Value           = 0;
     }
 
     private static string FormatBytes(long bytes) => bytes switch

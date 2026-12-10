@@ -124,6 +124,7 @@
                         <TreeViewItem Header="Your First Picture"/>
                         <TreeViewItem Header="Picture Size and Shape"/>
                         <TreeViewItem Header="Making a Picture Bigger"/>
+                        <TreeViewItem Header="Enhance: Adding Real Detail"/>
                         <TreeViewItem Header="Changing a Photo"/>
                         <TreeViewItem Header="Pictures in Chat"/>
                         <TreeViewItem Header="Prompt Enhancement"/>

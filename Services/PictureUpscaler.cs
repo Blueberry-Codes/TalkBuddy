@@ -58,6 +58,7 @@ public static class PictureUpscaler
             if (!Directory.Exists(folder)) return [];
             return Directory.GetFiles(folder)
                 .Where(f => Extensions.Contains(Path.GetExtension(f), StringComparer.OrdinalIgnoreCase))
+                .Where(f => !PictureEnhancer.IsRelayVsr(f))   // Enhance's model and VAE share the folder
                 .OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase).ToList();
         }
         catch { return []; }
@@ -102,8 +103,7 @@ public static class PictureUpscaler
         if (!Fits(size.Width, size.Height))
             throw new InvalidOperationException($"This picture is already big ({size.Width} × {size.Height}). Pictures up to {LargestSource} px across can be made bigger.");
 
-        var work = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
-        Directory.CreateDirectory(work);
+        var work = WorkFolder();
         var stamp = Guid.NewGuid().ToString("N")[..8];
         var source = Path.Combine(work, $"bigger-{stamp}-in.png");
         var output = Path.Combine(work, $"bigger-{stamp}-out.png");
@@ -126,20 +126,8 @@ public static class PictureUpscaler
                 if (big.Width <= size.Width || big.Height <= size.Height)
                     throw new InvalidOperationException($"{Path.GetFileName(upscaler)} isn't an upscaler TalkBuddy can use. Real-ESRGAN x4plus works.");
                 int w = size.Width * factor, h = size.Height * factor;
-                SKBitmap? resized = null;
-                try
-                {
-                    if (big.Width != w || big.Height != h)
-                        resized = big.Resize(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque),
-                                             new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
-                                  ?? throw new InvalidOperationException("The bigger picture couldn't be resized.");
-                    var part = saveTo + ".part";
-                    using (var fs = File.Create(part))
-                    using (var data = (resized ?? big).Encode(SKEncodedImageFormat.Png, 100)) data.SaveTo(fs);
-                    File.Move(part, saveTo, overwrite: true);
-                    return (w, h);
-                }
-                finally { resized?.Dispose(); }
+                SavePng(big, w, h, saveTo);
+                return (w, h);
             }, ct);
         }
         finally
@@ -150,18 +138,59 @@ public static class PictureUpscaler
         }
     }
 
-    private static void WriteUprightPng(string picture, string to)
+    /// <summary>TalkBuddy's folder for work files (the engine's input and output), made when missing.</summary>
+    internal static string WorkFolder()
+    {
+        var work = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp");
+        Directory.CreateDirectory(work);
+        return work;
+    }
+
+    /// <summary>
+    /// Writes the picture as the engine wants it: an upright PNG (phone photos are often stored sideways) without
+    /// see-through parts, shrunk to <paramref name="longestSide"/> when that's given and the picture is bigger.
+    /// </summary>
+    internal static void WriteUprightPng(string picture, string to, int longestSide = 0)
     {
         using var decoded = ImageGenService.DecodeOriented(picture) ?? throw new InvalidOperationException("That picture couldn't be read.");
-        using var opaque = new SKBitmap(new SKImageInfo(decoded.Width, decoded.Height, SKColorType.Rgba8888, SKAlphaType.Opaque));
+        int w = decoded.Width, h = decoded.Height;
+        if (longestSide > 0 && Math.Max(w, h) > longestSide)
+        {
+            double k = (double)longestSide / Math.Max(w, h);
+            (w, h) = (Math.Max(1, (int)Math.Round(w * k)), Math.Max(1, (int)Math.Round(h * k)));
+        }
+        using var opaque = new SKBitmap(new SKImageInfo(w, h, SKColorType.Rgba8888, SKAlphaType.Opaque));
         using (var canvas = new SKCanvas(opaque))
         {
             canvas.Clear(SKColors.White);   // see-through parts become white, as they look in most viewers
-            canvas.DrawBitmap(decoded, 0, 0);
+            if (w == decoded.Width && h == decoded.Height) canvas.DrawBitmap(decoded, 0, 0);
+            else
+            {
+                using var image = SKImage.FromBitmap(decoded);
+                canvas.DrawImage(image, new SKRect(0, 0, w, h), new SKSamplingOptions(SKCubicResampler.Mitchell));
+            }
         }
         using var fs = File.Create(to);
         using var data = opaque.Encode(SKEncodedImageFormat.Png, 100);
         data.SaveTo(fs);
+    }
+
+    /// <summary>Saves <paramref name="made"/> at <paramref name="width"/> × <paramref name="height"/> as a PNG, by way of a ".part" file.</summary>
+    internal static void SavePng(SKBitmap made, int width, int height, string saveTo)
+    {
+        SKBitmap? resized = null;
+        try
+        {
+            if (made.Width != width || made.Height != height)
+                resized = made.Resize(new SKImageInfo(width, height, SKColorType.Rgba8888, SKAlphaType.Opaque),
+                                      new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear))
+                          ?? throw new InvalidOperationException("The bigger picture couldn't be resized.");
+            var part = saveTo + ".part";
+            using (var fs = File.Create(part))
+            using (var data = (resized ?? made).Encode(SKEncodedImageFormat.Png, 100)) data.SaveTo(fs);
+            File.Move(part, saveTo, overwrite: true);
+        }
+        finally { resized?.Dispose(); }
     }
 
     // ── The built-in engine ─────────────────────────────────────────────────
@@ -180,35 +209,60 @@ public static class PictureUpscaler
     private static async Task RunEngineAsync(Job job)
     {
         var cli = EngineTool() ?? throw new InvalidOperationException("The picture engine isn't installed. Get it from the online helper's Picture engine card.");
-        var log = await RunToolAsync(cli, job, onProcessor: false);
+        var log = await RunUpscaleAsync(cli, job, onProcessor: false);
         if (File.Exists(job.Output) || job.Ct.IsCancellationRequested) return;
         // The card was full (a chat model, a painting): the processor does it instead, slower
         if (LooksOutOfMemory(log))
         {
             job.Progress?.Report(0);
-            log = await RunToolAsync(cli, job, onProcessor: true);
+            log = await RunUpscaleAsync(cli, job, onProcessor: true);
             if (File.Exists(job.Output) || job.Ct.IsCancellationRequested) return;
         }
         throw new InvalidOperationException("The upscaler stopped: " + LastError(log));
     }
 
-    private static async Task<string> RunToolAsync(string cli, Job job, bool onProcessor)
+    private static async Task<string> RunUpscaleAsync(string cli, Job job, bool onProcessor)
     {
         if (onProcessor) job.Note?.Invoke("The graphics card is full, so the processor is doing it: this can take 10 minutes or more (Stop ends it).");
+        var args = new List<string> { "-M", "upscale", "--upscale-model", job.Upscaler, "--init-img", job.Picture, "-o", job.Output };
+        if (onProcessor) args.AddRange(["--backend", "cpu"]);
+        var (text, exitCode) = await RunToolAsync(cli, args, line =>
+        {
+            var m = Tiles.Match(line);
+            if (!m.Success || !int.TryParse(m.Groups[1].Value, out var done) || !int.TryParse(m.Groups[2].Value, out var all) || all <= 0) return false;
+            job.Progress?.Report(Math.Clamp((double)done / all, 0, 1));
+            return true;
+        }, job.Ct);
+        // sd-cli writes the input back out (and says "saved") when the upscaler fails: only a real result counts.
+        // A full card comes first (the caller tries the processor), then a file it can't read.
+        bool full = LooksOutOfMemory(text);
+        bool unusable = text.Contains("sd_upscaler_create failed", StringComparison.Ordinal)
+                        || text.Contains("unsupported image upscaler", StringComparison.Ordinal);
+        if (full || unusable || exitCode != 0) { try { File.Delete(job.Output); } catch { } }
+        if (unusable && !full)
+            throw new InvalidOperationException($"{Path.GetFileName(job.Upscaler)} isn't an upscaler TalkBuddy can use. Real-ESRGAN x4plus works.");
+        return text;
+    }
+
+    /// <summary>
+    /// Runs one job of the engine's command-line tool, inside TalkBuddy's job object (closing TalkBuddy ends it) and
+    /// killed by <paramref name="ct"/>. Every output line goes to <paramref name="progress"/> first (both streams, so
+    /// it must be thread-safe); the lines it doesn't take (returns false) are the log.
+    /// </summary>
+    internal static async Task<(string Log, int ExitCode)> RunToolAsync(string cli, IEnumerable<string> args, Func<string, bool> progress, CancellationToken ct)
+    {
         var psi = new ProcessStartInfo(cli)
         {
             UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true,
             WorkingDirectory = Path.GetDirectoryName(cli)!,
         };
-        foreach (var a in new[] { "-M", "upscale", "--upscale-model", job.Upscaler, "--init-img", job.Picture, "-o", job.Output })
-            psi.ArgumentList.Add(a);
-        if (onProcessor) { psi.ArgumentList.Add("--backend"); psi.ArgumentList.Add("cpu"); }
+        foreach (var a in args) psi.ArgumentList.Add(a);
 
         var log = new StringBuilder();
-        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("The upscaler couldn't start.");
+        using var proc = Process.Start(psi) ?? throw new InvalidOperationException("The picture engine couldn't start.");
         EngineHost.JobObject.Adopt(proc);   // closing TalkBuddy ends it too
-        using var reg = job.Ct.Register(() => { try { proc.Kill(entireProcessTree: true); } catch { } });
+        using var reg = ct.Register(() => { try { proc.Kill(entireProcessTree: true); } catch { } });
 
         async Task Read(StreamReader reader)
         {
@@ -225,25 +279,13 @@ public static class PictureUpscaler
                     if (line.Length == 0) continue;
                     var text = line.ToString();
                     line.Clear();
-                    var m = Tiles.Match(text);
-                    if (m.Success && int.TryParse(m.Groups[1].Value, out var done) && int.TryParse(m.Groups[2].Value, out var all) && all > 0)
-                        job.Progress?.Report(Math.Clamp((double)done / all, 0, 1));
-                    else lock (log) log.AppendLine(text);
+                    if (!progress(text)) lock (log) log.AppendLine(text);
                 }
             }
             if (line.Length > 0) lock (log) log.AppendLine(line.ToString());
         }
         await Task.WhenAll(Read(proc.StandardOutput), Read(proc.StandardError), proc.WaitForExitAsync(CancellationToken.None));
-        // sd-cli writes the input back out (and says "saved") when the upscaler fails: only a real result counts.
-        // A full card comes first (the caller tries the processor), then a file it can't read.
-        var text = log.ToString();
-        bool full = LooksOutOfMemory(text);
-        bool unusable = text.Contains("sd_upscaler_create failed", StringComparison.Ordinal)
-                        || text.Contains("unsupported image upscaler", StringComparison.Ordinal);
-        if (full || unusable || proc.ExitCode != 0) { try { File.Delete(job.Output); } catch { } }
-        if (unusable && !full)
-            throw new InvalidOperationException($"{Path.GetFileName(job.Upscaler)} isn't an upscaler TalkBuddy can use. Real-ESRGAN x4plus works.");
-        return text;
+        return (log.ToString(), proc.ExitCode);
     }
 
     internal static bool LooksOutOfMemory(string log) =>
@@ -251,7 +293,7 @@ public static class PictureUpscaler
         || log.Contains("cudaMalloc", StringComparison.OrdinalIgnoreCase)
         || log.Contains("failed to allocate", StringComparison.OrdinalIgnoreCase);
 
-    private static string LastError(string log)
+    internal static string LastError(string log)
     {
         var errors = log.Split('\n').Select(l => l.Trim()).Where(l => l.StartsWith("[E]", StringComparison.Ordinal)).ToList();
         if (errors.Count == 0) return "it ended without a picture.";

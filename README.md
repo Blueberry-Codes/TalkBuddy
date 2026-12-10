@@ -14,7 +14,7 @@ Made for everyday people, including people who are new to computers or AI. Every
 
 **Show it things.** Attach PDFs, Word documents and text files to a chat, or drop or paste a picture and ask about it (with a chat model that can see).
 
-**Paint pictures in the Lightbox.** Describe a picture and paint it. Restyle a photo, erase or redraw part of it, or describe a change in words. "Make it bigger" makes a sharper copy twice or four times the size. A soul can polish your description first, and it can paint right in the chat too: just ask, or type `/picture` and a description. Works with Stable Diffusion 1.5 and SDXL, FLUX.1 and FLUX.2, Z-Image, Qwen-Image, SD3 and more.
+**Paint pictures in the Lightbox.** Describe a picture and paint it. Restyle a photo, erase or redraw part of it, or describe a change in words. "Make it bigger" makes a sharper copy twice or four times the size, and **Enhance** paints in real new detail as it does (fur, skin, leaves, fabric; it uses RelayVSR, which the helper can fetch). A soul can polish your description first, and it can paint right in the chat too: just ask, or type `/picture` and a description. Works with Stable Diffusion 1.5 and SDXL, FLUX.1 and FLUX.2, Z-Image, Qwen-Image, SD3 and more.
 
 **Film short videos in the Video Studio.** Describe a scene, bring a picture to life, or give a first and a last picture and film what happens in between. "Keep going" makes a take longer, styles change the look, and any take can be saved as an MP4 that plays on phones and websites. Works with Wan 2.1 and 2.2, and LTX-2.3, which makes sound too.
 
@@ -58,9 +58,11 @@ Chat, pictures and voice can all be used in one session. They share your compute
 | **Chat** | The model, as much of it as fits | The rest of the model, if it doesn't fit on the card |
 | **Pictures** | Copies of the picture model's parts while it paints | About the size of the picture model and its helper files, kept ready for the next picture |
 | **Voice** | None | About 1 GB while speaking, and about 1 GB more for a few seconds after you speak |
+| **Enhance** | Nearly all of it: about 9 GB for a 2048 result, 14 GB for 4096 | About the size of RelayVSR (5.3 GB) while it works |
 | **Videos** | All of it | The video model and its helper files |
 
 - **Chat and pictures:** chat waits while a picture is being painted. When the chat model and the picture model don't both fit on your graphics card, the chat model also steps aside while painting and comes back afterwards. You can change that in Settings > Pictures ("Pause the chat model while painting").
+- **Enhance** needs most of the graphics card for a few seconds, so the chat model steps aside the same way when the two don't fit together. NVIDIA cards borrow system memory when a big result needs more than the card has: slower, but it works.
 - **Videos:** the Video Studio needs the whole graphics card, so the chat model steps aside while it films and comes back with your next message.
 - **Voice** runs on the processor, so it never competes for the graphics card.
 - **Memory:** add up the memory column for what you use together, plus about 4 GB for Windows. If the total is close to what your computer has, Windows starts using the disk and everything slows down. Closing the Lightbox frees the memory its picture model was using.

@@ -57,7 +57,9 @@ public class AppSettings
     public float  ImageHiresDenoising { get; set; } = 0.5f;
     public double ImageEditStrength { get; set; } = 0.55;   // Edit Photo "how much to change"
     public int    ImageEditLongSide { get; set; } = 768;    // Edit Photo output size (longer side, px)
-    public string ImageEditTool     { get; set; } = "Whole"; // Edit Photo tool: "Whole" (img2img) / "Paint" (inpaint)
+    public string ImageEditTool     { get; set; } = "Whole"; // Lightbox tool: "Whole" (Restyle) / "Paint" (Erase) / "Describe" (Instruct) / "Enhance"
+    public double ImageEnhanceDetail { get; set; } = 1.0;    // Enhance: RelayVSR's "detail", 0.1 (gentle) to 1 (all it adds)
+    public int    ImageEnhanceFactor { get; set; } = 2;      // Enhance: twice or four times as big
     public double ImageInpaintStrength { get; set; } = 0.85; // "Paint an Area" strength
     public bool   ImageInpaintFill  { get; set; } = true;    // fill painted area from surroundings first
     public int    ImageBrushSize    { get; set; } = 24;      // brush radius, screen px

@@ -17,7 +17,6 @@ public partial class ImageGenWindow
     private CancellationTokenSource? _biggerCts;
     private int? _pendingBigger;   // the Album asked before the Lightbox had opened
 
-    /// <summary>The file of the picture on the print: its album file when it has one, else a copy in TalkBuddy's temp folder.</summary>
     /// <summary>The album file a picture on the print was saved as; null when it was never saved, or has gone since.</summary>
     private string? SavedFileOf(Avalonia.Media.Imaging.Bitmap? shown)
     {
@@ -27,6 +26,7 @@ public partial class ImageGenWindow
         return null;
     }
 
+    /// <summary>The file of the picture on the print: its album file when it has one, else a copy in TalkBuddy's temp folder.</summary>
     private string ShownPicturePath(string copyName)
     {
         if (_lastBitmap is null) throw new InvalidOperationException("there's no picture on the print.");
@@ -94,6 +94,18 @@ public partial class ImageGenWindow
                     menu.Items.Add(item);
                 }
             }
+        }
+
+        // Enhance: bigger with real new detail (RelayVSR), in the Enhance tab so Show before can show what it added
+        if (size is { } z && PictureEnhancer.Fits(z.Width, z.Height, 2))
+        {
+            menu.Items.Add(new Separator());
+            if (PictureEnhancer.Find(_settings) is not { } pair)
+                Add("With new detail too: Enhance…", () => _ = EnhanceShownPictureAsync(null), "EnhanceTabItem");
+            else
+                foreach (var f in PictureEnhancer.Factors(pair).Where(f => PictureEnhancer.Fits(z.Width, z.Height, f)))
+                    Add($"{(f == 2 ? "Twice" : "Four times")} as big, with new detail  ·  {z.Width * f} × {z.Height * f}",
+                        () => _ = EnhanceShownPictureAsync(f), f == 2 ? "EnhanceTwiceItem" : "EnhanceFourItem");
         }
         return menu;
     }
@@ -220,22 +232,23 @@ public partial class ImageGenWindow
 
     /// <summary>
     /// "talkbuddy_20261125_052514_a_red_fox.png" made twice as big becomes "talkbuddy_&lt;now&gt;_a_red_fox_2x.png"
-    /// in the album (newest first, so it sits at the top).
+    /// in the album (newest first, so it sits at the top); enhanced, "..._a_red_fox_enhanced_2x.png".
     /// </summary>
-    internal string BiggerPath(string source, int factor)
+    internal string BiggerPath(string source, int factor, string kind = "")
     {
+        var tag = kind.Length > 0 ? kind + "_" : "";
         var folder = GenerationsFolderPath;
         Directory.CreateDirectory(folder);
         var stem = Path.GetFileNameWithoutExtension(source);
         var m = Regex.Match(stem, @"^talkbuddy(?:_edit)?_\d{8}_\d{6}_?(.*)$", RegexOptions.IgnoreCase);
         var words = m.Success ? m.Groups[1].Value : stem;
-        words = Regex.Replace(words, @"(_\d+x)+(_\d+)?$", "");   // made bigger before (and its same-second _2)
+        words = Regex.Replace(words, @"(_(?:enhanced_)?\d+x)+(_\d+)?$", "");   // made bigger before (and its same-second _2)
         words = new string(words.Select(c => char.IsLetterOrDigit(c) ? c : '_').ToArray()).Trim('_');
         if (words.Length > 30) words = words[..30].TrimEnd('_');
         if (words.Length == 0) words = "picture";
         var stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss");
-        var path = Path.Combine(folder, $"talkbuddy_{stamp}_{words}_{factor}x.png");
-        for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"talkbuddy_{stamp}_{words}_{factor}x_{n}.png");
+        var path = Path.Combine(folder, $"talkbuddy_{stamp}_{words}_{tag}{factor}x.png");
+        for (int n = 2; File.Exists(path); n++) path = Path.Combine(folder, $"talkbuddy_{stamp}_{words}_{tag}{factor}x_{n}.png");
         return path;
     }
 }

@@ -215,7 +215,8 @@ public partial class ImageGenWindow
             NegPromptBox.Text = recipe.NegativePrompt;
             var seed = recipe.Seed == -1 ? "a random seed" : $"seed {recipe.Seed}";
             LastSeedLabel.Text = $"Made with {seed} · {recipe.Width}×{recipe.Height} · {recipe.Steps} steps · {Path.GetFileNameWithoutExtension(recipe.Model)}"
-                + (recipe.Mode.StartsWith("Bigger", StringComparison.Ordinal) ? " · made bigger" : "");
+                + (recipe.Mode.StartsWith("Bigger", StringComparison.Ordinal) ? " · made bigger"
+                   : recipe.Mode.StartsWith("Enhanced", StringComparison.Ordinal) ? " · enhanced" : "");
             LastSeedLabel.IsVisible = true;
             ImgStatus.Text = "From your album. Its prompt is back in the box if you want another take.";
         }
