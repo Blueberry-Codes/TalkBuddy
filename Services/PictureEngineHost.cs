@@ -279,6 +279,7 @@ public sealed class PictureEngineHost : IDisposable
         AppendLog(JobMark + jobId);
 
         string lastStage = "";
+        string? sampled = null;   // the detail of the last sampling pass seen, once painting has begun
         int lastPreviewStep = -1;
         bool cancelSent = false;
         while (true)
@@ -309,7 +310,9 @@ public sealed class PictureEngineHost : IDisposable
             if (prog is not null)
             {
                 var st = prog["stage"]?.GetValue<string>() ?? "";
-                var line = StageText(st, prog["detail"]?.GetValue<string>() ?? "");
+                var detail = prog["detail"]?.GetValue<string>() ?? "";
+                var line = StageText(st, detail, sampled);
+                if (st == "sampling") sampled = detail;
                 if (line != lastStage && line.Length > 0) { lastStage = line; stage?.Invoke(line); }
                 if (st == "sampling" && prog["completed"] is JsonValue c && prog["total"] is JsonValue t
                     && c.TryGetValue<int>(out var done) && t.TryGetValue<int>(out var total) && total > 0)
@@ -350,8 +353,15 @@ public sealed class PictureEngineHost : IDisposable
     /// can't be asked runs without a key, as every build before the option did.</summary>
     internal static bool KnowsApiKey(string server) => EngineHelp.PictureEngineTakesKey(server);
 
-    private static string StageText(string stage, string detail) => stage switch
+    /// <summary>
+    /// The engine's stage in plain English. It says "loading" whenever it moves weights onto the card, also after
+    /// painting has begun (the VAE before developing, the fine pass's model between two passes; seen with master-1206),
+    /// so <paramref name="sampled"/> (the last sampling pass's detail, null before any) tells those apart.
+    /// </summary>
+    internal static string StageText(string stage, string detail, string? sampled = null) => stage switch
     {
+        "loading" when sampled == "high_noise" => "Getting the fine pass ready…",
+        "loading" when sampled is not null => "Developing the picture…",
         "loading"      => "Loading the model (the first picture takes longest)…",
         "preparing"    => "Getting ready…",
         "waiting"      => "Waiting for the engine…",

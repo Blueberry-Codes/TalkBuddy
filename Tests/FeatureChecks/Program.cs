@@ -1201,6 +1201,10 @@ Check("Krea 2 and MOSS-Image are known by their insides, with the helper files, 
     var args = PictureEngineHost.FileArguments(new PictureModelFiles(mossPath, true, flux2Vae, Llm: qwen35, Tokenizer: words35));
     Require(string.Join(" ", args) == $"--diffusion-model {mossPath} --vae {flux2Vae} --llm {qwen35} --tokenizer {words35}", string.Join(" ", args));
     Require(!PictureEngineHost.FileArguments(new PictureModelFiles(kreaPath, true, qwenVae, Llm: qwen3vl)).Contains("--tokenizer"), "No word list, no --tokenizer.");
+    // The engine says "loading" whenever it moves weights to the card, also before developing (seen live with MOSS and Krea 2)
+    Require(PictureEngineHost.StageText("loading", "").StartsWith("Loading the model"), "Before painting, loading is loading the model.");
+    Require(PictureEngineHost.StageText("loading", "", sampled: "").StartsWith("Developing"), "After painting, loading is developing the picture.");
+    Require(PictureEngineHost.StageText("loading", "", sampled: "high_noise").Contains("fine pass"), "Between two video passes, loading readies the fine pass.");
 
     // The online helper saves the word list under a name of its own
     var helperWords = TalkBuddyOnline.Services.HelperFiles.Find(TokenizerFiles.Qwen35Id)!;
