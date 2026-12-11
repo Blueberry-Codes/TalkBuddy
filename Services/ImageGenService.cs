@@ -54,6 +54,8 @@ public class ImageGenService : IDisposable
     private string? _loadedLlmPath;
     private string? _loadedControlNetPath;
     private string? _loadedTokenizerPath;
+    private string? _loadedExtras;           // the engine's other found files and settings (EngineExtras), joined
+    private ImageRecipe? _engineRecipe;      // the loaded model's family recipe: its schedule, scheduler and size step
     private EventHandler<StableDiffusionProgressEventArgs>? _progressHandler;
     private EventHandler<StableDiffusionLogEventArgs>?      _logHandler;
 
@@ -167,6 +169,27 @@ public class ImageGenService : IDisposable
     /// the chosen text encoder or in the text encoders folder; "" when the model needs none or there is none yet.
     /// Only the built-in engine reads it.
     /// </summary>
+    /// <summary>
+    /// What the engine needs beside the chosen files, found by TalkBuddy: the P-H3 text connector when the H3 models
+    /// read through Qwen3-VL 4B, Ideogram 4's unconditional half, and a GGUF text encoder's vision add-on (Qwen-Image 2.1
+    /// and the H3 models need it to edit from a picture). Plus the family's sampler settings for the engine's start.
+    /// </summary>
+    public (string Connector, string Uncond, string Vision, string SampleArgs) EngineExtras(string modelPath)
+    {
+        var info = InspectModel(modelPath);
+        string connector = "", uncond = "", vision = "";
+        if (info.Arch is ModelArch.MiniMaxH3Image or ModelArch.PH3Image && !string.IsNullOrEmpty(LlmPath)
+            && PartDetective.Identify(LlmPath) is { Text: TextFamily.Qwen3Vl, Width: 2560, HasConnector: false })
+            connector = PartDetective.ConnectorFor(LlmPath) ?? "";
+        if (info.Arch == ModelArch.Ideogram4)
+            uncond = PartDetective.IdeogramUncondFor(modelPath) ?? "";
+        if (info.Arch is ModelArch.QwenImage21 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image
+            && LlmPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
+            vision = VisionFiles.FindFor(LlmPath) ?? "";
+        var args = ImageRecipes.For(info, Path.GetFileName(modelPath))?.ExtraSampleArgs ?? "";
+        return (connector, uncond, vision, args);
+    }
+
     public string TokenizerPathFor(string modelPath)
     {
         var info = InspectModel(modelPath);
@@ -196,6 +219,7 @@ public class ImageGenService : IDisposable
         _loadedLlmPath         = null;
         _loadedControlNetPath  = null;
         _loadedTokenizerPath   = null;
+        _loadedExtras          = null;
     }
 
     public static readonly IReadOnlyList<string> SamplerNames =
@@ -488,6 +512,9 @@ public class ImageGenService : IDisposable
     {
         if (!IsModelLoaded)
             throw new InvalidOperationException("No model loaded.");
+        // Qwen-Image 2.1 and the H3 models take sizes in steps of 32
+        if (UseEngine && _engineRecipe is { SizeMultiple: > 8 } fit)
+            p = p with { Width = ImageRecipes.Fit(p.Width, fit.SizeMultiple), Height = ImageRecipes.Fit(p.Height, fit.SizeMultiple) };
 
         Image<ColorRGB>? initImg = null, maskImg = null, refImg = null;
         SKBitmap? inpaintOriginal = null, inpaintMask = null;   // kept for the full-res composite
@@ -818,9 +845,11 @@ public class ImageGenService : IDisposable
         // it's only slower (and only worth saying so) when the model really doesn't fit.
         var offload = await Task.Run(() => ExceedsVram(fullPath), ct);
         var tokenizer = TokenizerPathFor(fullPath);
+        var extras = EngineExtras(fullPath);
         var files = new PictureModelFiles(fullPath, arch.IsDiffusionOnly, VaePath, ClipLPath, ClipGPath, T5xxlPath,
             LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode, Tokenizer: tokenizer,
-            Prediction: arch.VPrediction ? "v" : "");
+            EmbeddingsConnectors: extras.Connector, Prediction: arch.VPrediction ? "v" : "",
+            UncondModel: extras.Uncond, LlmVision: extras.Vision, ExtraSampleArgs: extras.SampleArgs);
         _engine ??= new PictureEngineHost();
         _engine.IdleReleaseSeconds = EngineIdleReleaseSeconds;
         await _engine.StartAsync(files, ct);
@@ -833,6 +862,8 @@ public class ImageGenService : IDisposable
         _loadedLlmPath        = LlmPath;
         _loadedControlNetPath = ControlNetModelPath;
         _loadedTokenizerPath  = tokenizer;
+        _loadedExtras         = extras.ToString();
+        _engineRecipe         = ImageRecipes.For(arch, Path.GetFileName(fullPath));
     }
 
     /// <summary>
@@ -931,8 +962,11 @@ public class ImageGenService : IDisposable
         return data.ToArray();
     }
 
-    private async Task<byte[]> GenerateWithEngineAsync(ImageGenParams p, int w, int h,
-        Image<ColorRGB>? init, Image<ColorRGB>? mask, Image<ColorRGB>? reference, CancellationToken ct)
+    /// <summary>
+    /// The engine's sample_params: sampler, steps and CFG as chosen, plus what the family's recipe adds (its scheduler,
+    /// and a step-distilled model's own schedule when the person kept its step count; other counts get the engine's).
+    /// </summary>
+    internal static JsonObject EngineSampleParams(ImageGenParams p, ImageRecipe? recipe)
     {
         var sample = new JsonObject
         {
@@ -941,6 +975,16 @@ public class ImageGenService : IDisposable
             ["guidance"]      = new JsonObject { ["txt_cfg"] = p.CfgScale },
         };
         if (p.UseKarras) sample["scheduler"] = "karras";
+        else if (recipe?.Scheduler is { } scheduler) sample["scheduler"] = scheduler;
+        if (recipe?.Sigmas is { } sigmas && p.Steps == sigmas.Length - 1)
+            sample["custom_sigmas"] = new JsonArray(sigmas.Select(v => (JsonNode)v).ToArray());
+        return sample;
+    }
+
+    private async Task<byte[]> GenerateWithEngineAsync(ImageGenParams p, int w, int h,
+        Image<ColorRGB>? init, Image<ColorRGB>? mask, Image<ColorRGB>? reference, CancellationToken ct)
+    {
+        var sample = EngineSampleParams(p, _engineRecipe);
 
         var req = new JsonObject
         {
@@ -997,7 +1041,7 @@ public class ImageGenService : IDisposable
         || _loadedClipLPath != ClipLPath || _loadedClipGPath != ClipGPath
         || _loadedT5xxlPath != T5xxlPath || _loadedLlmPath != LlmPath
         || _loadedControlNetPath != ControlNetModelPath
-        || (UseEngine && _loadedTokenizerPath != TokenizerPathFor(fullPath));
+        || (UseEngine && (_loadedTokenizerPath != TokenizerPathFor(fullPath) || _loadedExtras != EngineExtras(fullPath).ToString()));
 
     /// <summary>Clears the crash flag on a deliberate app exit (a native call may still be running then).</summary>
     public static void ClearCrashFlag() => DeleteCrashFlag();

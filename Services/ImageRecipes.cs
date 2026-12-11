@@ -9,7 +9,26 @@ public sealed record ImageRecipe(
     int    Steps,
     double Cfg,
     string Sampler,    // one of ImageGenService.SamplerNames
-    bool   Karras);
+    bool   Karras)
+{
+    /// <summary>
+    /// The noise schedule a step-distilled model was made with (the engine's <c>custom_sigmas</c>, ending in 0), sent
+    /// when the person keeps the recipe's step count. Null for models that use the engine's own schedule.
+    /// </summary>
+    public double[]? Sigmas { get; init; }
+
+    /// <summary>The engine scheduler the family wants (e.g. "logit_normal" for Ideogram 4.6), or null for the engine's choice.</summary>
+    public string? Scheduler { get; init; }
+
+    /// <summary>Width and height must be multiples of this (Qwen-Image 2.1 and the H3 models: 32).</summary>
+    public int SizeMultiple { get; init; } = 8;
+
+    /// <summary>Sampler settings the engine takes at start (<c>--extra-sample-args</c>), e.g. HiDream-O1 Dev's LCM noise.</summary>
+    public string ExtraSampleArgs { get; init; } = "";
+
+    /// <summary>Distilled to its step count: other counts lose the schedule it was made with.</summary>
+    public bool FixedSteps => Sigmas is not null;
+}
 
 /// <summary>
 /// "Smart defaults": each model family has a sweet spot (resolution, steps, CFG, sampler), and
@@ -75,9 +94,37 @@ public static class ImageRecipes
                 => new("Krea 2", 1024, 20, 3.5, "Euler", false),
             ModelArch.Moss
                 => new("MOSS-Image", 1024, 20, 3.0, "Euler", false),
+            // The newer families: the engine's own recipes (examples/server/recipes/*.json, read 2026-12-10) and docs.
+            // Qwen-Image 2.1 Turbo is the same layout as 2.1, so only its name says so; its 8 steps follow a fixed schedule.
+            ModelArch.QwenImage21 when fast
+                => new("Qwen-Image 2.1 Turbo", 1024, 8, 1.0, "Euler", false)
+                   { Sigmas = [1.0, 0.978453, 0.95418, 0.926626, 0.89508, 0.845148, 0.704534, 0.414568, 0.0], SizeMultiple = 32 },
+            ModelArch.QwenImage21
+                => new("Qwen-Image 2.1", 1024, 20, 1.0, "Euler", false) { SizeMultiple = 32 },
+            ModelArch.Ideogram46
+                => new("Ideogram 4.6", 1024, 12, 1.0, "Euler", false) { Scheduler = "logit_normal", SizeMultiple = 16 },
+            ModelArch.Ideogram4
+                => new("Ideogram 4", 1024, 20, 7.0, "Euler", false) { SizeMultiple = 16 },
+            // HiDream-O1 Dev: LCM with the noise settings its docs give (Euler leaves white speckles, LCM's own settings
+            // come out nearly flat); the full model: Euler, 50 steps, CFG 5. It paints in pixels, so any size works.
+            ModelArch.HiDreamO1 when Named("dev")
+                => new("HiDream-O1 Dev", 1024, 28, 1.0, "LCM", false)
+                   { ExtraSampleArgs = "noise_scale_start=7.5,noise_scale_end=7.5,noise_clip_std=2.5" },
+            ModelArch.HiDreamO1
+                => new("HiDream-O1", 1024, 50, 5.0, "Euler", false),
+            ModelArch.MiniMaxH3Image
+                => new("MiniMax H3 Image", 1024, 6, 1.0, "Euler", false)
+                   { Sigmas = [1.0, 0.9675236940383911, 0.8875485062599182, 0.75, 0.5327739119529724, 0.23200887441635132, 0.0], SizeMultiple = 32 },
+            ModelArch.PH3Image
+                => new("P-H3 Image", 1024, 8, 1.0, "Euler", false)
+                   { Sigmas = [1.0, 0.984753, 0.967905, 0.951688, 0.925372, 0.881923, 0.810083, 0.528718, 0.0], SizeMultiple = 32 },
             _ => null,
         };
     }
+
+    /// <summary>Rounds a size to the family's multiple (never below one step of it).</summary>
+    public static int Fit(int size, int multiple) =>
+        multiple <= 1 ? size : Math.Max(multiple, (int)Math.Round(size / (double)multiple) * multiple);
 
     /// <summary>Keeps the current shape but sets the longer side to <paramref name="longSide"/> (multiples of 16).</summary>
     public static (int Width, int Height) ScaleToLongSide(int width, int height, int longSide)

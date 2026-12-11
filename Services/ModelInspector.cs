@@ -8,7 +8,8 @@ using System.Text.Json;
 namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
-public enum ModelArch { AllInOne, ZImage, Anima, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss }
+public enum ModelArch { AllInOne, ZImage, Anima, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss,
+                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image }
 
 /// <summary>
 /// What a model file actually is and what companion files it needs, determined by
@@ -56,6 +57,28 @@ public sealed record ModelArchInfo(
     /// <summary>A v-prediction checkpoint (NoobAI v-pred): the engine is told so with <c>--prediction v</c>.</summary>
     public bool VPrediction { get; init; }
 
+    /// <summary>
+    /// Families that came after the classic engine's last update (StableDiffusion.NET 7.0), so only the built-in
+    /// picture engine can paint with them.
+    /// </summary>
+    public bool EngineOnly => Arch is ModelArch.Krea2 or ModelArch.Moss or ModelArch.QwenImage21 or ModelArch.Ideogram4
+        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
+
+    /// <summary>The family's name for notes ("Krea 2", "Qwen-Image 2.1"...), or "" for the older families.</summary>
+    public string FamilyName => Arch switch
+    {
+        ModelArch.Krea2 => "Krea 2",
+        ModelArch.Moss => "MOSS-Image",
+        ModelArch.QwenImage21 => "Qwen-Image 2.1",
+        ModelArch.Ideogram4 => "Ideogram 4",
+        ModelArch.Ideogram46 => "Ideogram 4.6",
+        ModelArch.HiDreamO1 => "HiDream-O1",
+        ModelArch.MiniMaxH3Image => "MiniMax H3 Image",
+        ModelArch.PH3Image => "P-H3 Image",
+        ModelArch.Anima => "Anima",
+        _ => "",
+    };
+
     public static readonly ModelArchInfo Unknown =
         new(ModelArch.Unknown, false, false, false, false, false, false,
             "Unknown model", "couldn't read the model's header, will try standard loading");
@@ -85,12 +108,21 @@ public static class ModelInspector
     private const string SigKrea2        = "txtfusion.";               // Krea 2 (its text fusion blocks read Qwen3-VL)
     private const string SigMossVideoIn  = "video_embedder.";          // MOSS-Image (picture input; the layout came from video)
     private const string SigMossShared   = "shared_block_modulation";  // MOSS-Image (one modulation shared by every layer)
+    private const string SigQwenImage21  = "img_mlp.gate_up";          // Qwen-Image 2.1 (its blocks' joined gate and up layers)
+    private const string SigIdeogram     = "llm_cond_proj";            // Ideogram 4 and 4.6 (reads 13 layers of Qwen3-VL 8B side by side)
+    private const string SigIdeogramRef  = "ref_latent_proj";          // Ideogram 4.6 (takes reference pictures; 4.0 doesn't)
+    private const string SigHiDreamTime  = "t_embedder1";              // HiDream-O1 (a language model that paints in pixels)
+    private const string SigHiDreamOut   = "final_layer2";
+    private const string SigH3Table      = "adaln_t_table";            // MiniMax H3 Image and P-H3 Image
+    private const string SigH3Refiner    = "token_refiner";
+    private const string SigH3Audio      = "audio_patch_proj";         // P-H3 Image keeps the H3 video model's sound input; MiniMax H3 Image doesn't
 
     private struct Signals
     {
         public bool FirstStage, Conditioner, TextEncoders, Sdxl;
         public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage, Flux2;
         public bool Krea2, MossVideoIn, MossShared;
+        public bool QwenImage21, Ideogram, IdeogramRef, HiDreamTime, HiDreamOut, H3Table, H3Refiner, H3Audio;
     }
 
     /// <summary>Classify a model file by reading its tensor names. Never throws.</summary>
@@ -118,6 +150,12 @@ public static class ModelInspector
     {
         var hasVae = s.FirstStage;
         var hasTe  = s.Conditioner || s.TextEncoders;
+
+        // HiDream-O1: a Qwen3-VL language model that paints straight in pixels, so the one file is all it needs
+        // (no VAE, no separate text encoder). Read from Solictous' GGUF 2026-12-10; the engine's hidream_o1_image.md.
+        if (s.HiDreamTime && s.HiDreamOut)
+            return new ModelArchInfo(ModelArch.HiDreamO1, false, false, false, false, false, false,
+                "All-in-one model", "nothing: it paints in pixels, and its language model is built in");
 
         // All-in-one checkpoint (classic SD/SDXL): VAE + text encoder baked in.
         // This is the path that already works; keep loading it via WithModelPath.
@@ -150,6 +188,18 @@ public static class ModelInspector
             return new ModelArchInfo(ModelArch.Moss, true, needVae, NeedsLlm: true, false, false, false,
                 "Diffusion-only model", "the FLUX.2 VAE + Qwen3.5 9B and its word list")
             { NeedsTokenizer = true };
+
+        // Newer families, each with a layout of its own (read from real files' headers 2026-12-10; the engine's
+        // docs and recipes say what goes with them). Ideogram goes before Z-Image: both have adaln_modulation.
+        if (s.Ideogram)
+            return new ModelArchInfo(s.IdeogramRef ? ModelArch.Ideogram46 : ModelArch.Ideogram4, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", "the FLUX.2 VAE + Qwen3-VL 8B");
+        if (s.H3Table && s.H3Refiner)
+            return new ModelArchInfo(s.H3Audio ? ModelArch.PH3Image : ModelArch.MiniMaxH3Image, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", s.H3Audio ? "the P-H3 Image VAE + its text encoder" : "the MiniMax H3 Image VAE + its text encoder");
+        if (s.QwenImage21)
+            return new ModelArchInfo(ModelArch.QwenImage21, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", "the Qwen-Image 2.1 VAE + Qwen3-VL 8B");
 
         // FLUX.2 (klein 4B/9B, dev) keeps FLUX's double/single blocks but conditions on an LLM
         // (Qwen3 for klein, Mistral Small for dev) and uses its own VAE, so test it first.
@@ -270,5 +320,13 @@ public static class ModelInspector
         if (key.Contains(SigKrea2,        ci)) s.Krea2        = true;
         if (key.Contains(SigMossVideoIn,  ci)) s.MossVideoIn  = true;
         if (key.Contains(SigMossShared,   ci)) s.MossShared   = true;
+        if (key.Contains(SigQwenImage21,  ci)) s.QwenImage21  = true;
+        if (key.Contains(SigIdeogram,     ci)) s.Ideogram     = true;
+        if (key.Contains(SigIdeogramRef,  ci)) s.IdeogramRef  = true;
+        if (key.Contains(SigHiDreamTime,  ci)) s.HiDreamTime  = true;
+        if (key.Contains(SigHiDreamOut,   ci)) s.HiDreamOut   = true;
+        if (key.Contains(SigH3Table,      ci)) s.H3Table      = true;
+        if (key.Contains(SigH3Refiner,    ci)) s.H3Refiner    = true;
+        if (key.Contains(SigH3Audio,      ci)) s.H3Audio      = true;
     }
 }

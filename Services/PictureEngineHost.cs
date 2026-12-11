@@ -31,7 +31,10 @@ public sealed record PictureModelFiles(
     string EmbeddingsConnectors = "",   // LTX-2.3: the text connectors between Gemma and the model
     string AudioVae = "",               // LTX-2: its sound VAE, so clips come with sound (an AVI)
     string Tokenizer = "",              // MOSS-Image: Qwen3.5's word list (tokenizer.json), which the engine doesn't know by heart
-    string Prediction = "");            // "v" for a v-prediction checkpoint (NoobAI v-pred), else the engine's own choice
+    string Prediction = "",             // "v" for a v-prediction checkpoint (NoobAI v-pred), else the engine's own choice
+    string UncondModel = "",            // Ideogram 4: its unconditional half
+    string LlmVision = "",              // a GGUF text encoder's vision add-on (mmproj), for Qwen-Image 2.1 and H3 edits
+    string ExtraSampleArgs = "");       // sampler settings the engine takes at start (HiDream-O1 Dev's LCM noise)
 
 /// <summary>
 /// The built-in picture engine: stable-diffusion.cpp's <c>sd-server</c>, started and owned by TalkBuddy,
@@ -220,6 +223,9 @@ public sealed class PictureEngineHost : IDisposable
         Opt("--audio-vae", files.AudioVae);
         Opt("--tokenizer", files.Tokenizer);
         Opt("--prediction", files.Prediction);
+        Opt("--uncond-diffusion-model", files.UncondModel);
+        Opt("--llm_vision", files.LlmVision);
+        Opt("--extra-sample-args", files.ExtraSampleArgs);
         if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
         return args;
     }

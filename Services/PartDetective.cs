@@ -14,13 +14,16 @@ public enum PartRole { Unknown, Painter, VideoPainter, AllInOne, Vae, TextEncode
 /// 16 with time layers = Wan 2.1 (and its twin, the Qwen-Image VAE), 48 with time layers = Wan 2.2,
 /// and the video VAEs whose first layer is a wrapped 3D conv: 32 = HunyuanVideo 1.5, 128 = LTX-2.
 /// </summary>
-public enum VaeFamily { Unknown, Sd, Flux, Flux2, Wan21, Wan22, Hunyuan15, Ltx2, Other }
+public enum VaeFamily { Unknown, Sd, Flux, Flux2, Wan21, Wan22, Hunyuan15, Ltx2, Other, QwenImage21, MiniMaxH3Image, PH3Image }
 
 /// <summary>Text encoder families, told apart by vocabulary size, width and a few telltale layers.</summary>
 public enum TextFamily { Unknown, ClipL, ClipG, T5, Umt5, ByT5, Qwen3, Qwen3Vl, Qwen25Vl, Mistral, Gemma, Gemma3, Gemma4, OtherLlm, Qwen35 }
 
-/// <summary>The helper-file slots the Lightbox and Video Studio fill. Tokenizer is never chosen by hand: TalkBuddy finds it.</summary>
-public enum HelperSlot { Vae, ClipL, ClipG, T5, Llm, ClipVision, Tokenizer }
+/// <summary>
+/// The helper-file slots the Lightbox and Video Studio fill. Tokenizer and Uncond are never chosen by hand: TalkBuddy
+/// finds them (the word list by its insides, Ideogram 4's unconditional half beside the model).
+/// </summary>
+public enum HelperSlot { Vae, ClipL, ClipG, T5, Llm, ClipVision, Tokenizer, Uncond }
 
 /// <summary>How well a helper file fits a slot for a model.</summary>
 public enum Fit
@@ -47,6 +50,8 @@ public sealed record PartInfo(PartRole Role, string Name, string GoesWith = "")
     public int Width { get; init; }
     /// <summary>A language model that can also see pictures (vision layers included).</summary>
     public bool HasVision { get; init; }
+    /// <summary>A Qwen3-VL 4B with the P-H3 text connector inside (P-H3 Image's own text encoder).</summary>
+    public bool HasConnector { get; init; }
     /// <summary>True when the file was read and recognised.</summary>
     public bool Known => Role != PartRole.Unknown;
 
@@ -97,8 +102,15 @@ public static class PartDetective
         {
             if (h.Has("first_stage_model.") && (h.Has("cond_stage_model.") || h.Has("conditioner.embedders")))
                 return new(PartRole.AllInOne, "a complete picture model (its VAE and text encoder are built in)");
+            if (IsHiDreamO1(h))
+                return new(PartRole.AllInOne, "a complete picture model (HiDream-O1 paints in pixels with its own language model)");
             return new(PartRole.Painter, "a picture model");
         }
+
+        // P-H3's text connector, the bridge from Qwen3-VL 4B's words to what P-H3 Image and MiniMax H3 Image read
+        if (h.Has("sink_embedding") && h.Has("input_mean") && h.ShapeEndingWith("proj.weight") is { Length: 2 } conn)
+            return new(PartRole.Connectors, "the P-H3 text connector", "Qwen3-VL 4B, for P-H3 Image and MiniMax H3 Image")
+                { Width = (int)conn[0] };
 
         // LTX-2's sound VAE carries its own vocoder; its text connectors are four big projections
         if (h.Has("audio_vae.") && h.Has("vocoder."))
@@ -112,8 +124,20 @@ public static class PartDetective
 
     private static bool IsPainter(ModelHeader h) =>
         h.Has("model.diffusion_model.") || h.Has("double_blocks.") || h.Has("joint_blocks.") || h.Has("input_blocks.")
-        || h.Has("transformer_blocks.") || h.Has("adaln_modulation") || h.Has("x_embedder.") || h.Has("cap_embedder.")
-        || h.Has("txtfusion.") || (h.Has("video_embedder.") && h.Has("shared_block_modulation"));   // Krea 2, MOSS-Image
+        || h.Has("transformer_blocks.") || h.Has("adaln_modulation") || (h.Has("x_embedder.") && !h.Has("decoder.x_embedder")) || h.Has("cap_embedder.")
+        || h.Has("txtfusion.") || (h.Has("video_embedder.") && h.Has("shared_block_modulation"))   // Krea 2, MOSS-Image
+        || h.Has("llm_cond_proj") || IsHiDreamO1(h) || (h.Has("adaln_t_table") && h.Has("token_refiner."));   // Ideogram, HiDream-O1, H3
+
+    /// <summary>HiDream-O1: a Qwen3-VL language model with a timestep input and a pixel output of its own.</summary>
+    internal static bool IsHiDreamO1(ModelHeader h) => h.Has("t_embedder1.") && h.Has("final_layer2.");
+
+    /// <summary>
+    /// MiniMax H3's video model (the picture models MiniMax H3 Image and P-H3 Image share its layout). The video model
+    /// has a sound input and a 1025 x 8 timestep table (or none, unpruned); P-H3 Image keeps the sound input but its
+    /// table is 4097 x 16, and MiniMax H3 Image has no sound input. Read from leejet's and AtomicChat's GGUFs 2026-12-10.
+    /// </summary>
+    internal static bool IsH3Video(ModelHeader h) =>
+        h.Has("token_refiner.") && h.Has("audio_patch_proj") && h.ShapeEndingWith("adaln_t_table") is not [_, 16];
 
     /// <summary>"a Wan video model", "an LTX-2 video model"... when the file is a video model TalkBuddy knows; otherwise null.</summary>
     public static string? VideoFamilyOf(ModelHeader h)
@@ -123,6 +147,7 @@ public static class PartDetective
             return "an LTX-2 video model";
         if (h.Has("byt5_in.") && h.Has("double_blocks.")) return "a HunyuanVideo 1.5 model";
         if (h.Has("patch_embedder.") && h.Has("text_embedder.") && h.Has("time_modulation")) return "a LingBot video model";
+        if (IsH3Video(h)) return "a MiniMax H3 video model";
         return null;
     }
 
@@ -145,9 +170,18 @@ public static class PartDetective
         // AutoencoderKL (SD, SDXL, FLUX.1, FLUX.2): decoder.conv_in is [512, channels, 3, 3]
         if (h.ShapeEndingWith("decoder.conv_in.weight") is { Length: 4 } kl)
             return VaePart(kl[1] switch { 4 => VaeFamily.Sd, 16 => VaeFamily.Flux, 32 => VaeFamily.Flux2, _ => VaeFamily.Other }, (int)kl[1], fileName);
-        // Wan's video VAE: decoder.conv1 is a 3D conv [width, channels, 3, 3, 3]
+        // Wan's video VAE: decoder.conv1 is a 3D conv [width, channels, 3, 3, 3]; Qwen-Image 2.1's own VAE has the
+        // same layout with 64 channels and a flat kernel [1152, 64, 1, 3, 3] (read from Comfy-Org's file 2026-12-10)
         if (h.ShapeEndingWith("decoder.conv1.weight") is { Length: 5 } wan)
-            return VaePart(wan[1] switch { 16 => VaeFamily.Wan21, 48 => VaeFamily.Wan22, _ => VaeFamily.Other }, (int)wan[1], fileName);
+            return VaePart(wan[1] switch { 16 => VaeFamily.Wan21, 48 => VaeFamily.Wan22, 64 => VaeFamily.QwenImage21, _ => VaeFamily.Other }, (int)wan[1], fileName);
+        // MiniMax H3's VAEs start the decoder with a projection: 768 pixels' worth out for the picture VAEs
+        // (MiniMax H3 Image's 1024 wide, P-H3 Image's 2048), 3072 for the video model's. Not interchangeable.
+        if (h.ShapeEndingWith("decoder.proj_out.weight") is [var outs, var inner] && h.Has("decoder.x_embedder"))
+        {
+            if (outs == 768 && inner == 1024) return VaePart(VaeFamily.MiniMaxH3Image, 0, fileName);
+            if (outs == 768 && inner == 2048) return VaePart(VaeFamily.PH3Image, 0, fileName);
+            return new(PartRole.Vae, "the MiniMax H3 video VAE", "MiniMax H3's video model, which TalkBuddy doesn't film with yet") { Vae = VaeFamily.Other };
+        }
         // HunyuanVideo 1.5 and LTX-2: decoder.conv_in wraps a 3D conv
         if (h.ShapeEndingWith("decoder.conv_in.conv.weight") is { Length: 5 } wrapped)
         {
@@ -174,6 +208,9 @@ public static class PartDetective
             VaeFamily.Wan22 => ("the Wan 2.2 VAE", "Wan 2.2 TI2V 5B"),
             VaeFamily.Hunyuan15 => ("the HunyuanVideo 1.5 VAE", "HunyuanVideo 1.5 models"),
             VaeFamily.Ltx2  => ("an LTX-2 video VAE", "the LTX-2 video model of the same version and kind (dev or distilled)"),
+            VaeFamily.QwenImage21 => ("the Qwen-Image 2.1 VAE", "Qwen-Image 2.1 models (the first Qwen-Image's VAE doesn't fit them)"),
+            VaeFamily.MiniMaxH3Image => ("the MiniMax H3 Image VAE", "MiniMax H3 Image models"),
+            VaeFamily.PH3Image => ("the P-H3 Image VAE", "P-H3 Image models"),
             _ => (channels > 0 ? $"a VAE TalkBuddy doesn't know yet ({channels} channels)" : "a VAE TalkBuddy doesn't know yet", ""),
         };
         return new(PartRole.Vae, name, goes) { Vae = family, Width = channels };
@@ -254,7 +291,13 @@ public static class PartDetective
             bool qkNorm = h.Has("q_norm");
             if (vocab is >= 151_000 and <= 152_100)   // Qwen's vocabulary
             {
-                if (qkNorm && vision) return Text(TextFamily.Qwen3Vl, width) with { HasVision = true };
+                if (qkNorm && vision)
+                {
+                    var part = Text(TextFamily.Qwen3Vl, width) with { HasVision = true };
+                    return h.Has("text_connector.")
+                        ? part with { HasConnector = true, Name = $"{part.Name} with the P-H3 text connector", GoesWith = "P-H3 Image and MiniMax H3 Image models" }
+                        : part;
+                }
                 if (qkNorm) return Text(TextFamily.Qwen3, width);
                 return width == 3584 ? Text(TextFamily.Qwen25Vl, width) with { HasVision = vision }
                                      : Text(TextFamily.OtherLlm, width, "a Qwen2.5 language model");
@@ -284,7 +327,13 @@ public static class PartDetective
             TextFamily.T5    => ("the T5-XXL text encoder", "FLUX.1, Chroma and SD 3 models"),
             TextFamily.Umt5  => ("the UMT5-XXL text encoder", "Wan video models"),
             TextFamily.ByT5  => ("the byT5 glyph encoder", "HunyuanVideo 1.5 (it reads lettering in your description)"),
-            TextFamily.Qwen3Vl => (width == 2560 ? "Qwen3-VL 4B" : "a Qwen3-VL language model", width == 2560 ? "Krea 2 models and LingBot video models" : ""),
+            TextFamily.Qwen3Vl => width switch
+            {
+                2560 => ("Qwen3-VL 4B", "Krea 2 models and LingBot video models (and, with the P-H3 text connector, P-H3 Image)"),
+                4096 => ("Qwen3-VL 8B", "Qwen-Image 2.1 and Ideogram 4 models"),
+                5120 => ("Qwen3-VL 32B", "MiniMax H3 Image and P-H3 Image models"),
+                _ => ("a Qwen3-VL language model", ""),
+            },
             TextFamily.Qwen35 => (width == 4096 ? "Qwen3.5 9B" : "a Qwen3.5 language model", width == 4096 ? "MOSS-Image models (with its word list, tokenizer.json)" : ""),
             TextFamily.Gemma3 => (width == 3840 ? "Gemma 3 12B" : "a Gemma 3 language model", width == 3840 ? "LTX-2.3 video models" : ""),
             TextFamily.Gemma4 => (width == 3840 ? "Gemma 4 12B" : "a Gemma 4 language model", width == 3840 ? "LTX-2.5 video models (its own version, with the projection)" : ""),
@@ -331,8 +380,11 @@ public static class PartDetective
         var vae = info.Arch switch
         {
             ModelArch.Flux or ModelArch.ZImage or ModelArch.Sd3 => VaeFamily.Flux,
-            ModelArch.Flux2 or ModelArch.Moss => VaeFamily.Flux2,
+            ModelArch.Flux2 or ModelArch.Moss or ModelArch.Ideogram4 or ModelArch.Ideogram46 => VaeFamily.Flux2,
             ModelArch.QwenImage or ModelArch.Anima or ModelArch.Krea2 => VaeFamily.Wan21,
+            ModelArch.QwenImage21 => VaeFamily.QwenImage21,
+            ModelArch.MiniMaxH3Image => VaeFamily.MiniMaxH3Image,
+            ModelArch.PH3Image => VaeFamily.PH3Image,
             _ => VaeFamily.Unknown,
         };
         TextNeed? llm = info.Arch switch
@@ -343,6 +395,10 @@ public static class PartDetective
             ModelArch.Anima => new(TextFamily.Qwen3, 1024),
             ModelArch.Krea2 => new(TextFamily.Qwen3Vl, 2560),
             ModelArch.Moss => new(TextFamily.Qwen35, 4096),
+            // Qwen-Image 2.1 and Ideogram read Qwen3-VL 8B; the H3 picture models read 5120 wide: Qwen3-VL 32B, or
+            // Qwen3-VL 4B through the P-H3 text connector (see Check)
+            ModelArch.QwenImage21 or ModelArch.Ideogram4 or ModelArch.Ideogram46 => new(TextFamily.Qwen3Vl, 4096),
+            ModelArch.MiniMaxH3Image or ModelArch.PH3Image => new(TextFamily.Qwen3Vl, 5120),
             _ => null,
         };
         if (h is null) return info with { NeedVae = vae, NeedLlm = llm };
@@ -354,6 +410,7 @@ public static class PartDetective
             ModelArch.ZImage => In("x_embedder.weight") / 4,
             ModelArch.Krea2 => In("first.weight") / 4,
             ModelArch.Moss => In("video_embedder.weight") / 4,
+            ModelArch.Ideogram4 or ModelArch.Ideogram46 => In("input_proj.weight") / 4,
             ModelArch.Anima => Math.Max(0, In("x_embedder.proj.1.weight") / 4 - 1),   // 2x2 patches of the latent plus a mask channel
             ModelArch.Sd3 => In("x_embedder.proj.weight"),
             _ => 0,
@@ -403,6 +460,15 @@ public static class PartDetective
             case ModelArch.Moss when In("text_embedder.proj.weight") is > 0 and var w:
                 llm = new TextNeed(TextFamily.Qwen35, (int)w);
                 break;
+            case ModelArch.QwenImage21 when In("txt_in.in_layer.weight") is > 0 and var w:
+                llm = new TextNeed(TextFamily.Qwen3Vl, (int)w);
+                break;
+            case ModelArch.Ideogram4 or ModelArch.Ideogram46 when In("llm_cond_proj.weight") is > 0 and var w && w % 13 == 0:
+                llm = new TextNeed(TextFamily.Qwen3Vl, (int)(w / 13));   // 13 of its language model's layers side by side
+                break;
+            case ModelArch.MiniMaxH3Image or ModelArch.PH3Image when In("condition_proj.weight") is > 0 and var w:
+                llm = new TextNeed(TextFamily.Qwen3Vl, (int)w);
+                break;
             case ModelArch.Flux when h.ShapeEndingWith("vector_in.in_layer.weight") is null:
                 // Chroma: FLUX.1's layout without the CLIP-L input
                 info = info with { NeedsClipL = false, Needs = "the FLUX.1 VAE + T5-XXL" };
@@ -432,9 +498,65 @@ public static class PartDetective
             case HelperSlot.ClipVision: return part.Role == PartRole.ClipVision ? Fit.Right : Fit.Wrong;
             case HelperSlot.Llm:
                 if (part.Role != PartRole.TextEncoder) return Fit.Wrong;
+                if (ReadsThroughConnector(model, part)) return part.HasConnector || ConnectorFor(path) is not null ? Fit.Right : Fit.Wrong;
                 return TextFit(model.NeedLlm, part);
+            case HelperSlot.Uncond:
+                return part.Role == PartRole.Painter && IsIdeogramUncond(name) ? Fit.Right : Fit.Wrong;
         }
         return Fit.Unsure;
+    }
+
+    /// <summary>
+    /// The H3 picture models read 5120 wide. Qwen3-VL 32B gives that by itself; Qwen3-VL 4B (2560) needs the
+    /// P-H3 text connector, inside the file (P-H3 Image's own text encoder) or as a separate file beside it.
+    /// </summary>
+    private static bool ReadsThroughConnector(ModelArchInfo model, PartInfo part) =>
+        model.Arch is ModelArch.MiniMaxH3Image or ModelArch.PH3Image && part.Text == TextFamily.Qwen3Vl && part.Width == 2560;
+
+    /// <summary>
+    /// The P-H3 text connector beside a text encoder (the engine's <c>--embeddings-connectors</c>), found by its
+    /// insides, or null. Only small files are looked at: the connector is about 130 MB.
+    /// </summary>
+    public static string? ConnectorFor(string textEncoderPath)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(textEncoderPath);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null;
+            foreach (var file in new DirectoryInfo(folder).EnumerateFiles("*.safetensors").OrderBy(f => f.Name, StringComparer.OrdinalIgnoreCase))
+            {
+                if (file.Length > 2L * 1024 * 1024 * 1024) continue;
+                if (Identify(file.FullName) is { Role: PartRole.Connectors, Width: 5120 } part && part.Name.Contains("P-H3", StringComparison.Ordinal))
+                    return file.FullName;
+            }
+        }
+        catch { }
+        return null;
+    }
+
+    /// <summary>
+    /// Ideogram 4 (not 4.6) paints with two files: the model and its unconditional half (the engine's
+    /// <c>--uncond-diffusion-model</c>). Both have the very same parts, so only the name tells them apart.
+    /// </summary>
+    public static bool IsIdeogramUncond(string fileName) => fileName.Contains("uncond", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The unconditional half beside an Ideogram 4 model: an Ideogram file named "uncond" in the same folder, or null.</summary>
+    public static string? IdeogramUncondFor(string modelPath)
+    {
+        try
+        {
+            var folder = Path.GetDirectoryName(modelPath);
+            if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null;
+            foreach (var file in Directory.GetFiles(folder).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
+            {
+                var name = Path.GetFileName(file);
+                if (!IsIdeogramUncond(name) || string.Equals(file, modelPath, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !name.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)) continue;
+                if (ModelHeader.Read(file) is { } h && h.Has("llm_cond_proj") && !h.Has("ref_latent_proj")) return file;
+            }
+        }
+        catch { }
+        return null;
     }
 
     /// <summary>
@@ -505,6 +627,10 @@ public static class PartDetective
                     ModelArch.Moss => Has(item, "flux2", "flux.2", "flux_2") ? 10 : 0,
                     ModelArch.Anima => Has(item, "qwen") ? 10 : Has(item, "wan2.1", "wan_2.1", "wan21") ? 6 : 0,
                     ModelArch.Sd3 => Has(item, "sd3") ? 10 : 0,
+                    ModelArch.QwenImage21 => Has(item, "qwen_image_2.1", "qwen-image-2.1", "qwen_image_21", "qi2.1") ? 10 : 0,
+                    ModelArch.Ideogram4 or ModelArch.Ideogram46 => Has(item, "flux2", "flux.2", "flux_2", "ideogram") ? 10 : 0,
+                    ModelArch.MiniMaxH3Image => Has(item, "minimax_h3_image", "minimax-h3-image") ? 10 : 0,
+                    ModelArch.PH3Image => Has(item, "p-h3", "p_h3", "ph3") ? 10 : 0,
                     _ => 0,
                 };
             case HelperSlot.Llm:
@@ -518,6 +644,10 @@ public static class PartDetective
                     ModelArch.QwenImage => Has(item, "qwen2.5", "qwen_2.5", "qwen25", "2.5-vl", "2.5_vl") ? 10 : 0,
                     ModelArch.Krea2 => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "4b") ? 10 : 5) : 0,
                     ModelArch.Moss => Has(item, "qwen3.5", "qwen3_5", "qwen35") ? (Has(item, "9b") ? 10 : 5) : 0,
+                    ModelArch.QwenImage21 or ModelArch.Ideogram4 or ModelArch.Ideogram46
+                        => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "8b") ? 10 : 5) : 0,
+                    ModelArch.MiniMaxH3Image or ModelArch.PH3Image
+                        => Has(item, "minimax_h3", "p-h3", "p_h3") || (Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") && Has(item, "32b")) ? 10 : 0,
                     _ => 0,
                 };
             case HelperSlot.ClipL:
@@ -587,6 +717,12 @@ public static class PartDetective
             }
             var file = Path.GetFileName(path);
             var fit = Check(slot, model, path, out var part);
+            if (fit == Fit.Wrong && slot == HelperSlot.Llm && ReadsThroughConnector(model, part))
+            {
+                rows.Add(new(slot, label, wants, NeedState.Wrong,
+                    $"{file} is Qwen3-VL 4B, which needs the P-H3 text connector in the same folder for this model", id));
+                return;
+            }
             rows.Add(fit switch
             {
                 Fit.Right => new NeedRow(slot, label, wants, NeedState.Ready, file, id),
@@ -600,6 +736,7 @@ public static class PartDetective
         Add(model.NeedsVae, HelperSlot.Vae, "VAE", VaeWants(model), VaeId(model.NeedVae, UsesQwenImageVae(model)));
         Add(model.NeedsLlm, HelperSlot.Llm, "Text encoder", TextWants(model.NeedLlm), TextId(model.NeedLlm));
         Add(model.NeedsTokenizer, HelperSlot.Tokenizer, "Word list", TokenizerFiles.Wants(model.NeedLlm), TokenizerFiles.DownloadId(model.NeedLlm));
+        Add(model.Arch == ModelArch.Ideogram4, HelperSlot.Uncond, "Unconditional half", "Ideogram 4's uncond file, beside the model", null);
         Add(model.NeedsClipL, HelperSlot.ClipL, "CLIP-L", "CLIP-L", "clip-l");
         Add(model.NeedsClipG, HelperSlot.ClipG, "CLIP-G", "CLIP-G", "clip-g");
         Add(model.NeedsT5, HelperSlot.T5, "T5-XXL", "T5-XXL", "t5xxl");
@@ -615,6 +752,9 @@ public static class PartDetective
         VaeFamily.Wan21 => "the Wan 2.1 VAE",
         VaeFamily.Wan22 => "the Wan 2.2 VAE",
         VaeFamily.Sd => "an SD VAE",
+        VaeFamily.QwenImage21 => "the Qwen-Image 2.1 VAE",
+        VaeFamily.MiniMaxH3Image => "the MiniMax H3 Image VAE",
+        VaeFamily.PH3Image => "the P-H3 Image VAE",
         _ => "a VAE",
     };
 
@@ -624,6 +764,8 @@ public static class PartDetective
         { Family: TextFamily.Qwen3 } => "a Qwen3 text encoder",
         { Family: TextFamily.Qwen25Vl } => "Qwen2.5-VL 7B",
         { Family: TextFamily.Qwen3Vl, Width: 2560 } => "Qwen3-VL 4B",
+        { Family: TextFamily.Qwen3Vl, Width: 4096 } => "Qwen3-VL 8B",
+        { Family: TextFamily.Qwen3Vl, Width: 5120 } => "Qwen3-VL 32B, or Qwen3-VL 4B with the P-H3 text connector",
         { Family: TextFamily.Qwen35, Width: 4096 } => "Qwen3.5 9B",
         { Family: TextFamily.Mistral, Width: 5120 } => "Mistral Small (24B)",
         { Family: TextFamily.Umt5 } => "UMT5-XXL",
@@ -641,6 +783,9 @@ public static class PartDetective
         "vae-hunyuan15", "byt5-glyph", "gemma3-12b", "qwen3vl-4b",
         // Krea 2 uses qwen3vl-4b and vae-qwen-image; MOSS-Image its own Qwen3.5 9B and that model's word list
         "qwen35-9b", TokenizerFiles.Qwen35Id,
+        // Qwen-Image 2.1 and Ideogram 4 read with Qwen3-VL 8B (Apache-2.0). Their own files, and the Qwen-Image 2.1 and
+        // H3 VAEs, are under research or community licences: TalkBuddy never fetches those, Help points to them.
+        "qwen3vl-8b",
         "ltx23-vae-distilled", "ltx23-vae-dev", "ltx23-connectors-distilled", "ltx23-connectors-dev", "ltx23-audio-vae",
         // Make it bigger (PictureUpscaler) and Enhance (PictureEnhancer)
         PictureUpscaler.DownloadId, PictureEnhancer.ModelId, PictureEnhancer.VaeId,
@@ -664,6 +809,7 @@ public static class PartDetective
         { Family: TextFamily.Mistral, Width: 5120 } => "mistral-small",
         { Family: TextFamily.Umt5 } => "umt5",
         { Family: TextFamily.Qwen3Vl, Width: 2560 } => "qwen3vl-4b",
+        { Family: TextFamily.Qwen3Vl, Width: 4096 } => "qwen3vl-8b",
         { Family: TextFamily.Qwen35, Width: 4096 } => "qwen35-9b",
         _ => null,
     };

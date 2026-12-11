@@ -111,12 +111,25 @@ public partial class ImageGenWindow
         }
 
         var info = _imgGen.InspectModel(path);
+        // Families that came after the classic engine's last update: only the built-in picture engine knows them
+        var engineNote = info.EngineOnly && !_imgGen.UseEngine
+            ? $"Note: {info.FamilyName} needs the built-in picture engine. The classic engine is on in Settings > Pictures, and it doesn't know this kind of model."
+            : null;
         if (!info.IsDiffusionOnly)
         {
-            ModelReqLabel.Text = $"{info.Label}: ready to use. The VAE and text encoder are built in."
+            ModelReqLabel.Text = (info.Arch == ModelArch.HiDreamO1
+                    ? $"{info.Label}: ready to use. HiDream-O1 paints in pixels with its own language model inside, so it needs no helper files."
+                    : $"{info.Label}: ready to use. The VAE and text encoder are built in.")
                 + (info.VPrediction && !_imgGen.UseEngine
                     ? " Note: it's a v-prediction model (like NoobAI v-pred), which only the built-in picture engine can paint with. The classic engine is on in Settings > Pictures, and its pictures would come out grey or burnt."
-                    : "");
+                    : "")
+                + (engineNote is null ? "" : $"\n{engineNote}");
+            return;
+        }
+        // Ideogram 4's second file can't paint by itself: the main file uses it
+        if (info.Arch == ModelArch.Ideogram4 && PartDetective.IsIdeogramUncond(_selectedModelFile))
+        {
+            ModelReqLabel.Text = "This is Ideogram 4's unconditional half. Choose the main Ideogram 4 file instead: TalkBuddy uses this one beside it.";
             return;
         }
 
@@ -129,9 +142,8 @@ public partial class ImageGenWindow
             lines.Add("Everything it needs is here.");
         else
             lines.Add($"It needs {string.Join(" and ", rows.Select(r => r.Wants))}.");
-        // Krea 2 and MOSS-Image came after the classic engine's last update; it can't load them.
-        if (info.Arch is ModelArch.Krea2 or ModelArch.Moss && !_imgGen.UseEngine)
-            lines.Add($"Note: {(info.Arch == ModelArch.Krea2 ? "Krea 2" : "MOSS-Image")} needs the built-in picture engine. The classic engine is on in Settings > Pictures, and it doesn't know this kind of model.");
+        if (engineNote is not null)
+            lines.Add(engineNote);
         // GGUF picture models are only experimentally supported by the classic engine.
         else if (_selectedModelFile.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !_imgGen.UseEngine)
             lines.Add("Note: the classic engine's GGUF support is experimental. If it won't load, use the model's .safetensors version, or the built-in picture engine.");
@@ -147,6 +159,7 @@ public partial class ImageGenWindow
         HelperSlot.ClipG => _imgGen.ClipGPath,
         HelperSlot.T5 => _imgGen.T5xxlPath,
         HelperSlot.Tokenizer => SelectedImageModelPath() is { } model ? _imgGen.TokenizerPathFor(model) : "",
+        HelperSlot.Uncond => SelectedImageModelPath() is { } m ? PartDetective.IdeogramUncondFor(m) ?? "" : "",
         _ => "",
     };
 

@@ -74,6 +74,10 @@ public static class HelperFiles
             "unsloth/gemma-3-12b-it-GGUF", "gemma-3-12b-it-Q4_K_M.gguf", 7.30, HelperKind.TextEncoder),
         new("qwen3vl-4b", "Qwen3-VL 4B text encoder", "reads your description for Krea 2 and LingBot-Video",
             "Qwen/Qwen3-VL-4B-Instruct-GGUF", "Qwen3VL-4B-Instruct-Q4_K_M.gguf", 2.50, HelperKind.TextEncoder),
+        // Qwen's own GGUF (Apache-2.0), 5,027,784,800 bytes (checked 2026-12-10). Qwen-Image 2.1's and Ideogram's own files
+        // are under research and non-commercial licences, so the helper never fetches those.
+        new("qwen3vl-8b", "Qwen3-VL 8B text encoder", "reads your description for Qwen-Image 2.1 and Ideogram 4",
+            "Qwen/Qwen3-VL-8B-Instruct-GGUF", "Qwen3VL-8B-Instruct-Q4_K_M.gguf", 5.03, HelperKind.TextEncoder),
         new("ltx23-vae-distilled", "LTX-2.3 distilled video VAE", "turns LTX-2.3 distilled clips into pixels",
             "unsloth/LTX-2.3-GGUF", "vae/ltx-2.3-22b-distilled_video_vae.safetensors", 1.45, HelperKind.Vae),
         new("ltx23-vae-dev", "LTX-2.3 dev video VAE", "turns LTX-2.3 dev clips into pixels",

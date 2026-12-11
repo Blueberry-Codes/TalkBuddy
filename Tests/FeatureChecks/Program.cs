@@ -1349,6 +1349,165 @@ Check("Tag style models (Pony, Illustrious, NoobAI, Anima) are known by their in
     main.Close(); Drain();
 });
 
+Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known by their insides, with their helper files and settings", () =>
+{
+    using var f = new Fixture();
+    var models = System.IO.Path.Combine(f.Root, "Pictures"); Directory.CreateDirectory(models);
+    var encoders = System.IO.Path.Combine(f.Root, "Encoders"); Directory.CreateDirectory(encoders);
+    string P(string name) => System.IO.Path.Combine(models, name);
+    string E(string name) => System.IO.Path.Combine(encoders, name);
+    // Names and shapes read from real files' headers 2026-12-10: unsloth's Qwen-Image 2.1 (Turbo) and Qwen-Image GGUFs, leejet's
+    // Ideogram 4 / 4.6 GGUFs, Solictous' HiDream-O1 Dev GGUF, unsloth's MiniMax H3 Image, AtomicChat's P-H3 Image, leejet's H3 video
+    (string, long[])[] qi21 = [("model.diffusion_model.img_in.weight", [4096, 64]), ("model.diffusion_model.transformer_blocks.0.img_mlp.gate_up.weight", [24576, 4096]),
+        ("model.diffusion_model.txt_in.in_layer.weight", [4096, 4096]), ("model.diffusion_model.txt_in.text_norm.weight", [4096])];
+    var qwenTurbo = WriteGguf(P("qwen-image-2.1-turbo-Q4_K_M.gguf"), [("general.architecture", "qwen_image")], qi21);
+    var qwen21 = WriteGguf(P("qwen-image-2.1-Q4_K_M.gguf"), [("general.architecture", "qwen_image")], qi21);
+    var qwen1 = WriteGguf(P("qwen-image-Q4_K_M.gguf"), [("general.architecture", "qwen_image")], ("img_in.weight", [3072, 64]),
+        ("transformer_blocks.0.img_mlp.net.0.proj.weight", [12288, 3072]), ("txt_in.weight", [3072, 3584]));
+    (string, long[])[] ideo = [("input_proj.weight", [4608, 128]), ("llm_cond_proj.weight", [4608, 53248]), ("llm_cond_norm.weight", [53248]),
+        ("layers.0.adaln_modulation.weight", [18432, 256]), ("t_embedding.mlp_in.weight", [256, 256]), ("final_layer.adaln_modulation.weight", [9216, 256])];
+    var ideogram46 = WriteGguf(P("ideogram_4.6-Q4_K_M.gguf"), [], [.. ideo, ("ref_latent_proj.weight", [4608, 128]), ("reference_latent_indicator.weight", [1, 4608])]);
+    var hidream = WriteGguf(P("hidream_o1_image_dev_q5_0_akv.gguf"), [], ("model.language_model.embed_tokens.weight", [151936, 4096]),
+        ("model.language_model.layers.0.self_attn.q_norm.weight", [128]), ("model.visual.blocks.0.attn.qkv.weight", [3456, 1152]),
+        ("model.t_embedder1.mlp.0.weight", [4096, 256]), ("model.final_layer2.linear.weight", [3072, 4096]));
+    (string, long[])[] h3 = [("blocks.0.attn.qkv_proj.weight", [21504, 5376]), ("condition_proj.weight", [5376, 5120]),
+        ("token_refiner.blocks.0.attn.qkv_proj.weight", [21504, 5376]), ("video_patch_proj.weight", [5376, 96])];
+    var minimax = WriteGguf(P("minimax_h3_image_pruned-Q2_K.gguf"), [("general.architecture", "hyvid")], [.. h3, ("adaln_t_table", [1025, 8]), ("final_layer.video_out.weight", [576, 5376])]);
+    var ph3 = WriteGguf(P("P-H3-Image-AD-Q3_K.gguf"), [("general.architecture", "wan")],
+        [.. h3.Select(t => ("model.diffusion_model." + t.Item1, t.Item2)), ("model.diffusion_model.adaln_t_table", [4097, 16]),
+         ("model.diffusion_model.audio_patch_proj.weight", [5376, 32]), ("model.diffusion_model.final_layer.video_out.weight", [96, 5376])]);
+    var h3Video = WriteGguf(P("minimax_h3_ref2va_pruned-Q2_K_M.gguf"), [], [.. h3, ("adaln_t_table", [1025, 8]), ("audio_patch_proj.weight", [5376, 32]), ("final_layer.video_out.weight", [96, 5376])]);
+
+    var turbo = ModelInspector.Inspect(qwenTurbo);
+    Require(turbo is { Arch: ModelArch.QwenImage21, IsDiffusionOnly: true, NeedVae: VaeFamily.QwenImage21, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 4096 }, EngineOnly: true },
+        $"Qwen-Image 2.1: {turbo}");
+    Require(ModelInspector.Inspect(qwen1) is { Arch: ModelArch.QwenImage, NeedLlm: { Family: TextFamily.Qwen25Vl, Width: 3584 }, EngineOnly: false }, "The first Qwen-Image is still itself.");
+    var i46 = ModelInspector.Inspect(ideogram46);
+    Require(i46 is { Arch: ModelArch.Ideogram46, NeedVae: VaeFamily.Flux2, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 4096 } }, $"Ideogram 4.6 (not Z-Image, though both have adaln_modulation): {i46}");
+    var hd = ModelInspector.Inspect(hidream);
+    Require(hd is { Arch: ModelArch.HiDreamO1, IsDiffusionOnly: false, NeedsVae: false, NeedsLlm: false } && PartDetective.Identify(hidream).Role == PartRole.AllInOne,
+        $"HiDream-O1 is one complete file: {hd}");
+    Require(PartDetective.Identify(hidream).Text == TextFamily.Unknown, "Its language model inside doesn't make it a text encoder.");
+    var mm = ModelInspector.Inspect(minimax);
+    var ph = ModelInspector.Inspect(ph3);
+    Require(mm is { Arch: ModelArch.MiniMaxH3Image, NeedVae: VaeFamily.MiniMaxH3Image, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 5120 } }, $"MiniMax H3 Image: {mm}");
+    Require(ph is { Arch: ModelArch.PH3Image, NeedVae: VaeFamily.PH3Image, NeedLlm.Width: 5120 } && PartDetective.Identify(ph3).Role == PartRole.Painter, $"P-H3 Image: {ph}");
+    Require(PartDetective.Identify(h3Video) is { Role: PartRole.VideoPainter } v && v.Name.Contains("MiniMax H3 video")
+        && PartDetective.VideoFamilyOf(ModelHeader.Read(ph3)!) is null && PartDetective.VideoFamilyOf(ModelHeader.Read(minimax)!) is null,
+        "H3's video model belongs to the Video Studio; the picture models don't.");
+    Require(PromptStyles.Detect(turbo, qwenTurbo, ModelHeader.Read(qwenTurbo)) == PromptStyles.Sentences && PromptStyles.Detect(hd, hidream, ModelHeader.Read(hidream)) == PromptStyles.Sentences,
+        "They read descriptions, not tags.");
+
+    // Settings from the engine's recipes: schedules, scheduler, size steps, HiDream's sampler extras
+    var turboRecipe = ImageRecipes.For(turbo, "qwen-image-2.1-turbo-Q4_K_M.gguf")!;
+    Require(turboRecipe is { Family: "Qwen-Image 2.1 Turbo", Steps: 8, Cfg: 1.0, SizeMultiple: 32, FixedSteps: true } && turboRecipe.Sigmas!.Length == 9 && turboRecipe.Sigmas[^1] == 0,
+        "Qwen-Image 2.1 Turbo: 8 steps on its own schedule.");
+    Require(ImageRecipes.For(ModelInspector.Inspect(qwen21), "qwen-image-2.1-Q4_K_M.gguf") is { Steps: 20, Sigmas: null, SizeMultiple: 32 }, "Qwen-Image 2.1: 20 steps.");
+    Require(ImageRecipes.For(i46, "ideogram_4.6-Q4_K_M.gguf") is { Steps: 12, Cfg: 1.0, Scheduler: "logit_normal" }, "Ideogram 4.6: 12 steps, logit_normal.");
+    Require(ImageRecipes.For(hd, "hidream_o1_image_dev_q5_0_akv.gguf") is { Sampler: "LCM", Steps: 28 } r && r.ExtraSampleArgs.Contains("noise_scale_start=7.5")
+        && ImageRecipes.For(hd, "hidream_o1_image_q5_0_akv.gguf") is { Sampler: "Euler", Steps: 50, Cfg: 5.0, ExtraSampleArgs: "" }, "HiDream-O1: Dev with LCM's noise settings, the full model with Euler.");
+    Require(ImageRecipes.For(mm, "m.gguf") is { Steps: 6 } m6 && m6.Sigmas!.Length == 7 && ImageRecipes.For(ph, "p.gguf") is { Steps: 8 } p8 && p8.Sigmas!.Length == 9, "H3: 6 and 8 steps.");
+    Require(ImageRecipes.Fit(1000, 32) == 992 && ImageRecipes.Fit(1024, 32) == 1024 && ImageRecipes.Fit(10, 32) == 32 && ImageRecipes.Fit(1001, 1) == 1001, "Sizes in steps of 32.");
+    var request = ImageGenService.EngineSampleParams(new ImageGenParams("a cat", Steps: 8, CfgScale: 1, SamplerName: "Euler"), turboRecipe);
+    Require(request["custom_sigmas"] is System.Text.Json.Nodes.JsonArray sig && sig.Count == 9 && request["scheduler"] is null, "Kept at 8 steps, the engine gets the Turbo schedule: " + request.ToJsonString());
+    Require(ImageGenService.EngineSampleParams(new ImageGenParams("a cat", Steps: 12), turboRecipe)["custom_sigmas"] is null, "Other step counts get the engine's own schedule.");
+    var ideoRequest = ImageGenService.EngineSampleParams(new ImageGenParams("a sign", Steps: 12), ImageRecipes.For(i46, "i.gguf"));
+    Require(ideoRequest["scheduler"]?.GetValue<string>() == "logit_normal"
+        && ImageGenService.EngineSampleParams(new ImageGenParams("a sign", UseKarras: true), ImageRecipes.For(i46, "i.gguf"))["scheduler"]!.GetValue<string>() == "karras",
+        "Ideogram's scheduler, unless the person chose Karras.");
+
+    // Helper files, by their insides
+    var qi21Vae = WriteSafetensorsMeta(E("vae-q21.safetensors"), new() { ["modelspec.architecture"] = "qwen_image_2.1_vae" }, ("decoder.conv1.weight", [1152, 64, 1, 3, 3]), ("encoder.conv1.weight", [96, 4, 1, 3, 3]));
+    var qiVae = WriteSafetensors(E("qwen_image_vae.safetensors"), ("decoder.conv1.weight", [384, 16, 3, 3, 3]));
+    var mmVae = WriteSafetensors(E("vae-mm.safetensors"), ("decoder.x_embedder.weight", [1024, 24]), ("decoder.proj_out.weight", [768, 1024]), ("encoder.conv_in.weight", [128, 3, 3, 3, 3]));
+    var phVae = WriteSafetensors(E("vae-ph.safetensors"), ("decoder.x_embedder.weight", [2048, 24]), ("decoder.proj_out.weight", [768, 2048]), ("encoder.conv_in.weight", [128, 3, 3, 3, 3]));
+    var videoVae = WriteSafetensors(E("vae-h3v.safetensors"), ("decoder.x_embedder.weight", [2048, 24]), ("decoder.proj_out.weight", [3072, 2048]), ("encoder.conv_in.weight", [128, 3, 3, 3, 3]));
+    var flux2Vae = WriteSafetensors(E("flux2-vae.safetensors"), ("decoder.conv_in.weight", [512, 32, 3, 3]));
+    Require(PartDetective.Identify(qi21Vae) is { Role: PartRole.Vae, Vae: VaeFamily.QwenImage21, Name: "the Qwen-Image 2.1 VAE" }, "Qwen-Image 2.1's own VAE.");
+    Require(PartDetective.Identify(mmVae).Vae == VaeFamily.MiniMaxH3Image && PartDetective.Identify(phVae).Vae == VaeFamily.PH3Image
+        && PartDetective.Identify(videoVae) is { Role: PartRole.Vae, Vae: VaeFamily.Other } vv && vv.Name.Contains("video"), "The three H3 VAEs are told apart.");
+    var vl8 = WriteGguf(E("Qwen3VL-8B-Instruct-Q4_K_M.gguf"), [("general.architecture", "qwen3vl"), ("qwen3vl.embedding_length", 4096u), ("qwen3vl.block_count", 36u)], ("token_embd.weight", [151936, 4096]));
+    var vl8Vision = WriteGguf(E("mmproj-Qwen3VL-8B-Instruct-F16.gguf"),
+        [("general.architecture", "clip"), ("general.type", "mmproj"), ("clip.has_vision_encoder", true), ("clip.vision.projection_dim", 4096u), ("clip.vision.block_count", 27u)]);
+    var q3_8 = WriteGguf(E("Qwen3-8B-Q4_K_M.gguf"), [("general.architecture", "qwen3"), ("qwen3.embedding_length", 4096u)], ("token_embd.weight", [151936, 4096]));
+    var vl8St = WriteSafetensors(E("qwen3vl_8b_bf16.safetensors"), ("model.embed_tokens.weight", [151936, 4096]),
+        ("model.layers.0.self_attn.q_norm.weight", [128]), ("model.visual.patch_embed.proj.weight", [1152, 3, 2, 16, 16]));
+    Require(PartDetective.Identify(vl8) is { Text: TextFamily.Qwen3Vl, Width: 4096, Name: "Qwen3-VL 8B" } && PartDetective.Identify(vl8St) is { Text: TextFamily.Qwen3Vl, Width: 4096, HasVision: true },
+        "Qwen3-VL 8B, as GGUF and as Comfy-Org's safetensors.");
+
+    var rows = PartDetective.Rows(turbo, slot => slot == HelperSlot.Vae ? qiVae : q3_8);
+    Require(rows.Count == 2 && rows[0] is { State: NeedState.Wrong, PartId: null, Wants: "the Qwen-Image 2.1 VAE" } && rows[0].Detail.Contains("the Qwen-Image VAE"),
+        $"The first Qwen-Image's VAE is wrong for 2.1, and its own VAE is never fetched: {rows[0]}");
+    Require(rows[1] is { State: NeedState.Wrong, PartId: "qwen3vl-8b", Wants: "Qwen3-VL 8B" }, $"Plain Qwen3 8B isn't Qwen3-VL 8B: {rows[1]}");
+    Require(PartDetective.Rows(turbo, slot => slot == HelperSlot.Vae ? qi21Vae : vl8).All(r => r.State == NeedState.Ready), "Qwen-Image 2.1 with its pair is ready.");
+    Require(PartDetective.Rows(i46, slot => slot == HelperSlot.Vae ? flux2Vae : vl8St).All(r => r.State == NeedState.Ready), "Ideogram 4.6 with the FLUX.2 VAE and Qwen3-VL 8B is ready.");
+    Require(PartDetective.Rows(hd, _ => "").Count == 0, "HiDream-O1 needs nothing.");
+
+    // The H3 models read 5120 wide: Qwen3-VL 32B, or Qwen3-VL 4B through the P-H3 text connector
+    var vl32 = WriteGguf(E("qwen3vl_32b_minimax_h3-Q2_K_M.gguf"), [("general.architecture", "qwen3vl"), ("qwen3vl.embedding_length", 5120u)], ("token_embd.weight", [151936, 5120]));
+    var ph3Encoder = WriteSafetensors(E("p-h3-image_text_encoder_int8_convrot.safetensors"), ("model.language_model.embed_tokens.weight", [151936, 2560]),
+        ("model.language_model.layers.0.self_attn.q_norm.weight", [128]), ("model.visual.patch_embed.proj.weight", [1024, 3, 2, 16, 16]), ("text_connector.proj.weight", [5120, 12800]));
+    var lonely = System.IO.Path.Combine(f.Root, "Lonely"); Directory.CreateDirectory(lonely);
+    var vl4 = WriteGguf(System.IO.Path.Combine(lonely, "Qwen3VL-4B-Instruct-Q4_K_M.gguf"), [("general.architecture", "qwen3vl"), ("qwen3vl.embedding_length", 2560u)], ("token_embd.weight", [151936, 2560]));
+    Require(PartDetective.Rows(mm, slot => slot == HelperSlot.Vae ? mmVae : vl32).All(r => r.State == NeedState.Ready), "MiniMax H3 Image with its VAE and Qwen3-VL 32B is ready.");
+    Require(PartDetective.Identify(ph3Encoder) is { HasConnector: true } pe && pe.Name.Contains("P-H3 text connector")
+        && PartDetective.Rows(ph, slot => slot == HelperSlot.Vae ? phVae : ph3Encoder).All(r => r.State == NeedState.Ready), "P-H3's own text encoder carries the connector.");
+    rows = PartDetective.Rows(ph, slot => slot == HelperSlot.Vae ? mmVae : vl4);
+    Require(rows[0] is { State: NeedState.Wrong } && rows[0].Detail.Contains("MiniMax H3 Image VAE") && rows[1] is { State: NeedState.Wrong } && rows[1].Detail.Contains("P-H3 text connector"),
+        $"MiniMax's VAE doesn't fit P-H3, and a lone Qwen3-VL 4B needs the connector: {rows[0]} / {rows[1]}");
+    var connector = WriteSafetensors(System.IO.Path.Combine(lonely, "diffusion_pytorch_model.safetensors"), ("proj.weight", [5120, 12800]), ("sink_embedding", [1, 5120]),
+        ("input_mean", [12800]), ("input_std", [12800]), ("output_mean", [5120]), ("output_std", [5120]));
+    Require(PartDetective.Identify(connector) is { Role: PartRole.Connectors, Width: 5120 } && PartDetective.ConnectorFor(vl4) == connector
+        && PartDetective.Rows(ph, slot => slot == HelperSlot.Vae ? phVae : vl4)[1].State == NeedState.Ready, "With the connector beside it, Qwen3-VL 4B fits.");
+
+    // Ideogram 4 (not 4.6) paints with its unconditional half beside it
+    var i4Folder = System.IO.Path.Combine(f.Root, "Ideogram4"); Directory.CreateDirectory(i4Folder);
+    var i4 = WriteGguf(System.IO.Path.Combine(i4Folder, "ideogram4-Q4_0.gguf"), [], ideo);
+    var i4Info = ModelInspector.Inspect(i4);
+    Require(i4Info is { Arch: ModelArch.Ideogram4 } && ImageRecipes.For(i4Info, "ideogram4-Q4_0.gguf") is { Cfg: 7.0, Steps: 20 }, "Ideogram 4: CFG 7, 20 steps.");
+    Require(PartDetective.Rows(i4Info, slot => slot switch { HelperSlot.Vae => flux2Vae, HelperSlot.Llm => vl8, _ => PartDetective.IdeogramUncondFor(i4) ?? "" })
+        .Single(r => r.Slot == HelperSlot.Uncond).State == NeedState.Missing, "Without its uncond half, a row says so.");
+    var uncond = WriteGguf(System.IO.Path.Combine(i4Folder, "ideogram4_uncond-Q4_0.gguf"), [], ideo);
+    Require(PartDetective.IdeogramUncondFor(i4) == uncond && PartDetective.IdeogramUncondFor(uncond) is null
+        && PartDetective.Rows(i4Info, slot => slot switch { HelperSlot.Vae => flux2Vae, HelperSlot.Llm => vl8, _ => uncond }).All(r => r.State == NeedState.Ready),
+        "Its uncond half is found beside it.");
+
+    // What the engine gets: the found files on its start line
+    var service = new ImageGenService { LlmPath = vl4 };
+    Require(service.EngineExtras(ph3) == (connector, "", "", ""), $"The connector goes to the engine: {service.EngineExtras(ph3)}");
+    service.LlmPath = ph3Encoder;
+    Require(service.EngineExtras(ph3).Connector == "", "Not when the text encoder carries it.");
+    service.LlmPath = vl8;
+    Require(service.EngineExtras(qwenTurbo) == ("", "", vl8Vision, "") && service.EngineExtras(i4) == ("", uncond, "", "")
+        && service.EngineExtras(hidream).SampleArgs.Contains("noise_clip_std=2.5"), "Qwen-Image 2.1 gets the picture reader; Ideogram 4 its uncond half; HiDream-O1 Dev its noise settings.");
+    var line = string.Join(" ", PictureEngineHost.FileArguments(new PictureModelFiles(i4, true, flux2Vae, Llm: vl8, UncondModel: uncond)));
+    Require(line == $"--diffusion-model {i4} --vae {flux2Vae} --llm {vl8} --uncond-diffusion-model {uncond}", line);
+    line = string.Join(" ", PictureEngineHost.FileArguments(new PictureModelFiles(hidream, false, ExtraSampleArgs: "noise_scale_start=7.5")));
+    Require(line == $"-m {hidream} --extra-sample-args noise_scale_start=7.5", line);
+    Require(PictureEngineHost.FileArguments(new PictureModelFiles(qwenTurbo, true, qi21Vae, Llm: vl8, LlmVision: vl8Vision)).Contains("--llm_vision"), "--llm_vision for the picture reader.");
+
+    // The online helper fetches Qwen3-VL 8B, and nothing under the research or non-commercial licences
+    Require(TalkBuddyOnline.Services.HelperFiles.Find("qwen3vl-8b") is { Repo: "Qwen/Qwen3-VL-8B-Instruct-GGUF" } && PartDetective.DownloadIds.Contains("qwen3vl-8b")
+        && PartDetective.VaeId(VaeFamily.QwenImage21, false) is null && PartDetective.VaeId(VaeFamily.MiniMaxH3Image, false) is null, "Only the free-to-share helper is fetched.");
+
+    // The Lightbox: HiDream-O1 is ready by itself; Ideogram 4's uncond file says to choose the main one
+    var main = OpenMain(f, new ControlledBackend());
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    settings.ImageModelsFolder = models;
+    settings.LastImageModelName = System.IO.Path.GetFileName(hidream);
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    Invoke(studio, "UpdateModelRequirements"); Drain();
+    Require(Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("needs no helper files"), Find<TextBlock>(studio, "ModelReqLabel").Text!);
+    studio.Close(); Drain();
+    settings.ImageModelsFolder = i4Folder;
+    settings.LastImageModelName = "ideogram4_uncond-Q4_0.gguf";
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    Invoke(studio, "UpdateModelRequirements"); Drain();
+    Require(Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("unconditional half"), Find<TextBlock>(studio, "ModelReqLabel").Text!);
+    studio.Close(); Drain();
+});
 Check("The Lightbox picks helper files by what they are, and offers Get it only when the online helper may fetch them", () =>
 {
     using var f = new Fixture();

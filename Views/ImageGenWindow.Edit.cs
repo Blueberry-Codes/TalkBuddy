@@ -145,11 +145,15 @@ public partial class ImageGenWindow
             && !LooksLikeEditModel(Path.GetFileName(path));
     }
 
-    /// <summary>FLUX.2 models edit from a reference picture by design, whatever their file name.</summary>
+    /// <summary>
+    /// FLUX.2, Qwen-Image 2.1, Ideogram 4.6, HiDream-O1 and the H3 picture models edit from a reference picture by
+    /// design (the engine's recipes say so), whatever their file name.
+    /// </summary>
     private bool SelectedModelEditsNatively()
     {
         var path = SelectedImageModelPath();
-        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.Flux2;
+        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch is ModelArch.Flux2 or ModelArch.QwenImage21
+            or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
     }
 
     private static bool LooksLikeEditModel(string name) =>
@@ -167,7 +171,7 @@ public partial class ImageGenWindow
             if (SelectedModelCannotFollowInstructions())
                 hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
-                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2). It may ignore your instruction.";
+                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
         }
         EditHintText.Text = hint;
     }
