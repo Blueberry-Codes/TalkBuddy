@@ -1424,6 +1424,18 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     Require(PartDetective.Check(HelperSlot.Llm, ming, ling) == Fit.Right && PartDetective.Check(HelperSlot.Tokenizer, ming, lingWords) == Fit.Right
         && TokenizerFiles.FindFor(ming.NeedLlm, encoders) == lingWords && TokenizerFiles.DownloadId(ming.NeedLlm) == TokenizerFiles.LingId,
         "Its Ling text encoder and Ling's word list are found by their insides.");
+    // Fibo 2.0 Dev and Edit Turbo (the same layout; names and shapes from Comfy-Org's and a GGUF copy 2026-12-11)
+    (string, long[])[] fibo = [("x_embedder.weight", [3584, 128]), ("perceiver.latent_queries", [512, 3584]),
+        ("perceiver.layers.0.cross_attention.to_kv.weight", [7168, 7680]), ("perceiver.layers.0.cross_attn_norm.weight", [3584]),
+        ("layers.0.adaLN_modulation.0.weight", [14336, 256]), ("final_layer.linear.weight", [128, 3584])];
+    var fiboDev = WriteGguf(P("fibo2_dev-Q4_K_M.gguf"), [("general.architecture", "flux")], fibo);
+    var fiboTurbo = WriteGguf(P("fibo2_edit_turbo-Q4_K_M.gguf"), [("general.architecture", "flux")], fibo);
+    var fd = ModelInspector.Inspect(fiboDev);
+    Require(fd is { Arch: ModelArch.Fibo2, NeedVae: VaeFamily.Flux2, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 2560 }, EngineOnly: true, FamilyName: "Fibo 2.0" },
+        $"Fibo 2.0 is itself (not Anima, though it has cross-attention and adaLN): {fd}");
+    Require(ImageRecipes.For(fd, "fibo2_dev-Q4_K_M.gguf") is { Steps: 20, Cfg: 5.0, EditOnly: false }
+        && ImageRecipes.For(ModelInspector.Inspect(fiboTurbo), "fibo2_edit_turbo-Q4_K_M.gguf") is { Steps: 4, Cfg: 1.0, EditOnly: true },
+        "Fibo 2.0 Dev: 20 steps at CFG 5; Edit Turbo: 4 at CFG 1, and it only edits.");
     var hd = ModelInspector.Inspect(hidream);
     Require(hd is { Arch: ModelArch.HiDreamO1, IsDiffusionOnly: false, NeedsVae: false, NeedsLlm: false } && PartDetective.Identify(hidream).Role == PartRole.AllInOne,
         $"HiDream-O1 is one complete file: {hd}");
@@ -1591,6 +1603,29 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     Require(!Find<StackPanel>(studio, "EditReaderPanel").IsVisible && !Find<TextBlock>(studio, "EditHintText").Text!.Contains("picture reader")
         && !Find<ComboBox>(studio, "LlmCombo").Items.Cast<object?>().Any(i => (i as string ?? "").StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)),
         "With the reader beside it, the note goes, and the reader isn't offered as a text encoder.");
+    studio.Close(); Drain();
+    // Fibo 2.0 edits the same way (Qwen3-VL 4B's reader); Edit Turbo only edits, so Create says so and waits
+    var bare4 = System.IO.Path.Combine(f.Root, "Encoders4NoReader"); Directory.CreateDirectory(bare4);
+    var bareVl4 = WriteGguf(System.IO.Path.Combine(bare4, "Qwen3VL-4B-Instruct-Q4_K_M.gguf"), [("general.architecture", "qwen3vl"), ("qwen3vl.embedding_length", 2560u), ("qwen3vl.block_count", 36u)], ("token_embd.weight", [151936, 2560]));
+    settings.TextEncodersFolder = bare4; settings.LastLlmEncoderName = System.IO.Path.GetFileName(bareVl4);
+    settings.ImageModelsFolder = models; settings.LastImageModelName = System.IO.Path.GetFileName(fiboTurbo);
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    ((ImageGenService)GetField(studio, "_imgGen")!).UseEngine = true;
+    asked = null;
+    studio.CanGetHelperFiles = () => true;
+    studio.GetHelperFileBesideRequested = (id, forModel, beside) => asked = (id, forModel, beside);
+    Invoke(studio, "UpdateModelRequirements"); Drain();
+    Require(Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("only edits"), $"Edit Turbo says it only edits: {Find<TextBlock>(studio, "ModelReqLabel").Text}");
+    Find<ATextBox>(studio, "PromptBox").Text = "a cat";
+    Click(Find<AButton>(studio, "GenerateBtn"));
+    Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("only edits"), $"Create waits for Edit Turbo: {Find<TextBlock>(studio, "ImgStatus").Text}");
+    Click(Find<AButton>(studio, "EditModeBtn")); Click(Find<AButton>(studio, "DescribeToolBtn"));
+    Invoke(studio, "UpdateEditHint"); Drain();
+    Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("Fibo 2.0 also looks at your picture") && Find<StackPanel>(studio, "EditReaderPanel").IsVisible,
+        $"Instruct names Fibo's missing picture reader: {Find<TextBlock>(studio, "EditHintText").Text}");
+    Click(Find<AButton>(studio, "GetEditReaderBtn"));
+    Require(asked is { Id: "reader-qwen3vl-4b", For: "Fibo 2.0 editing" } a4 && a4.Beside == bareVl4, $"Get asks for Qwen3-VL 4B's reader: {asked}");
     studio.Close(); Drain();
     // Instruct with Ideogram 4.6 on an engine older than build 1218: said, and Apply waits
     try

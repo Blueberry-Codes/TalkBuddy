@@ -178,7 +178,7 @@ public class ImageGenService : IDisposable
             connector = PartDetective.ConnectorFor(LlmPath) ?? "";
         if (info.Arch == ModelArch.Ideogram4)
             uncond = PartDetective.IdeogramUncondFor(modelPath) ?? "";
-        if (info.Arch is ModelArch.QwenImage21 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image
+        if (info.Arch is ModelArch.QwenImage21 or ModelArch.Fibo2 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image
             && LlmPath.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase))
             vision = VisionFiles.FindFor(LlmPath) ?? "";
         var args = ImageRecipes.For(info, Path.GetFileName(modelPath))?.ExtraSampleArgs ?? "";

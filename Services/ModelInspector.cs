@@ -9,7 +9,7 @@ namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
 public enum ModelArch { AllInOne, ZImage, Anima, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss,
-                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image, Flux3, MingImage }
+                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image, Flux3, MingImage, Fibo2 }
 
 /// <summary>
 /// What a model file actually is and what companion files it needs, determined by
@@ -69,7 +69,7 @@ public sealed record ModelArchInfo(
     /// picture engine can paint with them.
     /// </summary>
     public bool EngineOnly => Arch is ModelArch.Krea2 or ModelArch.Moss or ModelArch.QwenImage21 or ModelArch.Ideogram4
-        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image or ModelArch.Flux3 or ModelArch.MingImage;
+        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image or ModelArch.Flux3 or ModelArch.MingImage or ModelArch.Fibo2;
 
     /// <summary>
     /// The first picture engine build (stable-diffusion.cpp's master-N) that paints this family right, or 0 when any
@@ -96,6 +96,7 @@ public sealed record ModelArchInfo(
         ModelArch.Anima => "Anima",
         ModelArch.Flux3 => "FLUX.3",
         ModelArch.MingImage => "Ming-Image",
+        ModelArch.Fibo2 => "Fibo 2.0",
         _ => "",
     };
 
@@ -137,14 +138,15 @@ public static class ModelInspector
     private const string SigH3Refiner    = "token_refiner";
     private const string SigFlux3In      = "emb_in.image";             // FLUX.3 Klein (its picture input; FLUX.1/.2 call it img_in)
     private const string SigFlux3Text    = "txt_mode_blocks";          // FLUX.3 (blocks that read only the words)
-    private const string SigH3Audio      = "audio_patch_proj";         // P-H3 Image keeps the H3 video model's sound input; MiniMax H3 Image doesn't
+    private const string SigH3Audio      = "audio_patch_proj";
+    private const string SigFibo2        = "perceiver.latent_queries"; // Fibo 2.0 (a perceiver gathers the words for its layers)         // P-H3 Image keeps the H3 video model's sound input; MiniMax H3 Image doesn't
 
     private struct Signals
     {
         public bool FirstStage, Conditioner, TextEncoders, Sdxl;
         public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage, Flux2;
         public bool Krea2, MossVideoIn, MossShared;
-        public bool QwenImage21, Ideogram, IdeogramRef, HiDreamTime, HiDreamOut, H3Table, H3Refiner, H3Audio, Flux3In, Flux3Text;
+        public bool QwenImage21, Ideogram, IdeogramRef, HiDreamTime, HiDreamOut, H3Table, H3Refiner, H3Audio, Flux3In, Flux3Text, Fibo2;
     }
 
     /// <summary>Classify a model file by reading its tensor names. Never throws.</summary>
@@ -222,6 +224,11 @@ public static class ModelInspector
         // FLUX.3 Klein (and Klein Base): single blocks like FLUX, but split into word-only and picture-only blocks, and an
         // adaLN final layer, so it goes before FLUX and Z-Image. Read from leejet's, unsloth's and ComfyUI's files
         // 2026-12-11 (the engine's model_loader.cpp asks for the same two parts); the engine's docs/models/flux3.md.
+        // Fibo 2.0 (Dev and Edit Turbo, the same layout): adaLN layers plus a cross-attention perceiver, so it goes before
+        // Anima. Read from Comfy-Org's and a GGUF copy 2026-12-11; the engine's docs/models/fibo2.md.
+        if (s.Fibo2)
+            return new ModelArchInfo(ModelArch.Fibo2, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", "the FLUX.2 VAE + Qwen3-VL 4B");
         if (s.Flux3In && s.Flux3Text)
             return new ModelArchInfo(ModelArch.Flux3, true, needVae, NeedsLlm: true, false, false, false,
                 "Diffusion-only model", "the FLUX.2 VAE + Qwen3-VL 4B");
@@ -358,5 +365,6 @@ public static class ModelInspector
         if (key.Contains(SigH3Audio,      ci)) s.H3Audio      = true;
         if (key.Contains(SigFlux3In,      ci)) s.Flux3In      = true;
         if (key.Contains(SigFlux3Text,    ci)) s.Flux3Text    = true;
+        if (key.Contains(SigFibo2,        ci)) s.Fibo2        = true;
     }
 }

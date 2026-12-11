@@ -26,6 +26,9 @@ public sealed record ImageRecipe(
     /// <summary>Sampler settings the engine takes at start (<c>--extra-sample-args</c>), e.g. HiDream-O1 Dev's LCM noise.</summary>
     public string ExtraSampleArgs { get; init; } = "";
 
+    /// <summary>Made only to edit a picture (Fibo 2.0 Edit Turbo): it needs one, so Create can't paint with it.</summary>
+    public bool EditOnly { get; init; }
+
     /// <summary>Distilled to its step count: other counts lose the schedule it was made with.</summary>
     public bool FixedSteps => Sigmas is not null;
 }
@@ -99,6 +102,12 @@ public static class ImageRecipes
                 => new("Krea 2", 1024, 20, 3.5, "Euler", false),
             ModelArch.Moss
                 => new("MOSS-Image", 1024, 20, 3.0, "Euler", false),
+            // Fibo 2.0: the engine's recipes fibo2-dev.json and fibo2-edit-turbo.json (read 2026-12-11). Dev and Edit Turbo
+            // are built the same, so only the name tells them apart; Edit Turbo only edits.
+            ModelArch.Fibo2 when Named("turbo")
+                => new("Fibo 2.0 Edit Turbo", 1024, 4, 1.0, "Euler", false) { SizeMultiple = 16, EditOnly = true },
+            ModelArch.Fibo2
+                => new("Fibo 2.0 Dev", 1024, 20, 5.0, "Euler", false) { SizeMultiple = 16 },
             // Ming-Image (0.1 and 0.2 Design): the engine's recipe ming-image.json (read 2026-12-11)
             ModelArch.MingImage
                 => new("Ming-Image", 1024, 12, 1.0, "Euler", false) { SizeMultiple = 16 },

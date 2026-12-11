@@ -1255,6 +1255,11 @@ public partial class ImageGenWindow : Window
             }
         }
         var fillMasked = FillMaskedCheck.IsChecked == true;
+        if (!(editing && DescribeTool) && SelectedModelOnlyEdits())
+        {
+            ImgStatus.Text = "This model only edits pictures (Fibo 2.0 Edit Turbo). Open the Instruct tab, choose the picture and say what to change, or paint with Fibo 2.0 Dev.";
+            return;
+        }
         // 💬 Describe a Change: the photo is a reference the model edits per the instruction.
         var describing = editing && DescribeTool;
         if (describing && SelectedModelCannotFollowInstructions())
@@ -1274,7 +1279,7 @@ public partial class ImageGenWindow : Window
         }
         if (describing && MissingEditReader() is not null)
         {
-            ImgStatus.Text = "To edit, Qwen-Image 2.1 needs its text encoder's picture reader (an \"mmproj\" file beside the text encoder). The note under Instruct says which one.";
+            ImgStatus.Text = $"To edit, {SelectedFamilyName()} needs its text encoder's picture reader (an \"mmproj\" file beside the text encoder). The note under Instruct says which one.";
             return;
         }
 

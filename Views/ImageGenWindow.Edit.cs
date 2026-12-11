@@ -152,7 +152,7 @@ public partial class ImageGenWindow
     private bool SelectedModelEditsNatively()
     {
         var path = SelectedImageModelPath();
-        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch is ModelArch.Flux2 or ModelArch.Flux3
+        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch is ModelArch.Flux2 or ModelArch.Flux3 or ModelArch.Fibo2
             or ModelArch.QwenImage21 or ModelArch.Ideogram46 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
     }
 
@@ -161,7 +161,7 @@ public partial class ImageGenWindow
 
     /// <summary>Tool hint, plus a model-fit note for Instruct. Also called when the model changes.</summary>
     /// <summary>
-    /// Qwen-Image 2.1 looks at the picture it edits through its text encoder's picture reader (the engine's
+    /// Qwen-Image 2.1 and Fibo 2.0 look at the picture they edit through their text encoder's picture reader (the engine's
     /// --llm_vision). With a .gguf encoder that has none beside it, the engine can't edit ("missing reference image
     /// slots", seen live 2026-12-11). Returns the encoder and the reader the online helper could fetch for it (null when
     /// none is known), or null when nothing is missing. A .safetensors encoder carries its own vision parts.
@@ -170,11 +170,20 @@ public partial class ImageGenWindow
     {
         var model = SelectedImageModelPath();
         if (model is null || !File.Exists(model) || !_imgGen.UseEngine) return null;
-        if (_imgGen.InspectModel(model).Arch != ModelArch.QwenImage21) return null;
+        if (_imgGen.InspectModel(model).Arch is not (ModelArch.QwenImage21 or ModelArch.Fibo2)) return null;
         var encoder = _imgGen.LlmPath;
         if (string.IsNullOrEmpty(encoder) || !encoder.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || !File.Exists(encoder)) return null;
         return VisionFiles.FindFor(encoder) is null ? (encoder, PictureReaders.For(encoder)) : null;
     }
+
+    /// <summary>The chosen model's family name ("Qwen-Image 2.1", "Fibo 2.0"...), or "This model".</summary>
+    private string SelectedFamilyName() =>
+        SelectedImageModelPath() is { } path && File.Exists(path) && _imgGen.InspectModel(path).FamilyName is { Length: > 0 } name ? name : "This model";
+
+    /// <summary>The chosen model is made only to edit (Fibo 2.0 Edit Turbo), so Create can't paint with it.</summary>
+    internal bool SelectedModelOnlyEdits() =>
+        SelectedImageModelPath() is { } path && File.Exists(path)
+        && ImageRecipes.For(_imgGen.InspectModel(path), Path.GetFileName(path)) is { EditOnly: true };
 
     /// <summary>
     /// HiDream-O1 is said to edit, but the picture engine (up to master-1221, server and command line alike) never hands
@@ -194,7 +203,7 @@ public partial class ImageGenWindow
     private void GetEditReaderBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (MissingEditReader() is not { Reader: { } reader } missing || GetHelperFileBesideRequested is not { } get) return;
-        get(reader.Id, "Qwen-Image 2.1 editing", missing.Encoder);
+        get(reader.Id, $"{SelectedFamilyName()} editing", missing.Encoder);
         _awaitingHelperFiles = true;
         ImgStatus.Text = "The online helper is open with the picture reader filled in. Press Download there; it's saved beside the text encoder.";
     }
@@ -214,12 +223,12 @@ public partial class ImageGenWindow
             else if (SelectedModelCannotFollowInstructions())
                 hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
-                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, FLUX.3, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
+                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, FLUX.3, Fibo 2.0, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
             else if (EngineTooOldToEdit() is { } tooOld)
                 hint += "\n\n" + tooOld;
             else if (MissingEditReader() is { } missing)
             {
-                hint += $"\n\nTo edit, Qwen-Image 2.1 also looks at your picture through its text encoder's picture reader: an \"mmproj\" file "
+                hint += $"\n\nTo edit, {SelectedFamilyName()} also looks at your picture through its text encoder's picture reader: an \"mmproj\" file "
                       + $"beside {Path.GetFileName(missing.Encoder)}, which isn't there yet. "
                       + (missing.Reader is { } r
                           ? $"It's the one made for {r.MadeFor} ({r.SizeText})."

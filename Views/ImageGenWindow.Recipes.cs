@@ -148,6 +148,8 @@ public partial class ImageGenWindow
             lines.Add("Everything it needs is here.");
         else
             lines.Add($"It needs {string.Join(" and ", rows.Select(r => r.Wants))}.");
+        if (ImageRecipes.For(info, _selectedModelFile) is { EditOnly: true })
+            lines.Add("Note: this model only edits pictures: use it in the Instruct tab. To paint something new, use Fibo 2.0 Dev.");
         if (engineNote is not null)
             lines.Add(engineNote);
         // GGUF picture models are only experimentally supported by the classic engine.
