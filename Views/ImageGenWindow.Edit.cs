@@ -44,8 +44,8 @@ public partial class ImageGenWindow
         "Describe how the whole picture should look afterwards, for example: \"the same scene at night, moonlight, glowing windows\". Faces and small details can shift a little.";
     private const string DescribeHint =
         "Type the change as an instruction, for example: \"remove the man in the blue shirt\" or \"make it night with glowing lanterns\". "
-        + "This needs a model that can edit: FLUX.2 klein is small and quick; Qwen-Image 2.1, Qwen-Image-Edit and FLUX Kontext are larger and slower. "
-        + "Qwen-Image-Edit works best with a CFG around 2.5 (Advanced); FLUX.2 klein and Qwen-Image 2.1 use 1.";
+        + "This needs a model that can edit: FLUX.2 klein and FLUX.3 Klein are small and quick; Qwen-Image 2.1, Qwen-Image-Edit and FLUX Kontext are larger and slower. "
+        + "Qwen-Image-Edit works best with a CFG around 2.5 (Advanced); FLUX.2 klein, FLUX.3 Klein and Qwen-Image 2.1 use 1.";
     private const string PaintHint =
         "Paint over what you want to change, then describe what should be there instead. To remove someone, paint over them (and their shadow) and describe the background, for example: \"empty wooden dock, calm water\".";
 
@@ -152,8 +152,8 @@ public partial class ImageGenWindow
     private bool SelectedModelEditsNatively()
     {
         var path = SelectedImageModelPath();
-        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch is ModelArch.Flux2 or ModelArch.QwenImage21
-            or ModelArch.Ideogram46 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
+        return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch is ModelArch.Flux2 or ModelArch.Flux3
+            or ModelArch.QwenImage21 or ModelArch.Ideogram46 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
     }
 
     private static bool LooksLikeEditModel(string name) =>
@@ -214,7 +214,7 @@ public partial class ImageGenWindow
             else if (SelectedModelCannotFollowInstructions())
                 hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
-                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
+                hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, FLUX.3, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
             else if (EngineTooOldToEdit() is { } tooOld)
                 hint += "\n\n" + tooOld;
             else if (MissingEditReader() is { } missing)

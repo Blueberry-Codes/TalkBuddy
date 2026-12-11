@@ -73,6 +73,11 @@ public static class ImageRecipes
                 => new("FLUX.2 klein", 1024, 4, 1.0, "Euler", false),
             ModelArch.Flux2
                 => new("FLUX.2", 1024, 28, 1.0, "Euler", false),
+            // FLUX.3 Klein: the engine's recipes flux3-klein.json and flux3-klein-base.json (read 2026-12-11)
+            ModelArch.Flux3 when arch.Undistilled
+                => new("FLUX.3 Klein Base", 1024, 20, 4.0, "Euler", false) { SizeMultiple = 16 },
+            ModelArch.Flux3
+                => new("FLUX.3 Klein", 1024, 16, 1.0, "Euler", false) { SizeMultiple = 16 },
             ModelArch.Sd3
                 => new("SD3", 1024, 28, 4.5, "Euler", false),
             ModelArch.ZImage when fast

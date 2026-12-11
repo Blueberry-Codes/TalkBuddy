@@ -329,7 +329,7 @@ public static class PartDetective
             TextFamily.ByT5  => ("the byT5 glyph encoder", "HunyuanVideo 1.5 (it reads lettering in your description)"),
             TextFamily.Qwen3Vl => width switch
             {
-                2560 => ("Qwen3-VL 4B", "Krea 2 models and LingBot video models (and, with the P-H3 text connector, P-H3 Image)"),
+                2560 => ("Qwen3-VL 4B", "FLUX.3 Klein, Krea 2 models and LingBot video models (and, with the P-H3 text connector, P-H3 Image)"),
                 4096 => ("Qwen3-VL 8B", "Qwen-Image 2.1 and Ideogram 4 models"),
                 5120 => ("Qwen3-VL 32B", "MiniMax H3 Image and P-H3 Image models"),
                 _ => ("a Qwen3-VL language model", ""),
@@ -380,7 +380,7 @@ public static class PartDetective
         var vae = info.Arch switch
         {
             ModelArch.Flux or ModelArch.ZImage or ModelArch.Sd3 => VaeFamily.Flux,
-            ModelArch.Flux2 or ModelArch.Moss or ModelArch.Ideogram4 or ModelArch.Ideogram46 => VaeFamily.Flux2,
+            ModelArch.Flux2 or ModelArch.Moss or ModelArch.Ideogram4 or ModelArch.Ideogram46 or ModelArch.Flux3 => VaeFamily.Flux2,
             ModelArch.QwenImage or ModelArch.Anima or ModelArch.Krea2 => VaeFamily.Wan21,
             ModelArch.QwenImage21 => VaeFamily.QwenImage21,
             ModelArch.MiniMaxH3Image => VaeFamily.MiniMaxH3Image,
@@ -393,7 +393,7 @@ public static class PartDetective
             ModelArch.Flux2 => new(TextFamily.Qwen3),
             ModelArch.QwenImage => new(TextFamily.Qwen25Vl, 3584),
             ModelArch.Anima => new(TextFamily.Qwen3, 1024),
-            ModelArch.Krea2 => new(TextFamily.Qwen3Vl, 2560),
+            ModelArch.Krea2 or ModelArch.Flux3 => new(TextFamily.Qwen3Vl, 2560),
             ModelArch.Moss => new(TextFamily.Qwen35, 4096),
             // Qwen-Image 2.1 and Ideogram read Qwen3-VL 8B; the H3 picture models read 5120 wide: Qwen3-VL 32B, or
             // Qwen3-VL 4B through the P-H3 text connector (see Check)
@@ -409,6 +409,7 @@ public static class PartDetective
             ModelArch.Flux or ModelArch.Flux2 or ModelArch.QwenImage => In("img_in.weight") / 4,   // 2x2 patches
             ModelArch.ZImage => In("x_embedder.weight") / 4,
             ModelArch.Krea2 => In("first.weight") / 4,
+            ModelArch.Flux3 => In("emb_in.image.weight") / 4,   // 2x2 patches
             ModelArch.Moss => In("video_embedder.weight") / 4,
             ModelArch.Ideogram4 or ModelArch.Ideogram46 => In("input_proj.weight") / 4,
             ModelArch.Anima => Math.Max(0, In("x_embedder.proj.1.weight") / 4 - 1),   // 2x2 patches of the latent plus a mask channel
@@ -453,6 +454,12 @@ public static class PartDetective
                 break;
             case ModelArch.Krea2 when In("layerwise_blocks.0.attn.wq.weight") is > 0 and var w:
                 llm = new TextNeed(TextFamily.Qwen3Vl, (int)w);   // its text fusion is as wide as the language model
+                break;
+            case ModelArch.Flux3:
+                // FLUX.3 reads eight layers of Qwen3-VL side by side; the distilled Klein also has ref_time_in
+                if (In("txt_in.weight") is > 0 and var t && t % 8 == 0)
+                    llm = new TextNeed(TextFamily.Qwen3Vl, (int)(t / 8));
+                info = info with { Undistilled = h.ShapeEndingWith("ref_time_in.in_layer.weight") is null };
                 break;
             case ModelArch.Anima when In("llm_adapter.blocks.0.cross_attn.k_proj.weight") is > 0 and var w:
                 llm = new TextNeed(TextFamily.Qwen3, (int)w);   // the adapter reads the language model's words
@@ -636,7 +643,7 @@ public static class PartDetective
                          : Has(item, "flux2", "flux.2", "wan", "qwen") ? 0 : Has(item, "flux", "z_image", "zimage") ? 8 : 0,
                     ModelArch.QwenImage => Has(item, "qwen") ? 10 : 0,
                     ModelArch.Krea2 => Has(item, "qwen") ? 10 : Has(item, "wan2.1", "wan_2.1", "wan21") ? 6 : 0,
-                    ModelArch.Moss => Has(item, "flux2", "flux.2", "flux_2") ? 10 : 0,
+                    ModelArch.Moss or ModelArch.Flux3 => Has(item, "flux2", "flux.2", "flux_2") ? 10 : 0,
                     ModelArch.Anima => Has(item, "qwen") ? 10 : Has(item, "wan2.1", "wan_2.1", "wan21") ? 6 : 0,
                     ModelArch.Sd3 => Has(item, "sd3") ? 10 : 0,
                     ModelArch.QwenImage21 => Has(item, "qwen_image_2.1", "qwen-image-2.1", "qwen_image_21", "qi2.1") ? 10 : 0,
@@ -654,7 +661,7 @@ public static class PartDetective
                     ModelArch.ZImage => Qwen3Size(item, "4b") ? 10 : Has(item, "qwen3", "qwen_3") ? 5 : 0,
                     ModelArch.Anima => Qwen3Size(item, "0.6b") || Qwen3Size(item, "06b") ? 10 : Has(item, "qwen3", "qwen_3") ? 3 : 0,
                     ModelArch.QwenImage => Has(item, "qwen2.5", "qwen_2.5", "qwen25", "2.5-vl", "2.5_vl") ? 10 : 0,
-                    ModelArch.Krea2 => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "4b") ? 10 : 5) : 0,
+                    ModelArch.Krea2 or ModelArch.Flux3 => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "4b") ? 10 : 5) : 0,
                     ModelArch.Moss => Has(item, "qwen3.5", "qwen3_5", "qwen35") ? (Has(item, "9b") ? 10 : 5) : 0,
                     ModelArch.QwenImage21 or ModelArch.Ideogram4 or ModelArch.Ideogram46
                         => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "8b") ? 10 : 5) : 0,

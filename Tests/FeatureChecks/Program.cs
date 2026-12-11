@@ -1388,6 +1388,19 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     Require(ModelInspector.Inspect(qwen1) is { Arch: ModelArch.QwenImage, NeedLlm: { Family: TextFamily.Qwen25Vl, Width: 3584 }, EngineOnly: false }, "The first Qwen-Image is still itself.");
     var i46 = ModelInspector.Inspect(ideogram46);
     Require(i46 is { Arch: ModelArch.Ideogram46, NeedVae: VaeFamily.Flux2, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 4096 } }, $"Ideogram 4.6 (not Z-Image, though both have adaln_modulation): {i46}");
+    // FLUX.3 Klein and Klein Base: names and shapes read from leejet's GGUFs and ComfyUI's safetensors 2026-12-11
+    (string, long[])[] flux3 = [("emb_in.image.weight", [3072, 128]), ("emb_in.image_cond.weight", [3072, 128]), ("txt_in.weight", [3072, 20480]),
+        ("txt_mode_blocks.0.q_proj.weight", [3072, 3072]), ("content_mode_blocks.image.0.q_proj.weight", [3072, 3072]),
+        ("single_blocks.0.linear1.weight", [27648, 3072]), ("final_layer.image.adaLN_modulation.1.weight", [6144, 3072]), ("time_in.in_layer.weight", [3072, 256])];
+    var klein3 = ModelInspector.Inspect(WriteGguf(P("flux3-image-klein-Q4_K.gguf"), [], [.. flux3, ("ref_time_in.in_layer.weight", [3072, 256])]));
+    var klein3Base = ModelInspector.Inspect(WriteGguf(P("flux3-image-klein-base-Q4_K.gguf"), [], flux3));
+    var klein3Comfy = ModelInspector.Inspect(WriteSafetensors(P("flux3-image-klein-int8-convrot.safetensors"),
+        [.. flux3.Where(t => !t.Item1.Contains("q_proj")), ("txt_mode_blocks.0.qkv.weight", [9216, 3072]), ("ref_time_in.in_layer.weight", [3072, 256])]));
+    Require(klein3 is { Arch: ModelArch.Flux3, IsDiffusionOnly: true, NeedVae: VaeFamily.Flux2, NeedLlm: { Family: TextFamily.Qwen3Vl, Width: 2560 }, Undistilled: false, EngineOnly: true, FamilyName: "FLUX.3" }
+        && klein3Base is { Arch: ModelArch.Flux3, Undistilled: true } && klein3Comfy is { Arch: ModelArch.Flux3, Undistilled: false, NeedLlm.Width: 2560 },
+        $"FLUX.3 Klein is itself (not Z-Image, though it has an adaLN layer), Base is told from Klein by its insides: {klein3} / {klein3Base}");
+    Require(ImageRecipes.For(klein3, "flux3-image-klein-Q4_K.gguf") is { Steps: 16, Cfg: 1.0 } && ImageRecipes.For(klein3Base, "my-finetune.gguf") is { Steps: 20, Cfg: 4.0 },
+        "FLUX.3 Klein: 16 steps at CFG 1; Klein Base: 20 at CFG 4, whatever its name.");
     var hd = ModelInspector.Inspect(hidream);
     Require(hd is { Arch: ModelArch.HiDreamO1, IsDiffusionOnly: false, NeedsVae: false, NeedsLlm: false } && PartDetective.Identify(hidream).Role == PartRole.AllInOne,
         $"HiDream-O1 is one complete file: {hd}");

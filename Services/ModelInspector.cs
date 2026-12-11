@@ -9,7 +9,7 @@ namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
 public enum ModelArch { AllInOne, ZImage, Anima, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss,
-                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image }
+                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image, Flux3 }
 
 /// <summary>
 /// What a model file actually is and what companion files it needs, determined by
@@ -58,11 +58,18 @@ public sealed record ModelArchInfo(
     public bool VPrediction { get; init; }
 
     /// <summary>
+    /// FLUX.3 Klein Base: the undistilled model (20 steps, CFG 4). Read from the file: the distilled Klein has a
+    /// second time input for its reference pictures (<c>ref_time_in</c>), Base doesn't (BFL's, ComfyUI's and leejet's
+    /// files alike, 2026-12-11).
+    /// </summary>
+    public bool Undistilled { get; init; }
+
+    /// <summary>
     /// Families that came after the classic engine's last update (StableDiffusion.NET 7.0), so only the built-in
     /// picture engine can paint with them.
     /// </summary>
     public bool EngineOnly => Arch is ModelArch.Krea2 or ModelArch.Moss or ModelArch.QwenImage21 or ModelArch.Ideogram4
-        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
+        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image or ModelArch.Flux3;
 
     /// <summary>
     /// The first picture engine build (stable-diffusion.cpp's master-N) that paints this family right, or 0 when any
@@ -87,6 +94,7 @@ public sealed record ModelArchInfo(
         ModelArch.MiniMaxH3Image => "MiniMax H3 Image",
         ModelArch.PH3Image => "P-H3 Image",
         ModelArch.Anima => "Anima",
+        ModelArch.Flux3 => "FLUX.3",
         _ => "",
     };
 
@@ -126,6 +134,8 @@ public static class ModelInspector
     private const string SigHiDreamOut   = "final_layer2";
     private const string SigH3Table      = "adaln_t_table";            // MiniMax H3 Image and P-H3 Image
     private const string SigH3Refiner    = "token_refiner";
+    private const string SigFlux3In      = "emb_in.image";             // FLUX.3 Klein (its picture input; FLUX.1/.2 call it img_in)
+    private const string SigFlux3Text    = "txt_mode_blocks";          // FLUX.3 (blocks that read only the words)
     private const string SigH3Audio      = "audio_patch_proj";         // P-H3 Image keeps the H3 video model's sound input; MiniMax H3 Image doesn't
 
     private struct Signals
@@ -133,7 +143,7 @@ public static class ModelInspector
         public bool FirstStage, Conditioner, TextEncoders, Sdxl;
         public bool Adaln, LlmAdapter, CrossAttn, DoubleBlocks, SingleBlocks, JointBlocks, QwenImage, Flux2;
         public bool Krea2, MossVideoIn, MossShared;
-        public bool QwenImage21, Ideogram, IdeogramRef, HiDreamTime, HiDreamOut, H3Table, H3Refiner, H3Audio;
+        public bool QwenImage21, Ideogram, IdeogramRef, HiDreamTime, HiDreamOut, H3Table, H3Refiner, H3Audio, Flux3In, Flux3Text;
     }
 
     /// <summary>Classify a model file by reading its tensor names. Never throws.</summary>
@@ -208,6 +218,12 @@ public static class ModelInspector
         if (s.H3Table && s.H3Refiner)
             return new ModelArchInfo(s.H3Audio ? ModelArch.PH3Image : ModelArch.MiniMaxH3Image, true, needVae, NeedsLlm: true, false, false, false,
                 "Diffusion-only model", s.H3Audio ? "the P-H3 Image VAE + its text encoder" : "the MiniMax H3 Image VAE + its text encoder");
+        // FLUX.3 Klein (and Klein Base): single blocks like FLUX, but split into word-only and picture-only blocks, and an
+        // adaLN final layer, so it goes before FLUX and Z-Image. Read from leejet's, unsloth's and ComfyUI's files
+        // 2026-12-11 (the engine's model_loader.cpp asks for the same two parts); the engine's docs/models/flux3.md.
+        if (s.Flux3In && s.Flux3Text)
+            return new ModelArchInfo(ModelArch.Flux3, true, needVae, NeedsLlm: true, false, false, false,
+                "Diffusion-only model", "the FLUX.2 VAE + Qwen3-VL 4B");
         if (s.QwenImage21)
             return new ModelArchInfo(ModelArch.QwenImage21, true, needVae, NeedsLlm: true, false, false, false,
                 "Diffusion-only model", "the Qwen-Image 2.1 VAE + Qwen3-VL 8B");
@@ -339,5 +355,7 @@ public static class ModelInspector
         if (key.Contains(SigH3Table,      ci)) s.H3Table      = true;
         if (key.Contains(SigH3Refiner,    ci)) s.H3Refiner    = true;
         if (key.Contains(SigH3Audio,      ci)) s.H3Audio      = true;
+        if (key.Contains(SigFlux3In,      ci)) s.Flux3In      = true;
+        if (key.Contains(SigFlux3Text,    ci)) s.Flux3Text    = true;
     }
 }
