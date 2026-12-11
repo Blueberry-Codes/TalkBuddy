@@ -100,6 +100,13 @@ public static class HelperFiles
         new("qwen35-tokenizer", "Qwen3.5 word list", "tells Qwen3.5 which words it knows, for MOSS-Image",
             "OpenMOSS-Team/MOSS-Image-Base", "tokenizer/tokenizer.json", 0.02, HelperKind.TextEncoder) { SaveAs = "qwen3.5-tokenizer.json" },
 
+        // Ming-Image (MIT, not gated; checked 2026-12-11): its RGBA VAE (253,816,696 bytes) and Ling-mini-2.0's word list
+        // (12,210,709 bytes, the same file for 0.1 and 0.2). Its text encoder goes with the model's version, so not here.
+        new("vae-ming-image", "Ming-Image VAE", "turns Ming-Image pictures into pixels, see-through backgrounds included",
+            "Comfy-Org/Ming-Image", "vae/ming_image_vae_bf16.safetensors", 0.25, HelperKind.Vae),
+        new("ling-tokenizer", "Ling word list", "tells Ming-Image's text encoder which words it knows",
+            "inclusionAI/Ming-Image-0.1-Design", "mllm/tokenizer.json", 0.012, HelperKind.TextEncoder) { SaveAs = "ling-tokenizer.json" },
+
         // "Make it bigger" (TalkBuddy's PictureUpscaler): Real-ESRGAN x4plus, BSD-3-Clause, Comfy-Org's safetensors copy
         // (66,857,836 bytes, checked 2026-11-29; the engine reads it, the 2x model's pixel-unshuffle layout it can't)
         new("esrgan-x4", "Real-ESRGAN upscaler", "makes pictures bigger with sharp detail",

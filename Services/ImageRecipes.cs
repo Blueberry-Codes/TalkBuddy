@@ -99,6 +99,9 @@ public static class ImageRecipes
                 => new("Krea 2", 1024, 20, 3.5, "Euler", false),
             ModelArch.Moss
                 => new("MOSS-Image", 1024, 20, 3.0, "Euler", false),
+            // Ming-Image (0.1 and 0.2 Design): the engine's recipe ming-image.json (read 2026-12-11)
+            ModelArch.MingImage
+                => new("Ming-Image", 1024, 12, 1.0, "Euler", false) { SizeMultiple = 16 },
             // The newer families: the engine's own recipes (examples/server/recipes/*.json, read 2026-12-10) and docs.
             // Qwen-Image 2.1 Turbo is the same layout as 2.1, so only its name says so; its 8 steps follow a fixed schedule.
             ModelArch.QwenImage21 when fast

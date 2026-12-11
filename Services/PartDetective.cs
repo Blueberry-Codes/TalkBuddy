@@ -14,10 +14,10 @@ public enum PartRole { Unknown, Painter, VideoPainter, AllInOne, Vae, TextEncode
 /// 16 with time layers = Wan 2.1 (and its twin, the Qwen-Image VAE), 48 with time layers = Wan 2.2,
 /// and the video VAEs whose first layer is a wrapped 3D conv: 32 = HunyuanVideo 1.5, 128 = LTX-2.
 /// </summary>
-public enum VaeFamily { Unknown, Sd, Flux, Flux2, Wan21, Wan22, Hunyuan15, Ltx2, Other, QwenImage21, MiniMaxH3Image, PH3Image }
+public enum VaeFamily { Unknown, Sd, Flux, Flux2, Wan21, Wan22, Hunyuan15, Ltx2, Other, QwenImage21, MiniMaxH3Image, PH3Image, MingImage }
 
 /// <summary>Text encoder families, told apart by vocabulary size, width and a few telltale layers.</summary>
-public enum TextFamily { Unknown, ClipL, ClipG, T5, Umt5, ByT5, Qwen3, Qwen3Vl, Qwen25Vl, Mistral, Gemma, Gemma3, Gemma4, OtherLlm, Qwen35 }
+public enum TextFamily { Unknown, ClipL, ClipG, T5, Umt5, ByT5, Qwen3, Qwen3Vl, Qwen25Vl, Mistral, Gemma, Gemma3, Gemma4, OtherLlm, Qwen35, Ling }
 
 /// <summary>
 /// The helper-file slots the Lightbox and Video Studio fill. Tokenizer and Uncond are never chosen by hand: TalkBuddy
@@ -173,7 +173,13 @@ public static class PartDetective
         // Wan's video VAE: decoder.conv1 is a 3D conv [width, channels, 3, 3, 3]; Qwen-Image 2.1's own VAE has the
         // same layout with 64 channels and a flat kernel [1152, 64, 1, 3, 3] (read from Comfy-Org's file 2026-12-10)
         if (h.ShapeEndingWith("decoder.conv1.weight") is { Length: 5 } wan)
+        {
+            // Ming-Image's VAE: Wan 2.1's layout, but it makes see-through pictures, so its last layer gives 4 colour
+            // channels instead of 3 (read from Comfy-Org's ming_image_vae_bf16 2026-12-11)
+            if (wan[1] == 16 && h.ShapeEndingWith("decoder.head.2.weight") is [4, ..])
+                return VaePart(VaeFamily.MingImage, 16, fileName);
             return VaePart(wan[1] switch { 16 => VaeFamily.Wan21, 48 => VaeFamily.Wan22, 64 => VaeFamily.QwenImage21, _ => VaeFamily.Other }, (int)wan[1], fileName);
+        }
         // MiniMax H3's VAEs start the decoder with a projection: 768 pixels' worth out for the picture VAEs
         // (MiniMax H3 Image's 1024 wide, P-H3 Image's 2048), 3072 for the video model's. Not interchangeable.
         if (h.ShapeEndingWith("decoder.proj_out.weight") is [var outs, var inner] && h.Has("decoder.x_embedder"))
@@ -211,6 +217,7 @@ public static class PartDetective
             VaeFamily.QwenImage21 => ("the Qwen-Image 2.1 VAE", "Qwen-Image 2.1 models (the first Qwen-Image's VAE doesn't fit them)"),
             VaeFamily.MiniMaxH3Image => ("the MiniMax H3 Image VAE", "MiniMax H3 Image models"),
             VaeFamily.PH3Image => ("the P-H3 Image VAE", "P-H3 Image models"),
+            VaeFamily.MingImage => ("the Ming-Image VAE", "Ming-Image models (it keeps see-through backgrounds)"),
             _ => (channels > 0 ? $"a VAE TalkBuddy doesn't know yet ({channels} channels)" : "a VAE TalkBuddy doesn't know yet", ""),
         };
         return new(PartRole.Vae, name, goes) { Vae = family, Width = channels };
@@ -305,6 +312,10 @@ public static class PartDetective
             // Qwen3.5's bigger vocabulary (248,320 words with its special ones; checked on Comfy-Org's copy 2026-12-10)
             if (vocab is >= 248_000 and <= 248_400) return Text(TextFamily.Qwen35, width) with { HasVision = vision };
             if (vocab == 131_072) return Text(TextFamily.Mistral, width) with { HasVision = vision };
+            // Ming-Image's text encoder: Ling-mini-2.0 (157,184 words) with Ming's own connector beside it; a plain Ling
+            // without the connector can't be used (the engine asks for both). Read from Comfy-Org's and a GGUF copy 2026-12-11.
+            if (vocab is >= 156_800 and <= 157_400)
+                return h.Has("proj_directvlm") ? Text(TextFamily.Ling, width) : Text(TextFamily.OtherLlm, width, "a Ling language model (without Ming-Image's connector)");
             if (vocab >= 256_000)
             {
                 // Gemma 3 and 4 share a vocabulary; the version is in the name (LTX-2.5 ships its own Gemma 4)
@@ -335,6 +346,7 @@ public static class PartDetective
                 _ => ("a Qwen3-VL language model", ""),
             },
             TextFamily.Qwen35 => (width == 4096 ? "Qwen3.5 9B" : "a Qwen3.5 language model", width == 4096 ? "MOSS-Image models (with its word list, tokenizer.json)" : ""),
+            TextFamily.Ling => ("Ming-Image's text encoder (Ling-mini-2.0)", "Ming-Image models of the same version (0.1 or 0.2), with Ling's word list"),
             TextFamily.Gemma3 => (width == 3840 ? "Gemma 3 12B" : "a Gemma 3 language model", width == 3840 ? "LTX-2.3 video models" : ""),
             TextFamily.Gemma4 => (width == 3840 ? "Gemma 4 12B" : "a Gemma 4 language model", width == 3840 ? "LTX-2.5 video models (its own version, with the projection)" : ""),
             TextFamily.Qwen3 => (Qwen3Name(width), width switch
@@ -377,6 +389,12 @@ public static class PartDetective
     internal static ModelArchInfo Refine(ModelArchInfo info, ModelHeader? h)
     {
         if (!info.IsDiffusionOnly) return info;
+        // Ming-Image has Z-Image's layout and widths, without Z-Image's two pad tokens (the engine tells them apart the
+        // same way). Only from the whole parts list: a partial scan must never turn a Z-Image into Ming.
+        if (info.Arch == ModelArch.ZImage && h is not null && h.ShapeEndingWith("cap_embedder.1.weight") is not null
+            && h.ShapeEndingWith("x_pad_token") is null && h.ShapeEndingWith("cap_pad_token") is null)
+            info = info with { Arch = ModelArch.MingImage, NeedsTokenizer = true,
+                               Needs = "the Ming-Image VAE + its own text encoder (Ling-mini-2.0) and Ling's word list" };
         var vae = info.Arch switch
         {
             ModelArch.Flux or ModelArch.ZImage or ModelArch.Sd3 => VaeFamily.Flux,
@@ -385,6 +403,7 @@ public static class PartDetective
             ModelArch.QwenImage21 => VaeFamily.QwenImage21,
             ModelArch.MiniMaxH3Image => VaeFamily.MiniMaxH3Image,
             ModelArch.PH3Image => VaeFamily.PH3Image,
+            ModelArch.MingImage => VaeFamily.MingImage,
             _ => VaeFamily.Unknown,
         };
         TextNeed? llm = info.Arch switch
@@ -399,6 +418,7 @@ public static class PartDetective
             // Qwen3-VL 4B through the P-H3 text connector (see Check)
             ModelArch.QwenImage21 or ModelArch.Ideogram4 or ModelArch.Ideogram46 => new(TextFamily.Qwen3Vl, 4096),
             ModelArch.MiniMaxH3Image or ModelArch.PH3Image => new(TextFamily.Qwen3Vl, 5120),
+            ModelArch.MingImage => new(TextFamily.Ling, 2048),
             _ => null,
         };
         if (h is null) return info with { NeedVae = vae, NeedLlm = llm };
@@ -416,7 +436,7 @@ public static class PartDetective
             ModelArch.Sd3 => In("x_embedder.proj.weight"),
             _ => 0,
         };
-        vae = latent switch
+        vae = info.Arch == ModelArch.MingImage ? vae : latent switch
         {
             16 => vae == VaeFamily.Wan21 ? VaeFamily.Wan21 : VaeFamily.Flux,
             32 => VaeFamily.Flux2,
@@ -650,6 +670,7 @@ public static class PartDetective
                     ModelArch.Ideogram4 or ModelArch.Ideogram46 => Has(item, "flux2", "flux.2", "flux_2", "ideogram") ? 10 : 0,
                     ModelArch.MiniMaxH3Image => Has(item, "minimax_h3_image", "minimax-h3-image") ? 10 : 0,
                     ModelArch.PH3Image => Has(item, "p-h3", "p_h3", "ph3") ? 10 : 0,
+                    ModelArch.MingImage => Has(item, "ming") ? 10 : 0,
                     _ => 0,
                 };
             case HelperSlot.Llm:
@@ -667,6 +688,7 @@ public static class PartDetective
                         => Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") ? (Has(item, "8b") ? 10 : 5) : 0,
                     ModelArch.MiniMaxH3Image or ModelArch.PH3Image
                         => Has(item, "minimax_h3", "p-h3", "p_h3") || (Has(item, "qwen3vl", "qwen3-vl", "qwen3_vl") && Has(item, "32b")) ? 10 : 0,
+                    ModelArch.MingImage => Has(item, "ling") ? (Has(item, "ming") ? 10 : 5) : 0,
                     _ => 0,
                 };
             case HelperSlot.ClipL:
@@ -774,6 +796,7 @@ public static class PartDetective
         VaeFamily.QwenImage21 => "the Qwen-Image 2.1 VAE",
         VaeFamily.MiniMaxH3Image => "the MiniMax H3 Image VAE",
         VaeFamily.PH3Image => "the P-H3 Image VAE",
+        VaeFamily.MingImage => "the Ming-Image VAE",
         _ => "a VAE",
     };
 
@@ -788,6 +811,7 @@ public static class PartDetective
         { Family: TextFamily.Qwen35, Width: 4096 } => "Qwen3.5 9B",
         { Family: TextFamily.Mistral, Width: 5120 } => "Mistral Small (24B)",
         { Family: TextFamily.Umt5 } => "UMT5-XXL",
+        { Family: TextFamily.Ling } => "Ming-Image's text encoder (Ling-mini-2.0, the same version as the model)",
         _ => "a language-model text encoder",
     };
 
@@ -805,6 +829,9 @@ public static class PartDetective
         // Qwen-Image 2.1 and Ideogram 4 read with Qwen3-VL 8B (Apache-2.0). Their own files, and the Qwen-Image 2.1 and
         // H3 VAEs, are under research or community licences: TalkBuddy never fetches those, Help points to them.
         "qwen3vl-8b",
+        // Ming-Image (MIT): its VAE and Ling's word list. Its text encoder is the model's own version (0.1 or 0.2), which
+        // the files can't tell apart, so Help points to it instead.
+        "vae-ming-image", TokenizerFiles.LingId,
         "ltx23-vae-distilled", "ltx23-vae-dev", "ltx23-connectors-distilled", "ltx23-connectors-dev", "ltx23-audio-vae",
         // Make it bigger (PictureUpscaler) and Enhance (PictureEnhancer)
         PictureUpscaler.DownloadId, PictureEnhancer.ModelId, PictureEnhancer.VaeId,
@@ -816,6 +843,7 @@ public static class PartDetective
         VaeFamily.Flux2 => "vae-flux2",
         VaeFamily.Wan21 => forQwenImage ? "vae-qwen-image" : "vae-wan21",
         VaeFamily.Wan22 => "vae-wan22",
+        VaeFamily.MingImage => "vae-ming-image",
         _ => null,
     };
 

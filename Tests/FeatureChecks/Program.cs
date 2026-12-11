@@ -1111,7 +1111,7 @@ Check("A picture model's own input layers say exactly which VAE and text encoder
     Require(chroma is { Arch: ModelArch.Flux, NeedsClipL: false, NeedsT5: true, NeedVae: VaeFamily.Flux }, "Chroma has no CLIP-L input.");
     Require(flux1 is { NeedsClipL: true, NeedsT5: true }, "FLUX.1 keeps CLIP-L.");
     var zimage = ModelInspector.Inspect(WriteGguf(P("painter-6.gguf"), [], ("layers.0.adaLN_modulation.0.weight", [15360, 256]),
-        ("x_embedder.weight", [3840, 64]), ("cap_embedder.1.weight", [3840, 2560])));
+        ("x_embedder.weight", [3840, 64]), ("cap_embedder.1.weight", [3840, 2560]), ("x_pad_token", [3840]), ("cap_pad_token", [3840])));
     Require(zimage is { Arch: ModelArch.ZImage, NeedVae: VaeFamily.Flux, NeedLlm: { Family: TextFamily.Qwen3, Width: 2560 } }, $"Z-Image: {zimage}");
 
     var aeVae = WriteSafetensors(P("vae-a.safetensors"), ("decoder.conv_in.weight", [512, 16, 3, 3]));
@@ -1401,6 +1401,29 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
         $"FLUX.3 Klein is itself (not Z-Image, though it has an adaLN layer), Base is told from Klein by its insides: {klein3} / {klein3Base}");
     Require(ImageRecipes.For(klein3, "flux3-image-klein-Q4_K.gguf") is { Steps: 16, Cfg: 1.0 } && ImageRecipes.For(klein3Base, "my-finetune.gguf") is { Steps: 20, Cfg: 4.0 },
         "FLUX.3 Klein: 16 steps at CFG 1; Klein Base: 20 at CFG 4, whatever its name.");
+    // Ming-Image: Z-Image's layout without its pad tokens (names and shapes read from Comfy-Org's files and a GGUF 2026-12-11)
+    (string, long[])[] lumina = [("cap_embedder.0.weight", [2560]), ("cap_embedder.1.weight", [3840, 2560]), ("x_embedder.weight", [3840, 64]),
+        ("layers.0.adaLN_modulation.0.weight", [15360, 256]), ("layers.0.attention.qkv.weight", [11520, 3840]), ("final_layer.linear.weight", [64, 3840])];
+    var ming = ModelInspector.Inspect(WriteGguf(P("ming-image-0.2-design-q4_K.gguf"), [], lumina));
+    var zimage = ModelInspector.Inspect(WriteGguf(P("z_image_turbo-Q6_K.gguf"), [], [.. lumina, ("x_pad_token", [3840]), ("cap_pad_token", [3840])]));
+    Require(ming is { Arch: ModelArch.MingImage, NeedVae: VaeFamily.MingImage, NeedLlm: { Family: TextFamily.Ling, Width: 2048 }, NeedsTokenizer: true, EngineOnly: true }
+        && zimage is { Arch: ModelArch.ZImage, NeedsTokenizer: false, NeedLlm: { Family: TextFamily.Qwen3, Width: 2560 } },
+        $"Ming-Image is told from Z-Image by the missing pad tokens: {ming} / {zimage}");
+    Require(ImageRecipes.For(ming, "ming.gguf") is { Steps: 12, Cfg: 1.0 }, "Ming-Image: 12 steps at CFG 1.");
+    // Its VAE is Wan 2.1's layout with four colour channels (see-through); its text encoder Ling-mini-2.0 with Ming's connector
+    (string, long[])[] wanVae = [("decoder.conv1.weight", [384, 16, 3, 3, 3]), ("encoder.conv1.weight", [96, 3, 3, 3, 3]), ("decoder.head.2.weight", [3, 96, 3, 3, 3])];
+    var mingVae = WriteSafetensors(E("ming_image_vae_bf16.safetensors"), ("decoder.conv1.weight", [384, 16, 3, 3, 3]), ("encoder.conv1.weight", [96, 4, 3, 3, 3]), ("decoder.head.2.weight", [4, 96, 3, 3, 3]));
+    var plainWanVae = WriteSafetensors(E("wan_2.1_vae.safetensors"), wanVae);
+    var ling = WriteSafetensors(E("ming_image_0.2_ling_mini_2.0_w4a8.safetensors"), ("thinker.embed_tokens.weight", [157184, 2048]),
+        ("thinker.layers.0.attention.q_norm.weight", [128]), ("proj_directvlm.1.weight", [3840, 6144]), ("connector.layers.0.self_attn.q_proj.weight", [1536, 1536]));
+    var lingWords = System.IO.Path.Combine(encoders, "ling-tokenizer.json");
+    File.WriteAllText(lingWords, "{\n  \"version\": \"1.0\",\n  \"added_tokens\": [\n    {\"id\": 156891, \"content\": \"<|startoftext|>\", \"special\": true},\n    {\"id\": 156892, \"content\": \"<|endoftext|>\", \"special\": true}\n  ],\n  \"model\": {\"type\": \"BPE\", \"vocab\": {}}\n}");
+    Require(PartDetective.Check(HelperSlot.Vae, ming, mingVae) == Fit.Right && PartDetective.Check(HelperSlot.Vae, ming, plainWanVae) == Fit.Wrong
+        && PartDetective.Identify(mingVae).Name == "the Ming-Image VAE",
+        "The Ming-Image VAE fits Ming-Image; Wan 2.1's (the same layout, three colours) doesn't.");
+    Require(PartDetective.Check(HelperSlot.Llm, ming, ling) == Fit.Right && PartDetective.Check(HelperSlot.Tokenizer, ming, lingWords) == Fit.Right
+        && TokenizerFiles.FindFor(ming.NeedLlm, encoders) == lingWords && TokenizerFiles.DownloadId(ming.NeedLlm) == TokenizerFiles.LingId,
+        "Its Ling text encoder and Ling's word list are found by their insides.");
     var hd = ModelInspector.Inspect(hidream);
     Require(hd is { Arch: ModelArch.HiDreamO1, IsDiffusionOnly: false, NeedsVae: false, NeedsLlm: false } && PartDetective.Identify(hidream).Role == PartRole.AllInOne,
         $"HiDream-O1 is one complete file: {hd}");

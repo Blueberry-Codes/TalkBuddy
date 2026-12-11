@@ -9,7 +9,7 @@ namespace TalkBuddy.Services;
 
 /// <summary>Detected diffusion model family.</summary>
 public enum ModelArch { AllInOne, ZImage, Anima, Flux, Sd3, QwenImage, UnknownDiffusionOnly, Unknown, Flux2, Krea2, Moss,
-                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image, Flux3 }
+                        QwenImage21, Ideogram4, Ideogram46, HiDreamO1, MiniMaxH3Image, PH3Image, Flux3, MingImage }
 
 /// <summary>
 /// What a model file actually is and what companion files it needs, determined by
@@ -69,7 +69,7 @@ public sealed record ModelArchInfo(
     /// picture engine can paint with them.
     /// </summary>
     public bool EngineOnly => Arch is ModelArch.Krea2 or ModelArch.Moss or ModelArch.QwenImage21 or ModelArch.Ideogram4
-        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image or ModelArch.Flux3;
+        or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image or ModelArch.Flux3 or ModelArch.MingImage;
 
     /// <summary>
     /// The first picture engine build (stable-diffusion.cpp's master-N) that paints this family right, or 0 when any
@@ -95,6 +95,7 @@ public sealed record ModelArchInfo(
         ModelArch.PH3Image => "P-H3 Image",
         ModelArch.Anima => "Anima",
         ModelArch.Flux3 => "FLUX.3",
+        ModelArch.MingImage => "Ming-Image",
         _ => "",
     };
 

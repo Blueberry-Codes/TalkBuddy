@@ -25,7 +25,15 @@ public static class TokenizerFiles
     /// <summary>The name the online helper gives it, so it never clashes with another tokenizer.json.</summary>
     public const string Qwen35FileName = "qwen3.5-tokenizer.json";
 
+    /// <summary>The online helper's id for Ling's word list (Ming-Image's text encoder), saved as <see cref="LingFileName"/>.</summary>
+    public const string LingId = "ling-tokenizer";
+
+    public const string LingFileName = "ling-tokenizer.json";
+
     private const int Qwen35EndOfText = 248_044;
+
+    /// <summary>Ling-mini-2.0's "&lt;|endoftext|&gt;" (inclusionAI's Ming-Image tokenizer.json, the same for 0.1 and 0.2, 2026-12-11).</summary>
+    private const int LingEndOfText = 156_892;
     private const int QwenEndOfText = 151_643;
 
     /// <summary>Word lists are small files; anything bigger isn't one.</summary>
@@ -38,10 +46,19 @@ public static class TokenizerFiles
         new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>"Qwen3.5's word list (tokenizer.json)", for the "What it needs" row.</summary>
-    public static string Wants(TextNeed? need) => need?.Family == TextFamily.Qwen35
-        ? "Qwen3.5's word list (tokenizer.json)" : "the text encoder's word list (tokenizer.json)";
+    public static string Wants(TextNeed? need) => need?.Family switch
+    {
+        TextFamily.Qwen35 => "Qwen3.5's word list (tokenizer.json)",
+        TextFamily.Ling => "Ling's word list (tokenizer.json)",
+        _ => "the text encoder's word list (tokenizer.json)",
+    };
 
-    public static string? DownloadId(TextNeed? need) => need?.Family == TextFamily.Qwen35 ? Qwen35Id : null;
+    public static string? DownloadId(TextNeed? need) => need?.Family switch
+    {
+        TextFamily.Qwen35 => Qwen35Id,
+        TextFamily.Ling => LingId,
+        _ => null,
+    };
 
     /// <summary>Which language model's word list a file is: Qwen35, Qwen3 (Qwen2.5 and Qwen3 share one), or Unknown.</summary>
     public static TextFamily FamilyOf(string path)
@@ -108,6 +125,7 @@ public static class TokenizerFiles
                         {
                             Qwen35EndOfText => TextFamily.Qwen35,
                             QwenEndOfText => TextFamily.Qwen3,
+                            LingEndOfText => TextFamily.Ling,
                             _ => TextFamily.OtherLlm,
                         };
                 }
@@ -146,6 +164,7 @@ public static class TokenizerFiles
         {
             TextFamily.Qwen35 => new(PartRole.WordList, "Qwen3.5's word list", "Qwen3.5 text encoders (MOSS-Image)"),
             TextFamily.Qwen3 => new(PartRole.WordList, "the Qwen2.5 and Qwen3 word list", "Qwen2.5 and Qwen3 text encoders"),
+            TextFamily.Ling => new(PartRole.WordList, "Ling's word list", "Ming-Image's text encoder (Ling-mini-2.0)"),
             TextFamily.OtherLlm => new(PartRole.WordList, "a word list TalkBuddy doesn't know"),
             _ => PartInfo.Unreadable,
         };
