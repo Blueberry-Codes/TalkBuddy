@@ -1262,6 +1262,16 @@ public partial class ImageGenWindow : Window
             ImgStatus.Text = "This model can't follow edit instructions (it's a classic SD/SDXL model). Use Restyle or Erase, or pick an edit model like Qwen-Image-Edit or FLUX Kontext.";
             return;
         }
+        if (describing && SelectedModelCantEditYet())
+        {
+            ImgStatus.Text = "HiDream-O1 can't edit a picture with the picture engine yet. Pick Qwen-Image 2.1, FLUX.2 or another edit model, or paint with it in Create.";
+            return;
+        }
+        if (describing && EngineTooOldToEdit() is { } tooOld)
+        {
+            ImgStatus.Text = tooOld.StartsWith("Note: ") ? tooOld[6..] : tooOld;
+            return;
+        }
         if (describing && MissingEditReader() is not null)
         {
             ImgStatus.Text = "To edit, Qwen-Image 2.1 needs its text encoder's picture reader (an \"mmproj\" file beside the text encoder). The note under Instruct says which one.";

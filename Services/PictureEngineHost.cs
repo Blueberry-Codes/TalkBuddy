@@ -90,6 +90,25 @@ public sealed class PictureEngineHost : IDisposable
         return EngineChoice.Ordered(Path.Combine(appDir, "picture-engine"), root, ExeName, BuildNumber, RankKind, Fit).FirstOrDefault(File.Exists);
     }
 
+    /// <summary>The build number of the picture engine TalkBuddy would use (1206 for master-1206-...), or 0 when none is
+    /// installed or its build isn't known (a packaged copy without build.txt).</summary>
+    public static int InstalledBuild() => FindServer() is { } exe ? BuildNumber(EngineChoice.BuildName(exe)) : 0;
+
+    /// <summary>The checks set a made-up installed build here (0: ask the computer).</summary>
+    internal static int BuildForChecks { get; set; }
+
+    /// <summary>
+    /// Why the installed picture engine is too old for a model family, or null when it isn't (or its build is unknown).
+    /// </summary>
+    public static string? TooOldFor(ModelArchInfo info)
+    {
+        if (info.MinEngineBuild <= 0) return null;
+        int build = BuildForChecks > 0 ? BuildForChecks : InstalledBuild();
+        if (build <= 0 || build >= info.MinEngineBuild) return null;
+        return $"Note: {info.FamilyName} needs a newer picture engine (build {info.MinEngineBuild} or newer; this one is {build}). "
+             + "This one paints it as an older model and can't edit with it. \"Check for newer\" on the online helper's Picture engine card gets one.";
+    }
+
     /// <summary>True when TalkBuddy should paint with the built-in engine.</summary>
     public static bool ShouldUse(Models.AppSettings s) => !s.ClassicPictureEngine && FindServer() is not null;
 

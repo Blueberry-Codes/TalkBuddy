@@ -153,7 +153,7 @@ public partial class ImageGenWindow
     {
         var path = SelectedImageModelPath();
         return path is not null && File.Exists(path) && _imgGen.InspectModel(path).Arch is ModelArch.Flux2 or ModelArch.QwenImage21
-            or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
+            or ModelArch.Ideogram46 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
     }
 
     private static bool LooksLikeEditModel(string name) =>
@@ -176,6 +176,21 @@ public partial class ImageGenWindow
         return VisionFiles.FindFor(encoder) is null ? (encoder, PictureReaders.For(encoder)) : null;
     }
 
+    /// <summary>
+    /// HiDream-O1 is said to edit, but the picture engine (up to master-1221, server and command line alike) never hands
+    /// it the picture: it paints a new one from the words (tried live 2026-12-11).
+    /// </summary>
+    internal bool SelectedModelCantEditYet() =>
+        SelectedImageModelPath() is { } path && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.HiDreamO1;
+
+    /// <summary>Why the installed picture engine can't edit with the chosen model (too old for its family), or null.</summary>
+    internal string? EngineTooOldToEdit()
+    {
+        var model = SelectedImageModelPath();
+        if (model is null || !File.Exists(model) || !_imgGen.UseEngine) return null;
+        return PictureEngineHost.TooOldFor(_imgGen.InspectModel(model));
+    }
+
     private void GetEditReaderBtn_Click(object? sender, RoutedEventArgs e)
     {
         if (MissingEditReader() is not { Reader: { } reader } missing || GetHelperFileBesideRequested is not { } get) return;
@@ -193,10 +208,15 @@ public partial class ImageGenWindow
         var hint = DescribeTool ? DescribeHint : PaintTool ? PaintHint : WholeHint;
         if (DescribeTool && _selectedModelFile is { } name)
         {
-            if (SelectedModelCannotFollowInstructions())
+            if (SelectedModelCantEditYet())
+                hint += "\n\nHiDream-O1 can't edit a picture with the picture engine yet: it would paint a new picture from your words instead. "
+                      + "For an edit, pick Qwen-Image 2.1, FLUX.2 or another edit model.";
+            else if (SelectedModelCannotFollowInstructions())
                 hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
                 hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
+            else if (EngineTooOldToEdit() is { } tooOld)
+                hint += "\n\n" + tooOld;
             else if (MissingEditReader() is { } missing)
             {
                 hint += $"\n\nTo edit, Qwen-Image 2.1 also looks at your picture through its text encoder's picture reader: an \"mmproj\" file "

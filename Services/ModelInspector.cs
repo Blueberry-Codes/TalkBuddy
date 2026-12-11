@@ -64,6 +64,17 @@ public sealed record ModelArchInfo(
     public bool EngineOnly => Arch is ModelArch.Krea2 or ModelArch.Moss or ModelArch.QwenImage21 or ModelArch.Ideogram4
         or ModelArch.Ideogram46 or ModelArch.HiDreamO1 or ModelArch.MiniMaxH3Image or ModelArch.PH3Image;
 
+    /// <summary>
+    /// The first picture engine build (stable-diffusion.cpp's master-N) that paints this family right, or 0 when any
+    /// build TalkBuddy may find does. Before master-1218 an Ideogram 4.6 file is read as Ideogram 4: it paints, but
+    /// ignores the picture to edit (seen live 2026-12-11 on master-1206).
+    /// </summary>
+    public int MinEngineBuild => Arch switch
+    {
+        ModelArch.Ideogram46 => 1218,
+        _ => 0,
+    };
+
     /// <summary>The family's name for notes ("Krea 2", "Qwen-Image 2.1"...), or "" for the older families.</summary>
     public string FamilyName => Arch switch
     {

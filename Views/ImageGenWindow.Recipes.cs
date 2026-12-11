@@ -120,7 +120,7 @@ public partial class ImageGenWindow
         // Families that came after the classic engine's last update: only the built-in picture engine knows them
         var engineNote = info.EngineOnly && !_imgGen.UseEngine
             ? $"Note: {info.FamilyName} needs the built-in picture engine. The classic engine is on in Settings > Pictures, and it doesn't know this kind of model."
-            : null;
+            : _imgGen.UseEngine ? PictureEngineHost.TooOldFor(info) : null;
         if (!info.IsDiffusionOnly)
         {
             ModelReqLabel.Text = (info.Arch == ModelArch.HiDreamO1

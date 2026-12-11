@@ -1408,6 +1408,16 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
         "Qwen-Image 2.1 Turbo: 8 steps on its own schedule.");
     Require(ImageRecipes.For(ModelInspector.Inspect(qwen21), "qwen-image-2.1-Q4_K_M.gguf") is { Steps: 20, Sigmas: null, SizeMultiple: 32 }, "Qwen-Image 2.1: 20 steps.");
     Require(ImageRecipes.For(i46, "ideogram_4.6-Q4_K_M.gguf") is { Steps: 12, Cfg: 1.0, Scheduler: "logit_normal" }, "Ideogram 4.6: 12 steps, logit_normal.");
+    // Engines before master-1218 read Ideogram 4.6 as Ideogram 4 (live 2026-12-11: master-1206 ignored the picture to edit)
+    try
+    {
+        PictureEngineHost.BuildForChecks = 1206;
+        Require(i46.MinEngineBuild == 1218 && PictureEngineHost.TooOldFor(i46) is { } old && old.Contains("1218") && old.Contains("1206")
+            && PictureEngineHost.TooOldFor(turbo) is null, "An engine older than build 1218 is called too old for Ideogram 4.6, and only for it.");
+        PictureEngineHost.BuildForChecks = 1221;
+        Require(PictureEngineHost.TooOldFor(i46) is null, "Build 1221 paints Ideogram 4.6.");
+    }
+    finally { PictureEngineHost.BuildForChecks = 0; }
     Require(ImageRecipes.For(hd, "hidream_o1_image_dev_q5_0_akv.gguf") is { Sampler: "LCM", Steps: 28 } r && r.ExtraSampleArgs.Contains("noise_scale_start=7.5")
         && ImageRecipes.For(hd, "hidream_o1_image_q5_0_akv.gguf") is { Sampler: "Euler", Steps: 50, Cfg: 5.0, ExtraSampleArgs: "" }, "HiDream-O1: Dev with LCM's noise settings, the full model with Euler.");
     Require(ImageRecipes.For(mm, "m.gguf") is { Steps: 6 } m6 && m6.Sigmas!.Length == 7 && ImageRecipes.For(ph, "p.gguf") is { Steps: 8 } p8 && p8.Sigmas!.Length == 9, "H3: 6 and 8 steps.");
@@ -1546,6 +1556,39 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
         && !Find<ComboBox>(studio, "LlmCombo").Items.Cast<object?>().Any(i => (i as string ?? "").StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)),
         "With the reader beside it, the note goes, and the reader isn't offered as a text encoder.");
     studio.Close(); Drain();
+    // Instruct with Ideogram 4.6 on an engine older than build 1218: said, and Apply waits
+    try
+    {
+        PictureEngineHost.BuildForChecks = 1206;
+        settings.ImageModelsFolder = models; settings.LastImageModelName = System.IO.Path.GetFileName(ideogram46);
+        Click(Find<AButton>(main, "ImageGenBtn"));
+        studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+        ((ImageGenService)GetField(studio, "_imgGen")!).UseEngine = true;
+        Click(Find<AButton>(studio, "EditModeBtn")); Click(Find<AButton>(studio, "DescribeToolBtn"));
+        Invoke(studio, "UpdateModelRequirements"); Drain();
+        Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("newer picture engine") && Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("build 1218"),
+            $"Instruct and the Painting with card say the engine is too old: {Find<TextBlock>(studio, "EditHintText").Text}");
+        Pump((Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "poster.png", 640, 480))!);
+        Find<ATextBox>(studio, "PromptBox").Text = "make the sky purple";
+        Click(Find<AButton>(studio, "GenerateBtn"));
+        Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("newer picture engine"), $"Apply waits: {Find<TextBlock>(studio, "ImgStatus").Text}");
+        studio.Close(); Drain();
+
+        // HiDream-O1 in Instruct: the engine never hands it the picture, so it's said and Apply waits
+        settings.LastImageModelName = System.IO.Path.GetFileName(hidream);
+        Click(Find<AButton>(main, "ImageGenBtn"));
+        studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+        ((ImageGenService)GetField(studio, "_imgGen")!).UseEngine = true;
+        Click(Find<AButton>(studio, "EditModeBtn")); Click(Find<AButton>(studio, "DescribeToolBtn"));
+        Invoke(studio, "UpdateEditHint"); Drain();
+        Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("HiDream-O1 can't edit"), $"Instruct says HiDream-O1 can't edit yet: {Find<TextBlock>(studio, "EditHintText").Text}");
+        Pump((Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "poster2.png", 640, 480))!);
+        Find<ATextBox>(studio, "PromptBox").Text = "make the sky purple";
+        Click(Find<AButton>(studio, "GenerateBtn"));
+        Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("HiDream-O1 can't edit"), $"Apply waits for HiDream-O1: {Find<TextBlock>(studio, "ImgStatus").Text}");
+        studio.Close(); Drain();
+    }
+    finally { PictureEngineHost.BuildForChecks = 0; }
     settings.ImageModelsFolder = i4Folder;
     settings.LastImageModelName = "ideogram4_uncond-Q4_0.gguf";
     Click(Find<AButton>(main, "ImageGenBtn"));
