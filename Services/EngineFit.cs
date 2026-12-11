@@ -39,6 +39,12 @@ public static class EngineFit
     public const int Native = 0, OtherGraphics = 1, Processor = 2, WontRun = 3;
 
     /// <summary>
+    /// An NVIDIA driver whose version couldn't be read (nvidia-smi missing, or stalled after a driver reset, while the
+    /// driver's nvcuda.dll is there): every CUDA build counts as runnable, as before builds were ranked by fit.
+    /// </summary>
+    public static readonly Version UnknownDriver = new(999, 0);
+
+    /// <summary>
     /// How well a build runs here (<see cref="Native"/> best), from its name: "b12359-cuda13.5",
     /// "master-1206-baf0da0-cuda12", "...-vulkan", "...-rocm", "...-cpu". <paramref name="cuda"/> is the CUDA version
     /// the build was made with (see <see cref="CudaIn"/>), when it is a CUDA build.
@@ -93,12 +99,20 @@ public static class EngineFit
         var top = NvidiaSmi("");
         var m = Regex.Match(top, @"CUDA (?:UMD )?Version:\s*(\d+)\.(\d+)");   // newer drivers say "CUDA UMD Version: 13.5"
         if (m.Success) cuda = new Version(int.Parse(m.Groups[1].Value), int.Parse(m.Groups[2].Value));
+        else if (HasNvidiaDriver()) cuda = UnknownDriver;   // the card is there, only its tool didn't answer
         if (cuda is not null)
             foreach (var line in NvidiaSmi("--query-gpu=compute_cap --format=csv,noheader").Split('\n', StringSplitOptions.RemoveEmptyEntries))
                 if (double.TryParse(line.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var cc)) compute = Math.Max(compute, cc);
         bool amd = false;
         try { amd = GpuInfo.DiscreteGpus.Any(g => g.Vendor == GpuVendor.Amd); } catch { }
         return new Hardware(cuda, compute, amd);
+    }
+
+    // The NVIDIA driver puts nvcuda.dll in System32 (Windows only; elsewhere the answer is no)
+    private static bool HasNvidiaDriver()
+    {
+        try { return OperatingSystem.IsWindows() && File.Exists(Path.Combine(Environment.SystemDirectory, "nvcuda.dll")); }
+        catch { return false; }
     }
 
     // nvidia-smi's output, or "" (no NVIDIA driver, or it hung: a driver reset can stall it)

@@ -1909,6 +1909,9 @@ Check("The newest engine build that runs on this computer wins, whether it came 
         EngineFit.ForChecks = new EngineFit.Hardware(new Version(12, 6), 8.9, Amd: false);   // an older driver
         Require(PickChat("b12600-cuda13.5", "b12359-cuda12.4") == "b12359-cuda12.4", "A CUDA 12 driver can't run a CUDA 13 build: the CUDA 12 one wins.");
         Require(PickChat("b12600-cuda13.5", "b12359-vulkan") == "b12359-vulkan", "...and with no CUDA 12 build, Vulkan.");
+        EngineFit.ForChecks = new EngineFit.Hardware(EngineFit.UnknownDriver, 0, Amd: false);   // nvidia-smi didn't answer, the driver is there
+        Require(PickChat("b12500-cpu", "b12359-cuda13.5", "b12400-vulkan") == "b12359-cuda13.5" && PictureEngineHost.Fit("master-1206-baf0da0-cuda12") == EngineFit.Native,
+            "An NVIDIA driver whose version can't be read still runs CUDA builds first.");
         EngineFit.ForChecks = new EngineFit.Hardware(null, 0, Amd: true);   // an AMD card
         Require(PickChat("b12600-cuda13.5", "b12500-cpu", "b12359-vulkan") == "b12359-vulkan", "AMD card: Vulkan beats newer CUDA and processor builds.");
         Require(PickChat("b12600-cuda13.5", "b12359-cpu") == "b12359-cpu", "...and with no Vulkan, the processor build beats CUDA.");
