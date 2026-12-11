@@ -1774,6 +1774,11 @@ Check("The picture engine host tells a job that ran short of graphics memory fro
     Log("[TalkBuddy] job 2");
     Log("[E] generate failed: cannot load component");
     Require(!host.RanShortOfMemory(), "Only the latest job's lines count.");
+    // Build 1206 refused TalkBuddy 1.1.0's --weight-staging-ttl, then printed its help (whose words matched "doesn't recognise this model")
+    Log("[TalkBuddy] job 3");
+    Log("[E] error: unknown argument: --weight-staging-ttl --- common.cpp:335");
+    Log("  --prediction    prediction type override (unsupported for this model version)");
+    Require(host.ExplainFailure() is { } why && why.Contains("--weight-staging-ttl") && why.Contains("Updating TalkBuddy"), $"An unknown option is said plainly: {host.ExplainFailure()}");
 });
 Check("A video model can be picked in the model menu, and one that needs files offers them there", () =>
 {
@@ -1834,6 +1839,16 @@ Check("Video models are recognised by their insides: every Wan kind, LTX-2, Huny
     WriteSafetensors(V("diffusion_pytorch_model.safetensors"), ("patch_embedder.weight", [2048, 64]), ("text_embedder.linear_1.weight", [2048, 2560]),
         ("time_modulation.linear.weight", [12288, 2048]), ("blocks.0.attn.q.weight", [2048, 2048]));
     WriteSafetensors(V("stray-vae.safetensors"), ("decoder.conv1.weight", [1024, 48, 3, 3, 3]));
+    // GGUFs made with the engine's converter keep the first layer in four numbers (FastWan's two popular ones, 2026-12-11);
+    // FastVideo's own FastWan is one Diffusers-form file; Diffusers' names for other Wan models the engine can't read
+    (string, long[])[] flat = [("patch_embedding.weight", [147456, 1, 2, 2]), ("patch_embedding.bias", [3072]), Wan(3072, 48)];
+    WriteGguf(V("FastWan2.2-TI2V-5B-q6_k.gguf"), [], flat);
+    WriteGguf(V("wan22-ti2v-converted.gguf"), [], flat);
+    var fastVideo = System.IO.Path.Combine(Dir("VideoDiffusers"), "diffusion_pytorch_model.safetensors");
+    WriteSafetensors(fastVideo, ("patch_embedding.weight", [3072, 48, 1, 2, 2]), ("patch_embedding.bias", [3072]),
+        ("blocks.0.attn2.to_k.weight", [3072, 3072]), ("condition_embedder.time_embedder.linear_1.weight", [3072, 256]));
+    WriteSafetensors(V("wan21-14b-diffusers.safetensors"), ("patch_embedding.weight", [5120, 16, 1, 2, 2]),
+        ("blocks.0.attn2.to_k.weight", [5120, 5120]), ("condition_embedder.time_embedder.linear_1.weight", [5120, 256]));
 
     var s = new AppSettings { VideoModelsFolder = video, VaeModelsFolder = vae, TextEncodersFolder = te };
     var look = VideoModels.Look(s);
@@ -1855,6 +1870,17 @@ Check("Video models are recognised by their insides: every Wan kind, LTX-2, Huny
     Require(M("diffusion_pytorch_model.safetensors").Family == VideoModels.LingBotFamily, "LingBot by its layers.");
     Require(Why("stray-vae.safetensors").Contains("VAE folder"), Why("stray-vae.safetensors"));
     Require(VideoModels.FramesFor(3, ltx.Family.Fps, ltx.Family.FrameStep) == 73, "LTX: 3 s at 24 fps is 73 frames (8n+1).");
+    Require(M("FastWan2.2-TI2V-5B-q6_k.gguf") is { Name: "FastWan 2.2 5B", Steps: 3, FixedSteps: true, Cfg: 1.0, SampleMethod: "lcm", Sigmas: [1.0, 0.757, 0.522, 0.0], Dim: 3072 }
+        && M("FastWan2.2-TI2V-5B-q6_k.gguf").Can(VideoModels.Ability.FromPicture) && !M("FastWan2.2-TI2V-5B-q6_k.gguf").Can(VideoModels.Ability.FirstLast),
+        $"FastWan by its name, from a converted GGUF: {M("FastWan2.2-TI2V-5B-q6_k.gguf")}");
+    Require(M("wan22-ti2v-converted.gguf") is { Name: "Wan 2.2 5B", Steps: 20, SampleMethod: "euler", Sigmas: null }, "A converted Wan 2.2 5B is the plain 5B.");
+    Require(Why("wan21-14b-diffusers.safetensors").Contains("Diffusers"), Why("wan21-14b-diffusers.safetensors"));
+    var fastVideoLook = VideoModels.Look(new AppSettings { VideoModelsFolder = System.IO.Path.GetDirectoryName(fastVideo)! });
+    Require(fastVideoLook.Models is [{ Name: "FastWan 2.2 5B", Steps: 3 }], $"FastVideo's own FastWan file: {string.Join(", ", fastVideoLook.Models.Select(m => m.Name))} {string.Join(", ", fastVideoLook.Unusable)}");
+    Require(VideoModels.EstimateMinutes(832, 480, 49, 3, M("FastWan2.2-TI2V-5B-q6_k.gguf")) < VideoModels.EstimateMinutes(832, 480, 49, 20, M("wan22-ti2v-converted.gguf")) * 0.8,
+        "FastWan's estimate is under the 5B's (developing the frames takes the same time).");
+    Require(VideoStudioWindow.DevelopInTiles(832, 480, 49, M("FastWan2.2-TI2V-5B-q6_k.gguf")) && !VideoStudioWindow.DevelopInTiles(832, 480, 73, ltx)
+        && VideoStudioWindow.DevelopInTiles(1280, 704, 241, ltx), "Wan clips develop in tiles; other families only when big.");
 
     // LTX-2.3 distilled's helper files: the distilled VAE beats the dev one, Gemma 3 12B, its connectors
     var setup = VideoModels.SetupFor(ltx, s);
@@ -1975,6 +2001,19 @@ Check("Engine downloads are only unpacked when they match GitHub's size and chec
     Require(!PictureEngineHost.KnowsApiKey(Path.Combine(Path.GetTempPath(), "no-such-folder", "sd-server.exe")), "A missing engine doesn't know the key option.");
     var host = new PictureEngineHost();
     Require(host.ApiKey.Length == 32 && host.ApiKey != new PictureEngineHost().ApiKey && !host.KeyProtected, "Each engine host has its own key, used once it starts.");
+    // The idle option: builds before master-1206 know --weight-staging-ttl; newer ones refuse to start with it (the Video
+    // Studio and /picture failed on build 1206, found 2026-12-11) and hand the card back by themselves
+    var helpDir = Path.Combine(Path.GetTempPath(), "talkbuddy-help-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(helpDir);
+    try
+    {
+        var oldEngine = Path.Combine(helpDir, "old-sd-server.cmd");
+        var newEngine = Path.Combine(helpDir, "new-sd-server.cmd");
+        File.WriteAllText(oldEngine, "@echo   --weight-staging-ttl    idle seconds before releasing GPU staging copies of RAM weights\r\n");
+        File.WriteAllText(newEngine, "@echo   --weight-residency-ttl  idle seconds before unloading model components from RAM and VRAM\r\n");
+        Require(PictureEngineHost.IdleOption(oldEngine) == "--weight-staging-ttl" && PictureEngineHost.IdleOption(newEngine) is null,
+            $"Only builds that know it get the idle option: {PictureEngineHost.IdleOption(oldEngine)} / {PictureEngineHost.IdleOption(newEngine)}");
+    }
+    finally { try { Directory.Delete(helpDir, true); } catch { } }
 });
 Check("Model and voice downloads are kept only when they match the checksum their source publishes", () =>
 {
@@ -2379,10 +2418,20 @@ Check("Video Studio shapes: pictures pick the closest shape, every size suits th
     foreach (var shape in VideoModels.Shapes)
         Require(shape.Sizes.Count == 3 && shape.Sizes.All(z => z.Width % 32 == 0 && z.Height % 32 == 0) && shape.Sizes[0].Width < shape.Sizes[2].Width,
             $"{shape.Label}: three growing sizes in multiples of 32.");
-    double std3s = VideoModels.EstimateMinutes(832, 480, 49, 20, null);      // measured 106 s
-    double hd1s = VideoModels.EstimateMinutes(1280, 704, 17, 12, null);      // measured 57 s
-    Require(std3s is > 1.5 and < 2.1 && hd1s is > 0.75 and < 1.2, $"Estimates should match the runs: {std3s * 60:F0} s and {hd1s * 60:F0} s.");
-    Require(VideoModels.FormatEstimate(std3s) == "about 2 minutes" && VideoModels.FormatEstimate(0.4) == "about 20 seconds", VideoModels.FormatEstimate(std3s));
+    // Wan 2.2 5B on engine 1206 (2026-12-11): 832x480 3 s 20 steps 66 s, 1280x704 3 s 189 s; engine 1127 develops slower
+    // (2026-11-25: 832x480 3 s 106 s)
+    double std3s = VideoModels.EstimateMinutes(832, 480, 49, 20, null, 1206);
+    double hd3s = VideoModels.EstimateMinutes(1280, 704, 49, 20, null, 1206);
+    double old3s = VideoModels.EstimateMinutes(832, 480, 49, 20, null, 1127);
+    Require(std3s * 60 is > 58 and < 76 && hd3s * 60 is > 170 and < 210 && old3s * 60 is > 95 and < 117,
+        $"Estimates should match the runs: {std3s * 60:F0} s, {hd3s * 60:F0} s and {old3s * 60:F0} s.");
+    Require(VideoModels.FormatEstimate(std3s) == "about 1 minute" && VideoModels.FormatEstimate(0.4) == "about 20 seconds", VideoModels.FormatEstimate(std3s));
+    // The engine's own tile plan (counted in its logs 2026-12-11): 8, 10 and 36 tiles; HD 1 s takes as long to develop as 3 s
+    Require(VideoModels.DevelopingTiles(640, 352) == 8 && VideoModels.DevelopingTiles(832, 480) == 10 && VideoModels.DevelopingTiles(1280, 704) == 36,
+        $"Tiles: {VideoModels.DevelopingTiles(640, 352)}, {VideoModels.DevelopingTiles(832, 480)}, {VideoModels.DevelopingTiles(1280, 704)}");
+    var fastWan = new VideoModels.Model("f.gguf", "FastWan 2.2 5B", VideoModels.FiveBAbilities, 3072, "", false, false) { Steps = 3, Speed = 0.5 };
+    double fastHd1 = VideoModels.EstimateMinutes(1280, 704, 17, 3, fastWan, 1206) * 60, fastHd5 = VideoModels.EstimateMinutes(1280, 704, 81, 3, fastWan, 1206) * 60;
+    Require(fastHd1 is > 80 and < 110 && fastHd5 is > 140 and < 175, $"FastWan HD 1 s and 5 s took 96 s and 157 s: {fastHd1:F0} s, {fastHd5:F0} s.");
 });
 
 Check("Video Studio: tabs, shapes and sizes, pictures, styles, album clips and the player work without filming", () =>

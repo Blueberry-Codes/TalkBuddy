@@ -713,7 +713,7 @@ public partial class HowToWindow : Window
 
             More: a seed (the same seed and words give the same clip), things to avoid (models made to be quick ignore them), and the clip's size, frames and frame rate.
 
-            How long it takes: the estimate under "Film it" was measured on a 12 GB card. LTX-2.3 distilled films 3 seconds in about 40 seconds; Wan 2.2 5B takes about 2 minutes for 3 seconds at Standard size. HD and 5-second clips take much longer, and the size menu shows each one's time. Models not yet timed here say "a rough guess." If the graphics card runs short of memory, the studio tries once more by itself, then suggests a shorter or smaller clip.
+            How long it takes: the estimate under "Film it" was measured on a 12 GB card. LTX-2.3 distilled films 3 seconds in about 40 seconds; Wan 2.2 5B takes about a minute for 3 seconds at Standard size, FastWan about half a minute. HD and 5-second clips take longer (Wan 2.2 5B in HD: about 3 minutes for 3 seconds), and the size menu shows each one's time. Picture engines from before December 2026 take longer to develop the frames; "Check for newer" on the online helper's Picture engine card gets a quicker one. Models not yet timed here say "a rough guess." If the graphics card runs short of memory, the studio tries once more by itself, then suggests a shorter or smaller clip.
 
             While a clip is made, the chat model rests (unless Settings, Pictures, "Pause the chat model while painting" is Never) and the Lightbox waits. Chat comes back with your next message, or when the studio closes. The studio is an ordinary window, so everything else stays usable.
 
@@ -728,7 +728,8 @@ public partial class HowToWindow : Window
 
             The ones that have been filmed with TalkBuddy:
             • LTX-2.3 distilled: the quick all-rounder, and the one that does every tab well on a 12 GB card, First and last included. It's made to be quick (always 8 steps), so there's no quality choice: 3 seconds take about 40 seconds once it's warmed up. It needs three helper files: Gemma 3 12B (its text reader; Gemma 4 doesn't work with it), its own distilled video VAE, and its distilled text connectors. A fourth, its sound VAE, adds sound.
-            • Wan 2.2 TI2V 5B (about 5 GB): words or a picture, and Keep going, but not First and last. About 2 minutes for 3 seconds at Standard size. It needs the Wan 2.2 VAE and the UMT5 text encoder. Wan styles (LoRAs) work with it.
+            • Wan 2.2 TI2V 5B (about 5 GB): words or a picture, and Keep going, but not First and last. About a minute for 3 seconds at Standard size. It needs the Wan 2.2 VAE and the UMT5 text encoder. Wan styles (LoRAs) work with it.
+            • FastWan 2.2 5B (about 4 to 10 GB): Wan 2.2 5B made quick, in 3 steps: about half a minute for 3 seconds at Standard size. It uses the same helper files. TalkBuddy knows it by "fastwan" in its file name, or by FastVideo's own download (diffusion_pytorch_model.safetensors).
 
             Recognised, but not tried with TalkBuddy yet (their time estimates say "a rough guess"):
             • Wan 2.1 and 2.2 14B: bigger and slower, in several kinds (words only, from a picture, first and last). Wan 2.2 14B comes as a pair of files (high noise and low noise); keep both in the folder.

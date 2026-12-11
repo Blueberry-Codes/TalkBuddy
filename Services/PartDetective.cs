@@ -151,8 +151,23 @@ public static class PartDetective
         return null;
     }
 
-    internal static bool IsWan(ModelHeader h) =>
-        h.ShapeEndingWith("patch_embedding.weight") is { Length: 5 } && h.Has("cross_attn");
+    internal static bool IsWan(ModelHeader h) => WanPatch(h) is not null && (h.Has("cross_attn") || IsDiffusersWan(h));
+
+    /// <summary>
+    /// A Wan model's width and input channels, from its first layer: five numbers in ComfyUI files and most GGUFs, four in
+    /// GGUFs made with the engine's own converter (width times channels in one, then 1, 2, 2; the width is the layer's bias).
+    /// </summary>
+    internal static (int Dim, int InChannels)? WanPatch(ModelHeader h)
+    {
+        var p = h.ShapeEndingWith("patch_embedding.weight");
+        if (p is { Length: 5 }) return ((int)p[0], (int)p[1]);
+        if (p is [var flat, 1, 2, 2] && h.ShapeEndingWith("patch_embedding.bias") is [var dim] && dim > 0 && flat % dim == 0)
+            return ((int)dim, (int)(flat / dim));
+        return null;
+    }
+
+    /// <summary>A Wan model with Diffusers' layer names (attn1/attn2): FastWan's own release comes this way.</summary>
+    internal static bool IsDiffusersWan(ModelHeader h) => h.Has(".attn2.to_k") && h.Has("condition_embedder.") && !h.Has("cross_attn");
 
     /// <summary>"LTX-2.3 distilled", "LTX-2.5 dev"...: the version from the file's metadata, else its name.</summary>
     internal static string LtxName(ModelHeader h, string fileName)

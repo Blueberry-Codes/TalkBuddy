@@ -23,6 +23,20 @@ namespace TalkBuddy.Views;
 public partial class VideoStudioWindow
 {
     private PictureEngineHost? _engine;
+
+    /// <summary>Set by measurements to force tiles on or off; null = the rule below.</summary>
+    internal static bool? TilesForChecks { get; set; }
+
+    /// <summary>
+    /// Develop the frames in tiles: always with Wan's VAE, else for heavy clips. Whole, Wan's frames take the card to its
+    /// limit and past it the driver lends system memory: FastWan HD 5 s spent 19 minutes developing on the RTX 5070, 2.5 in
+    /// tiles (2026-12-11, engine 1206; the frames differ by under 1 of 255). At Standard 3 s tiles cost 3 to 4 s and peak at
+    /// 5.3 GB instead of 11.8, room a smaller card, a chat model or a game needs. Engine 1127 is quicker in tiles too (HD 1 s
+    /// 214 s against 276). The engine's 256 px tiles are the right size: 512 px saved 10% at HD for 2 GB more, 768 px hit
+    /// the card's limit. Other families' VAEs aren't measured.
+    /// </summary>
+    internal static bool DevelopInTiles(int width, int height, int frames, VideoModels.Model model) =>
+        TilesForChecks ?? (model.IsWan || VideoModels.IsHeavy(width, height, frames, model.Family.FrameStep));
     private CancellationTokenSource? _cts;
     private readonly DispatcherTimer _clock = new() { Interval = TimeSpan.FromSeconds(1) };
     private DateTime _started;
@@ -143,11 +157,14 @@ public partial class VideoStudioWindow
             // The family's own frame rate and the model's flow shift (Wan 16 fps and 3.0, HunyuanVideo 9 or 7; LTX and LingBot let the engine choose)
             var sample = new JsonObject
             {
-                ["sample_method"] = "euler",
+                ["sample_method"] = fast is null ? model.SampleMethod : "euler",
                 ["sample_steps"] = steps,
                 ["guidance"] = new JsonObject { ["txt_cfg"] = cfg },
             };
-            if (model.FlowShift > 0) sample["flow_shift"] = model.FlowShift;
+            // A distilled model's own schedule (FastWan) stands in for the flow shift
+            if (fast is null && model.Sigmas is { } sigmas && steps == model.Steps)
+                sample["custom_sigmas"] = new JsonArray(sigmas.Select(v => (JsonNode)v).ToArray());
+            else if (model.FlowShift > 0) sample["flow_shift"] = model.FlowShift;
             var request = new JsonObject
             {
                 ["prompt"] = filmWith,
@@ -159,6 +176,9 @@ public partial class VideoStudioWindow
             };
             if (init is not null) request["init_image"] = init;
             if (end is not null) request["end_image"] = end;
+            // Frames are developed in tiles (the engine's 256 px default), see DevelopInTiles
+            if (DevelopInTiles(w, h, addFrames, model))
+                request["vae_tiling_params"] = new JsonObject { ["enabled"] = true };
             if (styles.Count > 0)
             {
                 var loras = new JsonArray();

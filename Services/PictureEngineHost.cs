@@ -71,7 +71,10 @@ public sealed class PictureEngineHost : IDisposable
     public string BaseUrl => $"http://127.0.0.1:{Port}";
     public bool IsRunning => _proc is { HasExited: false } && Files is not null;
 
-    /// <summary>Seconds idle before the engine releases graphics memory (-1 = never). Applies at the next start.</summary>
+    /// <summary>
+    /// Seconds idle before the engine releases graphics memory (-1 = never). Applies at the next start, and only to builds
+    /// before master-1206: newer ones release it after each job by themselves (<see cref="IdleOption"/>).
+    /// </summary>
     public int IdleReleaseSeconds { get; set; } = -1;
 
     public static string LogPath => Path.Combine(
@@ -97,13 +100,16 @@ public sealed class PictureEngineHost : IDisposable
     /// <summary>The checks set a made-up installed build here (0: ask the computer).</summary>
     internal static int BuildForChecks { get; set; }
 
+    /// <summary>The installed build, or the checks' made-up one.</summary>
+    public static int CurrentBuild() => BuildForChecks > 0 ? BuildForChecks : InstalledBuild();
+
     /// <summary>
     /// Why the installed picture engine is too old for a model family, or null when it isn't (or its build is unknown).
     /// </summary>
     public static string? TooOldFor(ModelArchInfo info)
     {
         if (info.MinEngineBuild <= 0) return null;
-        int build = BuildForChecks > 0 ? BuildForChecks : InstalledBuild();
+        int build = CurrentBuild();
         if (build <= 0 || build >= info.MinEngineBuild) return null;
         return $"Note: {info.FamilyName} needs a newer picture engine (build {info.MinEngineBuild} or newer; this one is {build}). "
              + "This one reads it as an older model: its words come out less clean, and it can't edit with it. \"Check for newer\" on the online helper's Picture engine card gets one.";
@@ -128,6 +134,17 @@ public sealed class PictureEngineHost : IDisposable
              : n.Contains("vulkan", StringComparison.OrdinalIgnoreCase) ? 1
              : n.Contains("rocm", StringComparison.OrdinalIgnoreCase) ? 2 : 3;
     }
+
+    /// <summary>
+    /// How this build lets go of the graphics card when idle, or null when it does so by itself. Builds before master-1206
+    /// keep the card copies of weights (kept in RAM) until <c>--weight-staging-ttl</c> runs out. The engine dropped that
+    /// option on 2026-11-30 and now hands the card back after each job by itself (measured with build 1206, FastWan: the
+    /// card back to 0.8 GB 5 s after a take, with or without an option), and a build refuses to start with an option it
+    /// doesn't know. Its newer <c>--weight-residency-ttl</c> would unload from RAM too, so the next job reads the files again:
+    /// not wanted here.
+    /// </summary>
+    internal static string? IdleOption(string server) =>
+        EngineHelp.Knows(server, "--weight-staging-ttl") ? "--weight-staging-ttl" : null;
 
     /// <summary>"master-1127-79dc7ca-cuda12" → 1127, so newer builds win (a folder path or a bare build name).</summary>
     internal static int BuildNumber(string dir)
@@ -158,7 +175,7 @@ public sealed class PictureEngineHost : IDisposable
         // a game), this was 1.5 to 1.8x faster than letting --auto-fit stream from the model file
         // (measured 2026-11-24, Z-Image Turbo on an RTX 5070 with 4 GB taken by another program).
         args.Add("--offload-to-cpu");
-        if (IdleReleaseSeconds >= 0) { args.Add("--weight-staging-ttl"); args.Add(IdleReleaseSeconds.ToString()); }
+        if (IdleReleaseSeconds >= 0 && await Task.Run(() => IdleOption(server), ct) is { } idle) { args.Add(idle); args.Add(IdleReleaseSeconds.ToString()); }
 
         // The engine scans a model folder for its own picker; point it at an empty one of ours so it
         // doesn't wander through whatever folder it was started from.
@@ -472,6 +489,11 @@ public sealed class PictureEngineHost : IDisposable
     {
         var log = LogSinceJob();
         bool Has(string s) => log.Contains(s, StringComparison.OrdinalIgnoreCase);
+        // A build refuses to start with an option it doesn't know, then prints its whole help, whose words would match
+        // the lines below (build 1206 dropped --weight-staging-ttl; TalkBuddy 1.1.0 still sent it)
+        if (System.Text.RegularExpressions.Regex.Match(log, @"unknown argument:\s*(\S+)") is { Success: true } unknown)
+            return $"The picture engine didn't start: this engine build doesn't take the option {unknown.Groups[1].Value} that TalkBuddy gave it, "
+                 + "so it may be newer than this TalkBuddy. Updating TalkBuddy fixes it.";
         if (RanShortOfMemory())
             return "The picture didn't fit in your graphics card's memory. Try a smaller size, turn on Low VRAM in the Painting with menu, or use a smaller model.";
         // Qwen-Image 2.1 (and the H3 models) look at the picture to edit through the text encoder's picture reader

@@ -101,6 +101,7 @@ public partial class VideoStudioWindow : Window
         // Back from the online helper: the downloaded helper files count straight away
         Activated += (_, _) =>
         {
+            _engineBuild = null;    // the online helper may have installed a newer engine
             RefreshEnhanceHint();   // Settings may have changed meanwhile
             if (!_awaitingHelperFiles || IsWorking) return;
             Rescan();
@@ -535,7 +536,7 @@ public partial class VideoStudioWindow : Window
         {
             var size = shape.Sizes[i];
             int index = i;
-            var minutes = VideoModels.EstimateMinutes(size.Width, size.Height, frames, Steps(), model);
+            var minutes = VideoModels.EstimateMinutes(size.Width, size.Height, frames, Steps(), model, EngineBuild);
             var row = new Grid { ColumnDefinitions = new ColumnDefinitions("Auto,*,Auto") };
             row.Children.Add(new HearthIcon
             {
@@ -673,7 +674,7 @@ public partial class VideoStudioWindow : Window
         {
             var (w, h) = TargetSize();
             int frames = FramesForChoice();
-            var estimate = VideoModels.FormatEstimate(VideoModels.EstimateMinutes(w, h, frames, Steps(), model));
+            var estimate = VideoModels.FormatEstimate(VideoModels.EstimateMinutes(w, h, frames, Steps(), model, EngineBuild));
             EstimateText.Text = model is { Tested: false } && !model.IsWan
                 ? $"A rough guess: {estimate} on an RTX 5070-class card (this model hasn't been timed with TalkBuddy yet)"
                 : estimate.Replace("about", "About") + " on an RTX 5070-class card"
@@ -682,6 +683,10 @@ public partial class VideoStudioWindow : Window
     }
 
     // ── Small helpers ───────────────────────────────────────────────────────
+
+    private int? _engineBuild;
+    /// <summary>The picture engine's build, for the time estimate (older builds develop frames more slowly).</summary>
+    private int EngineBuild => _engineBuild ??= PictureEngineHost.CurrentBuild();
 
     private IBrush? Res(string key) => this.FindResource(key) as IBrush;
     private Avalonia.Styling.ControlTheme? ThemeOf(string key) => this.FindResource(key) as Avalonia.Styling.ControlTheme;

@@ -144,6 +144,10 @@ public static class VideoModels
         public IReadOnlyList<Need> Needs { get; init; } = [];
         /// <summary>A short extra line for the model list ("" for none).</summary>
         public string Note { get; init; } = "";
+        /// <summary>The engine's sampler for it ("lcm" for FastWan).</summary>
+        public string SampleMethod { get; init; } = "euler";
+        /// <summary>The noise schedule a distilled model was made with (sent instead of a flow shift), or null.</summary>
+        public double[]? Sigmas { get; init; }
         /// <summary>This model's own flow shift when it differs from its family's (0 = the family's).</summary>
         public double OwnFlowShift { get; init; }
         /// <summary>The flow shift to ask the engine for (0 lets the engine choose).</summary>
@@ -198,7 +202,25 @@ public static class VideoModels
             if (wan is { Vace: true }) { unusable.Add((name, "a Wan VACE model (guided video). TalkBuddy can't film with this kind yet")); continue; }
             if (wan is { SpeechToVideo: true }) { unusable.Add((name, "Wan 2.2 S2V (speech to video). TalkBuddy can't film with this kind yet")); continue; }
 
-            if (wan is { InChannels: 48, Dim: 3072 } || (wan is null && (Has(name, "ti2v") || (wan22 && Has(name, "5b")))))
+            // The engine reads Diffusers' layer names only for Wan 2.2 5B (added for FastWan, before build 1206)
+            if (wan is { Diffusers: true } && wan is not { InChannels: 48, Dim: 3072 })
+            {
+                unusable.Add((name, "a Wan model in Diffusers' form, which the picture engine reads only for Wan 2.2 5B. Use a ComfyUI or GGUF copy of it"));
+                continue;
+            }
+            // FastWan 2.2: Wan 2.2 5B distilled to three steps; built the same, so its name tells, or its release's own
+            // form (one Diffusers file; Wan-AI's Diffusers copy of the 5B comes in pieces the engine can't load)
+            if (wan is { InChannels: 48, Dim: 3072 } && (Has(name, "fastwan") || (wan.Diffusers && !name.Contains("-of-", StringComparison.OrdinalIgnoreCase))))
+            {
+                // The engine's docs/models/wan.md and its FastWan dgl templates: LCM, 3 steps, CFG 1 and the trained sigmas
+                list.Add(WanModel(path, "FastWan 2.2 5B", FiveBAbilities, 3072, "", false, false) with
+                {
+                    Cfg = 1.0, Steps = 3, FixedSteps = true, SampleMethod = "lcm", Sigmas = [1.0, 0.757, 0.522, 0.0],
+                    Speed = 0.5,   // one pass a step (CFG 1) where Wan 2.2 5B takes two
+                    Note = "Wan 2.2 5B made quick: 3 steps.",
+                });
+            }
+            else if (wan is { InChannels: 48, Dim: 3072 } || (wan is null && (Has(name, "ti2v") || (wan22 && Has(name, "5b")))))
             {
                 // Wan 2.2 TI2V 5B: words or a picture to video in one small model (tested on an RTX 5070)
                 list.Add(WanModel(path, "Wan 2.2 5B", FiveBAbilities, 3072, "", false, true));
@@ -240,12 +262,16 @@ public static class VideoModels
     /// <summary>What a Wan model's insides say: width, input channels and its extra layers.</summary>
     private sealed record WanLayout(int Dim, int InChannels, bool ClipVision, bool FirstLast, bool Vace, bool SpeechToVideo)
     {
+        public bool Diffusers { get; init; }
+
         public static WanLayout? Of(ModelHeader h)
         {
-            if (h.ShapeEndingWith("patch_embedding.weight") is not { Length: 5 } p) return null;
-            return new((int)p[0], (int)p[1],
-                ClipVision: h.Has("img_emb.proj"), FirstLast: h.Has("img_emb.emb_pos"),
-                Vace: h.Has("vace_blocks"), SpeechToVideo: h.Has("audio_injector") || h.Has("casual_audio_encoder"));
+            if (PartDetective.WanPatch(h) is not { } p) return null;
+            return new(p.Dim, p.InChannels,
+                ClipVision: h.Has("img_emb.proj") || h.Has("condition_embedder.image_embedder"),
+                FirstLast: h.Has("img_emb.emb_pos") || h.Has("image_embedder.pos_embed"),
+                Vace: h.Has("vace_blocks"), SpeechToVideo: h.Has("audio_injector") || h.Has("casual_audio_encoder"))
+            { Diffusers = PartDetective.IsDiffusersWan(h) };
         }
     }
 
@@ -515,23 +541,47 @@ public static class VideoModels
     }
 
     /// <summary>
-    /// Roughly how many minutes a clip takes on an RTX 5070-class card (12 GB). Fitted to Wan 2.2 5B
-    /// runs on 2026-11-25: 832x480 17 frames 12 steps 32 s; 1280x704 17/12 57 s; 704x704 33/20 92 s;
-    /// 832x480 49/20 106 s; 832x480 81/12 157 s; 1280x704 49/12 340 s (peak 10.5 GB).
-    /// Painting grows with steps and with pixels times latent frames (a bit faster than linearly);
-    /// developing the frames grows with length. Past about 9 million pixel-frames the card runs
-    /// short of memory and everything slows sharply (the 1280x704 3 s run took twice the trend).
-    /// The 14B models paint about three times slower; other families carry their own guess (<see cref="Model.Speed"/>).
+    /// Roughly how many minutes a clip takes on an RTX 5070-class card (12 GB), with the frames developed in tiles as the
+    /// studio does for Wan (VideoStudioWindow.DevelopInTiles). Painting grows with steps and with pixels times latent frames
+    /// (fitted to Wan 2.2 5B on 2026-11-25 and still right on engine 1206: 832x480 3 s 20 steps 36 s, 1280x704 3 s 101 s).
+    /// Developing goes tile by tile (<see cref="DevelopingTiles"/>: 8 at 640x352, 10 at 832x480, 36 at 1280x704), each
+    /// about 2.07 s up to 13 latent frames (3 s) and longer past that (3.45 s at 5 s), on engine 1206 with Wan 2.2's VAE;
+    /// engine 1127 took 2.55 times as long a tile. Saving the clip takes about half a second per million pixel-frames.
+    /// Measured 2026-12-11 on 1206: Wan 2.2 5B 832x480 3 s 66 s, 1280x704 3 s 189 s; FastWan 832x480 1 s and 3 s 33 s,
+    /// 5 s 51 s, 640x352 3 s 26.5 s, 1280x704 1 s 96 s and 5 s 157 s. Families whose VAE isn't measured in tiles keep the
+    /// old allowance for a crowded card. The 14B models paint about three times slower; other families carry their own
+    /// guess (<see cref="Model.Speed"/>, <see cref="Model.Developing"/>).
     /// </summary>
-    public static double EstimateMinutes(int width, int height, int frames, int steps, Model? model)
+    public static double EstimateMinutes(int width, int height, int frames, int steps, Model? model, int engineBuild = 0)
     {
         double latentFrames = (frames - 1) / (double)(model?.Family.FrameStep ?? 4) + 1;
         double tokens = width * (double)height / 1e6 * latentFrames;        // millions
         double painting = steps * 0.58 * Math.Pow(tokens / 2.0, 1.23);
         painting *= model?.Speed ?? 1;   // Wan 14B about 3x; other families are rough guesses until tried
-        double developing = (3.1 * latentFrames + 4.4 * tokens) * (model?.Developing ?? 1);
-        double crowded = 1 + Math.Max(0, tokens - 9) * 0.42;
-        return (5 + painting + developing) * crowded / 60.0;
+        double perTile = 2.07 * Math.Max(1, latentFrames / 13.0) * (engineBuild is > 0 and < 1206 ? 2.55 : 1);
+        double developing = DevelopingTiles(width, height) * perTile * (model?.Developing ?? 1);
+        double saving = 0.5 * tokens;
+        double crowded = model is null || model.IsWan ? 1 : 1 + Math.Max(0, tokens - 9) * 0.42;
+        return (6 + painting + developing + saving) * crowded / 60.0;
+    }
+
+    /// <summary>
+    /// How many tiles the engine develops a frame in: its 256 px tiles on Wan 2.2's latent grid (16 px a cell), overlapping
+    /// by about half (sd.cpp src/runtime/tiling.cpp, sd_tiling_plan_axis, read 2026-12-11).
+    /// </summary>
+    internal static int DevelopingTiles(int width, int height) => TilesAlong(width / 16, 16) * TilesAlong(height / 16, 16);
+
+    private static int TilesAlong(int cells, int tile)
+    {
+        if (tile >= cells) return 1;
+        int extent = cells - tile;
+        double target = extent / (0.5 * tile);
+        int fewest = 1 + (extent - 1) / (tile - 1);
+        int most = Math.Max(1, (int)(2L * extent / tile));
+        int lower = Math.Clamp((int)Math.Floor(target), fewest, most);
+        int upper = Math.Clamp((int)Math.Ceiling(target), fewest, most);
+        double Error(int count) => Math.Abs(1.0 / count - 1.0 / target);
+        return (Error(upper) < Error(lower) ? upper : lower) + 1;
     }
 
     /// <summary>
