@@ -334,6 +334,7 @@ public class AppSettings
     private void Normalize()
     {
         ExtraModelsFolders ??= new();
+        PromptStyleChoices ??= new();
         if (string.IsNullOrEmpty(PictureEnhancement)) PictureEnhancement = "Off";
         if (string.IsNullOrEmpty(PauseChatWhilePainting)) PauseChatWhilePainting = "Auto";
         if (string.IsNullOrEmpty(VoiceName)) VoiceName = "af_heart";

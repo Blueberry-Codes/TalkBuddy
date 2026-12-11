@@ -845,6 +845,8 @@ Check("Edit Photo sizing keeps the photo's shape in multiples of 16", () =>
     Require(w % 16 == 0 && h % 16 == 0 && w == 768, $"Rounding wrong: {w}x{h}.");
     Require(ImageGenService.FitEditSize(3000, 400, 768) == (1920, 256), "Wide photos must keep their shape with a usable height.");
     Require(ImageGenService.FitEditSize(4000, 100, 512).Width == 2048, "Extreme panoramas cap at 2048 instead of squashing.");
+    Require(ImageGenService.FitEditSize(1920, 1080, 768, 32) == (768, 448) && ImageGenService.FitEditSize(1920, 1080, 768, 8) == (768, 432),
+        "A family with a larger size step (Qwen-Image 2.1, H3) gets edit sizes in its steps; smaller steps stay at 16.");
 });
 Check("Edit Photo source images are resized to the requested output size", () =>
 {
@@ -1321,7 +1323,9 @@ Check("Tag style models (Pony, Illustrious, NoobAI, Anima) are known by their in
     Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("4 tags after Pony's quality words"), Find<TextBlock>(studio, "ImgStatus").Text!);
 
     studio.ChoosePromptStyle("model-a.safetensors", "sentences");
-    Require(!row.IsVisible && settings.PromptStyleChoices["model-a.safetensors"] == "sentences", "The person can say it reads descriptions: no badge.");
+    Require(row.IsVisible && Find<TextBlock>(studio, "PromptStyleText").Text == "Descriptions" && settings.PromptStyleChoices["model-a.safetensors"] == "sentences"
+        && (ToolTip.GetTip(chip) as string ?? "").Contains("let TalkBuddy tell again"),
+        "The person can say it reads descriptions: a quiet badge stays, so the choice can be undone.");
     prompt.Text = "a fox in the snow";
     Click(Find<AButton>(studio, "EnhanceBtn"));
     Until(() => !(bool)GetField(studio, "_enhancing")!);
@@ -1471,6 +1475,9 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     Require(PartDetective.IdeogramUncondFor(i4) == uncond && PartDetective.IdeogramUncondFor(uncond) is null
         && PartDetective.Rows(i4Info, slot => slot switch { HelperSlot.Vae => flux2Vae, HelperSlot.Llm => vl8, _ => uncond }).All(r => r.State == NeedState.Ready),
         "Its uncond half is found beside it.");
+    var otherQuant = WriteGguf(System.IO.Path.Combine(i4Folder, "ideogram4_uncond-Q2_K.gguf"), [], ideo);
+    Require(PartDetective.IdeogramUncondFor(i4) == uncond, "With two quantizations side by side, the half named like the model is used, not the first by name.");
+    File.Delete(otherQuant);
 
     // What the engine gets: the found files on its start line
     var service = new ImageGenService { LlmPath = vl4 };
@@ -1499,6 +1506,16 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
     Invoke(studio, "UpdateModelRequirements"); Drain();
     Require(Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("needs no helper files"), Find<TextBlock>(studio, "ModelReqLabel").Text!);
+    studio.Close(); Drain();
+    // Qwen-Image 2.1 Turbo: sizes shown in its steps of 32, and a word that its 8 steps are its own
+    settings.LastImageModelName = System.IO.Path.GetFileName(qwenTurbo);
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    Find<TextBox>(studio, "WidthBox").Text = "1000"; Find<TextBox>(studio, "HeightBox").Text = "700"; Drain();
+    Invoke(studio, "ApplyRecommendedSettings", false); Drain();
+    int tw = int.Parse(Find<TextBox>(studio, "WidthBox").Text!), th = int.Parse(Find<TextBox>(studio, "HeightBox").Text!);
+    Require(tw % 32 == 0 && th % 32 == 0 && Find<TextBox>(studio, "StepsBox").Text == "8"
+        && Find<TextBlock>(studio, "ImgStatus").Text!.Contains("made to paint in 8 steps"), $"Turbo in the Lightbox: {tw}x{th}, {Find<TextBlock>(studio, "ImgStatus").Text}");
     studio.Close(); Drain();
     settings.ImageModelsFolder = i4Folder;
     settings.LastImageModelName = "ideogram4_uncond-Q4_0.gguf";

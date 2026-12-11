@@ -540,24 +540,36 @@ public static class PartDetective
     /// </summary>
     public static bool IsIdeogramUncond(string fileName) => fileName.Contains("uncond", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>The unconditional half beside an Ideogram 4 model: an Ideogram file named "uncond" in the same folder, or null.</summary>
+    /// <summary>
+    /// The unconditional half beside an Ideogram 4 model: an Ideogram file named "uncond" in the same folder, or null.
+    /// With several (two quantizations side by side), the one named like the model wins.
+    /// </summary>
     public static string? IdeogramUncondFor(string modelPath)
     {
         try
         {
             var folder = Path.GetDirectoryName(modelPath);
             if (string.IsNullOrEmpty(folder) || !Directory.Exists(folder)) return null;
+            var stem = UncondStem(Path.GetFileNameWithoutExtension(modelPath));
+            string? first = null;
             foreach (var file in Directory.GetFiles(folder).OrderBy(Path.GetFileName, StringComparer.OrdinalIgnoreCase))
             {
                 var name = Path.GetFileName(file);
                 if (!IsIdeogramUncond(name) || string.Equals(file, modelPath, StringComparison.OrdinalIgnoreCase)) continue;
                 if (!name.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) && !name.EndsWith(".safetensors", StringComparison.OrdinalIgnoreCase)) continue;
-                if (ModelHeader.Read(file) is { } h && h.Has("llm_cond_proj") && !h.Has("ref_latent_proj")) return file;
+                if (ModelHeader.Read(file) is not { } h || !h.Has("llm_cond_proj") || h.Has("ref_latent_proj")) continue;
+                if (UncondStem(Path.GetFileNameWithoutExtension(name)) == stem) return file;
+                first ??= file;
             }
+            return first;
         }
         catch { }
         return null;
     }
+
+    /// <summary>A file name without "uncond" and separators, lowercase: "ideogram-4-uncond-Q4_K_M" and "ideogram-4-Q4_K_M" agree.</summary>
+    private static string UncondStem(string name) =>
+        new string(name.Replace("uncond", "", StringComparison.OrdinalIgnoreCase).Where(char.IsLetterOrDigit).ToArray()).ToLowerInvariant();
 
     /// <summary>
     /// Models that want the Qwen-Image VAE rather than its twin, the Wan 2.1 VAE: Qwen-Image itself, Krea 2

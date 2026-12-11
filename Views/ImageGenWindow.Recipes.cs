@@ -295,12 +295,15 @@ public partial class ImageGenWindow
         {
             var cur = (W: int.TryParse(WidthBox.Text, out var w0) ? w0 : 512, H: int.TryParse(HeightBox.Text, out var h0) ? h0 : 512);
             var (w, h) = ImageRecipes.ScaleToLongSide(cur.W, cur.H, recipe.LongSide);
+            // Qwen-Image 2.1 and the H3 models take sizes in steps of 32: show the size they really paint
+            if (recipe.SizeMultiple > 16) (w, h) = (ImageRecipes.Fit(w, recipe.SizeMultiple), ImageRecipes.Fit(h, recipe.SizeMultiple));
             WidthBox.Text = w.ToString(); HeightBox.Text = h.ToString();
             size = $"{w}×{h}";
         }
 
         ImgStatus.Text = $"Using {recipe.Family} settings: {size}, {recipe.Steps} steps, CFG {recipe.Cfg:0.#}, "
-                       + $"{recipe.Sampler}{(recipe.Karras ? " + Karras" : "")}. You can still change any of them.";
+                       + $"{recipe.Sampler}{(recipe.Karras ? " + Karras" : "")}. You can still change any of them."
+                       + (recipe.FixedSteps ? $" It was made to paint in {recipe.Steps} steps: other counts lose its own schedule and come out worse." : "");
         return true;
     }
 }

@@ -33,7 +33,10 @@ public partial class ImageGenWindow
     {
         var info = ChosenModelInfo();
         var style = info.Style;
-        PromptStyleRow.IsVisible = style.Form != PromptForm.Sentences && !InEnhanceTab;
+        // A model that reads descriptions gets no badge, unless the person said so themselves: then a quiet one stays,
+        // so the choice can be undone
+        bool chosen = ChoseStyleForChosenModel();
+        PromptStyleRow.IsVisible = (style.Form != PromptForm.Sentences || chosen) && !InEnhanceTab;
         if (!PromptStyleRow.IsVisible) return;
 
         bool tags = style.UsesTags;
@@ -57,9 +60,9 @@ public partial class ImageGenWindow
             PromptStyleText.Foreground = Brush("TextMuted", "#A0A0A0");
             PromptStyleIcon.SetValue(TextElement.ForegroundProperty, Brush("TextMuted", "#A0A0A0"));
             PromptStyleIcon.Data = (Geometry)this.FindResource("IconInfo")!;
-            PromptStyleText.Text = "Short prompts";
+            PromptStyleText.Text = style.Form == PromptForm.Short ? "Short prompts" : "Descriptions";
         }
-        ToolTip.SetTip(PromptStyleChip, PromptStyleTip(info, ChoseStyleForChosenModel()));
+        ToolTip.SetTip(PromptStyleChip, PromptStyleTip(info, chosen));
     }
 
     private bool ChoseStyleForChosenModel() =>
@@ -71,7 +74,8 @@ public partial class ImageGenWindow
         var style = info.Style;
         var whose = chosen ? " You chose this for this model." : "";
         if (!style.UsesTags)
-            return $"Short prompts: this model {style.Note}.{whose}\nClick if it's really a tag style model (Pony, Illustrious, NoobAI...).";
+            return $"{style.Name}: this model {style.Note}.{whose}\nClick if it's really a tag style model (Pony, Illustrious, NoobAI...)"
+                   + (chosen ? ", or to let TalkBuddy tell again." : ".");
         var quality = style.Quality.Length > 0
             ? $" It also knows quality words such as {style.Quality}; they go first."
             : "";

@@ -165,11 +165,6 @@ public class ImageGenService : IDisposable
     public string TextEncodersFolder { get; set; } = "";
 
     /// <summary>
-    /// The word list the model's text encoder needs handed over separately (MOSS-Image's Qwen3.5), found beside
-    /// the chosen text encoder or in the text encoders folder; "" when the model needs none or there is none yet.
-    /// Only the built-in engine reads it.
-    /// </summary>
-    /// <summary>
     /// What the engine needs beside the chosen files, found by TalkBuddy: the P-H3 text connector when the H3 models
     /// read through Qwen3-VL 4B, Ideogram 4's unconditional half, and a GGUF text encoder's vision add-on (Qwen-Image 2.1
     /// and the H3 models need it to edit from a picture). Plus the family's sampler settings for the engine's start.
@@ -190,6 +185,11 @@ public class ImageGenService : IDisposable
         return (connector, uncond, vision, args);
     }
 
+    /// <summary>
+    /// The word list the model's text encoder needs handed over separately (MOSS-Image's Qwen3.5), found beside
+    /// the chosen text encoder or in the text encoders folder; "" when the model needs none or there is none yet.
+    /// Only the built-in engine reads it.
+    /// </summary>
     public string TokenizerPathFor(string modelPath)
     {
         var info = InspectModel(modelPath);
@@ -526,6 +526,7 @@ public class ImageGenService : IDisposable
             {
                 var initPath = p.InitImagePath;
                 int longSide = Math.Max(p.Width, p.Height);
+                int sizeStep = UseEngine && _engineRecipe is { SizeMultiple: > 16 } step ? step.SizeMultiple : 16;
                 var (init, mask, original, maskBmp, region, genW, genH) = await Task.Run(() =>
                 {
                     var original = DecodeOriented(initPath)
@@ -538,7 +539,7 @@ public class ImageGenService : IDisposable
                         using var fullMask = PhotoMask.LoadBinaryMask(maskPng, original.Width, original.Height);
                         var region = PhotoMask.ContextRegion(fullMask)
                             ?? throw new InvalidOperationException("Paint over the part of the photo you want to change first.");
-                        var (genW, genH) = FitEditSize(region.Width, region.Height, longSide);
+                        var (genW, genH) = FitEditSize(region.Width, region.Height, longSide, sizeStep);
 
                         using var crop = new SKBitmap();
                         if (!original.ExtractSubset(crop, region))
@@ -825,15 +826,17 @@ public class ImageGenService : IDisposable
     /// tall photos are scaled up so the short side is at least 256 (models need that), still keeping
     /// the shape, up to a 2048 long side.
     /// </summary>
-    public static (int Width, int Height) FitEditSize(int srcW, int srcH, int longSide)
+    /// <param name="multiple">The size step: 16, or the family's own when it is larger (32 for Qwen-Image 2.1 and the H3 models).</param>
+    public static (int Width, int Height) FitEditSize(int srcW, int srcH, int longSide, int multiple = 16)
     {
         longSide = Math.Clamp(longSide, 256, 2048);
         if (srcW <= 0 || srcH <= 0) return (longSide, longSide);
         double longSrc = Math.Max(srcW, srcH), shortSrc = Math.Min(srcW, srcH);
         double scale = longSide / longSrc;
         if (shortSrc * scale < 256) scale = Math.Min(256 / shortSrc, 2048 / longSrc);
-        static int Round16(double v) => Math.Max(16, (int)Math.Round(v / 16.0) * 16);
-        return (Round16(srcW * scale), Round16(srcH * scale));
+        multiple = Math.Max(16, multiple);
+        int Round(double v) => Math.Max(multiple, (int)Math.Round(v / multiple) * multiple);
+        return (Round(srcW * scale), Round(srcH * scale));
     }
 
     // ── Built-in picture engine ─────────────────────────────────────────────
