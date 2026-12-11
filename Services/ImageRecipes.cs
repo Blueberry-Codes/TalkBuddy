@@ -31,6 +31,15 @@ public static class ImageRecipes
                 => new("LCM", arch.IsSdxl ? 1024 : 512, 6, 1.5, "LCM", false),
             ModelArch.AllInOne when arch.IsSdxl && fast
                 => new("SDXL Turbo/Lightning", 1024, 6, 2.0, "Euler a", false),
+            // NoobAI v-pred's card: Euler only ("other samplers will not work properly"), CFG 4 to 5, 28 to 35 steps
+            ModelArch.AllInOne when arch.IsSdxl && arch.VPrediction
+                => new("NoobAI v-pred", 1024, 28, 4.5, "Euler", false),
+            // Pony V6's card: Euler a, 25 steps (its clip skip 2 is what the engine does for SDXL anyway)
+            ModelArch.AllInOne when arch.IsSdxl && arch.Style == PromptStyles.Pony
+                => new("Pony", 1024, 25, 7.0, "Euler a", false),
+            // Illustrious: Euler a, 20 to 28 steps, CFG 5 to 7.5; NoobAI (eps): CFG 5 to 6, 25 to 30 steps
+            ModelArch.AllInOne when arch.IsSdxl && arch.Style == PromptStyles.Illustrious
+                => new("Illustrious", 1024, 28, 5.5, "Euler a", false),
             ModelArch.AllInOne when arch.IsSdxl
                 => new("SDXL", 1024, 30, 6.0, "DPM++ 2M", true),
             ModelArch.AllInOne

@@ -111,6 +111,7 @@ public partial class ImageGenWindow
         PromptBox.IsVisible       = !InEnhanceTab;
         PromptToolsRow.IsVisible  = !InEnhanceTab;
         EnhanceDockNote.IsVisible = InEnhanceTab;
+        UpdatePromptStyleChip();
         EnhanceSizePanel.IsVisible = EnhanceTool;
         if (!_busy) GenerateBtn.Content = GenerateIdleLabel;
         UpdateModeVisibility();

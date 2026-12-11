@@ -499,6 +499,19 @@
                     </StackPanel>
                 </Border>
 
+                <!-- What the picture model reads: tags with quality words, or short prompts (ImageGenWindow.PromptStyle.cs) -->
+                <StackPanel x:Name="PromptStyleRow" Orientation="Horizontal" IsVisible="False" Margin="0,0,0,-6">
+                    <Button x:Name="PromptStyleChip" Theme="{StaticResource HearthRow}" Padding="0" Click="PromptStyleChip_Click"
+                            AutomationProperties.Name="What this model reads">
+                        <Border x:Name="PromptStyleBadge" CornerRadius="9" Padding="7,2,9,2" BorderThickness="1">
+                            <StackPanel Orientation="Horizontal" Spacing="5">
+                                <controls:HearthIcon x:Name="PromptStyleIcon" Data="{StaticResource IconCheck}" Size="10" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="PromptStyleText" Text="Tag style model" FontSize="11.5" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Border>
+                    </Button>
+                </StackPanel>
+
                 <Grid ColumnDefinitions="*,Auto,Auto">
                     <TextBox x:Name="PromptBox" Classes="bare" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="96" MinHeight="40"
                              FontFamily="{StaticResource SerifFont}" FontSize="17" Padding="2,8"

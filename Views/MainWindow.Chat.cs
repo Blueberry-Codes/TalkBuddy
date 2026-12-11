@@ -218,12 +218,13 @@ public partial class MainWindow
         var think = ThinkThisTurn;   // the composer's "think" chip (the classic engine always thinks)
         // The painting tool, when the soul may paint this turn (0 = not offered; the classic engine's runner can't)
         int paintWords = 0;
+        bool paintTags = false;   // the picture model reads tags (Pony, Illustrious, Anima...): the tool asks for them
         if (!_gbnfRunner.IsActive)
         {
             // A local server answers in milliseconds; a hung one mustn't hold the turn (Stop works meanwhile)
             using var offerLimit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             offerLimit.CancelAfter(TimeSpan.FromSeconds(5));
-            try { paintWords = await PaintOfferAsync(text, _agentRunner.IsActive, offerLimit.Token); }
+            try { (paintWords, paintTags) = await PaintOfferAsync(text, _agentRunner.IsActive, offerLimit.Token); }
             catch { paintWords = 0; }   // no painting this turn; the reply goes on
         }
         if (_gbnfRunner.IsActive)
@@ -245,7 +246,7 @@ public partial class MainWindow
             bool fileTools = _agentRunner.IsActive;
             runner.OnToken += OnToken; runner.OnComplete += OnComplete; runner.OnError += OnError;
             runner.OnThinkingComplete += OnThinking; runner.OnToolActivity += OnTool; runner.OnPaintRequested += OnPaint;
-            run = () => runner.RunAsync(history, _models.Active, ct, think, fileTools, paintWords);
+            run = () => runner.RunAsync(history, _models.Active, ct, think, fileTools, paintWords, paintTags);
             detach = () =>
             {
                 runner.OnToken -= OnToken; runner.OnComplete -= OnComplete; runner.OnError -= OnError;

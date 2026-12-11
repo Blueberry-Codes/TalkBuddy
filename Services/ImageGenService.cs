@@ -819,7 +819,8 @@ public class ImageGenService : IDisposable
         var offload = await Task.Run(() => ExceedsVram(fullPath), ct);
         var tokenizer = TokenizerPathFor(fullPath);
         var files = new PictureModelFiles(fullPath, arch.IsDiffusionOnly, VaePath, ClipLPath, ClipGPath, T5xxlPath,
-            LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode, Tokenizer: tokenizer);
+            LlmPath, ControlNetModelPath, LoraFolder, offload, LowVramMode, Tokenizer: tokenizer,
+            Prediction: arch.VPrediction ? "v" : "");
         _engine ??= new PictureEngineHost();
         _engine.IdleReleaseSeconds = EngineIdleReleaseSeconds;
         await _engine.StartAsync(files, ct);

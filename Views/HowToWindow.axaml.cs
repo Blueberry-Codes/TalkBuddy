@@ -603,7 +603,7 @@ public partial class HowToWindow : Window
 
             Why some models stop listening
             A picture or video model doesn't read your words directly. A smaller "reader" (its text encoder) turns them into something the model understands first, and how much that reader takes in at once depends on the model:
-            • Stable Diffusion 1.5 and SDXL (including Pony and Illustrious) use a small reader called CLIP. It takes in about 75 word pieces at a time, roughly 50 words. Longer descriptions are read in chunks, so nothing is thrown away, but words past the first 50 or so count for less, and the first words count most.
+            • Stable Diffusion 1.5 and SDXL (including Pony and Illustrious, which read tags; see "Tag Style Models") use a small reader called CLIP. It takes in about 75 word pieces at a time, roughly 50 words. Longer descriptions are read in chunks, so nothing is thrown away, but words past the first 50 or so count for less, and the first words count most.
             • FLUX, SD3, Z-Image, Qwen-Image, FLUX.2, Krea 2 and MOSS-Image use much bigger readers that take in hundreds of words. They learned from long, detailed descriptions, so extra detail helps.
             • Video models (Wan, LTX, HunyuanVideo) use big readers too, and do best with a full paragraph of 80 to 200 words.
 
@@ -614,6 +614,32 @@ public partial class HowToWindow : Window
 
             Too many things, not too many words
             Even models that read long descriptions get confused by too many separate things: several people or animals, lots of colours to place, or more actions than a clip of a few seconds can hold. Details then land on the wrong thing (the red hat ends up on the wrong person) or get left out. More words about one subject help; more subjects make it harder. For a short clip, one or two actions is plenty.
+            """),
+
+        ["Tag Style Models"] = new("Tag Style Models",
+            """
+            Some picture models learned from pictures labelled with short tags rather than sentences: Pony, Illustrious, NoobAI and the many models built on them, and Anima. They paint best from a list such as "1girl, red scarf, smile, snowing, outdoors", with the quality words they were trained on in front.
+
+            How you can tell
+            When one of these models is picked, a small green "Tag style model" badge sits above the prompt in the Lightbox. Point at it to see the model's quality words. Older SD 1.5 and SDXL models show a grey "Short prompts" badge instead (see "How Long Should a Description Be?"), and models that read long descriptions show nothing. Pony, Illustrious and NoobAI files are all built like SDXL, so TalkBuddy tells them apart by a few of the numbers inside the file, not by the file's name.
+
+            Quality words
+            • Pony: score_9, score_8_up, score_7_up (and score_6, score_5, score_4 to avoid).
+            • Illustrious and NoobAI: masterpiece, best quality, newest, absurdres, highres, safe.
+            • Anima: masterpiece, best quality, score_7, safe (Anima Aesthetic leaves out the score words).
+            Click the badge and "Add its quality words" to put them in front of your prompt. If "Things to avoid" (in Advanced) is empty, the model's usual words to avoid go there too.
+
+            Polish and /picture write tags
+            With a tag style model, "polish" in the Lightbox and prompt enhancement for /picture write a tag list in the order these models learned: who or what is in the picture (1girl, 1boy, or "no humans" for animals and places), then how it looks, the pose, the setting, the light and the style, with the quality words first. When a soul paints in chat, it writes tags too. With prompt enhancement off, /picture still puts the quality words in front of your own words.
+
+            Brackets and braces
+            No model needs its prompt in braces such as {red cup}. Braces come from NovelAI's website and some add-ons; TalkBuddy's engines read them as ordinary letters, so leave them out. Round brackets with a number, such as (red scarf:1.3), make one thing count more or less. They work, but use them sparingly (Anima needs bigger numbers, such as (chibi:2)).
+
+            When TalkBuddy guesses wrong
+            Click the badge and choose what the model really reads: Pony tags, Illustrious or NoobAI tags, Anime tags, Anima tags, Short prompts or Descriptions. TalkBuddy remembers the choice for that model file. "Let TalkBuddy tell" goes back to its own guess.
+
+            NoobAI v-pred
+            Some NoobAI models are "v-prediction" models. TalkBuddy notices and tells the built-in picture engine, and picks NoobAI's own settings (Euler, CFG 4.5, 28 steps). The classic picture engine can't paint with them; the Lightbox says so under "What it needs."
             """),
 
         ["Your Album and Seeds"] = new("Your Album and Seeds",

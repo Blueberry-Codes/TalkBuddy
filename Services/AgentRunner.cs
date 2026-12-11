@@ -63,12 +63,20 @@ public class AgentRunner
         "You can paint pictures: when the person asks you to draw, paint, sketch or make a picture, call create_picture with a " +
         "description of it, and say a few words about it in the chat. Don't paint when they haven't asked for a picture.";
 
-    /// <summary>The painting tool; <paramref name="words"/> is how long a description the person's picture model reads well.</summary>
-    public static ChatTool PaintTool(int words) => ChatTool.CreateFunctionTool(PaintToolName,
+    /// <summary>
+    /// The painting tool; <paramref name="words"/> is how long a description the person's picture model reads well, or, with
+    /// <paramref name="tags"/>, how many tags (a tag style model such as Pony or Illustrious reads tags, not sentences).
+    /// </summary>
+    public static ChatTool PaintTool(int words, bool tags = false) => ChatTool.CreateFunctionTool(PaintToolName,
         "Paint a picture with the person's picture model; it appears in the chat right after your reply. Use it only when the person " +
-        $"asks you to draw, paint, sketch or make a picture. Describe the picture in at most {words} words: the subject and how it " +
-        "looks, the setting, the light, colours and mood, and the style.",
-        BinaryData.FromString("""{"type":"object","properties":{"description":{"type":"string","description":"What to paint, in plain words"}},"required":["description"]}"""));
+        "asks you to draw, paint, sketch or make a picture. " + (tags
+            ? $"Their picture model reads Danbooru-style tags, not sentences: describe the picture as at most {words} comma-separated " +
+              "lowercase tags, starting with who or what is in it (1girl, 1boy, 1other, or no humans), then how it looks, the pose, the " +
+              "setting, the light and the style. No quality words, brackets or weights."
+            : $"Describe the picture in at most {words} words: the subject and how it looks, the setting, the light, colours and mood, and the style."),
+        BinaryData.FromString(tags
+            ? """{"type":"object","properties":{"description":{"type":"string","description":"What to paint, as comma-separated tags"}},"required":["description"]}"""
+            : """{"type":"object","properties":{"description":{"type":"string","description":"What to paint, in plain words"}},"required":["description"]}"""));
 
     /// <summary>The model asked to paint: the description. Its reply ends there, and the main window paints the picture.</summary>
     public event Action<string>? OnPaintRequested;
@@ -76,8 +84,9 @@ public class AgentRunner
     /// <param name="think">False when the person switched "think" off: each request asks the model not to think first.</param>
     /// <param name="fileTools">Offer the workspace file tools (Settings, Tools).</param>
     /// <param name="paintWords">Above 0: offer the painting tool, with descriptions of at most this many words.</param>
+    /// <param name="paintTags">The picture model reads tags: the painting tool asks for at most <paramref name="paintWords"/> tags.</param>
     public async Task RunAsync(IReadOnlyList<ConversationMessage> history, ModelInfo? activeModel, CancellationToken ct, bool think = true,
-        bool fileTools = true, int paintWords = 0)
+        bool fileTools = true, int paintWords = 0, bool paintTags = false)
     {
         try
         {
@@ -88,7 +97,7 @@ public class AgentRunner
             var server     = _settings.BackendType;
             ChatCompletionOptions Options(bool withThinking, bool withTools)
             {
-                var options = withTools ? BuildOptions(maxTier, fileTools, paintWords) : new ChatCompletionOptions();
+                var options = withTools ? BuildOptions(maxTier, fileTools, paintWords, paintTags) : new ChatCompletionOptions();
                 if (!withThinking) OpenAICompat.SkipThinking(options, server);
                 return options;
             }
@@ -325,10 +334,10 @@ public class AgentRunner
         return list;
     }
 
-    private static ChatCompletionOptions BuildOptions(int maxTier, bool fileTools = true, int paintWords = 0)
+    private static ChatCompletionOptions BuildOptions(int maxTier, bool fileTools = true, int paintWords = 0, bool paintTags = false)
     {
         var options = new ChatCompletionOptions();
-        if (paintWords > 0) options.Tools.Add(PaintTool(paintWords));
+        if (paintWords > 0) options.Tools.Add(PaintTool(paintWords, paintTags));
         foreach (var tool in fileTools ? ToolTiering.ToolsForTier(maxTier) : [])
         {
             options.Tools.Add(ChatTool.CreateFunctionTool(

@@ -1240,6 +1240,115 @@ Check("Anima (and models built on it) is known by its insides and wants the Qwen
     Require(TalkBuddyOnline.Services.HelperFiles.Find("qwen3-06b") is { Kind: TalkBuddyOnline.Services.HelperKind.TextEncoder } helper && helper.Url.Contains("Qwen3-0.6B-Base"),
         "The helper fetches Qwen3 0.6B Base, the one Anima learned with.");
 });
+Check("Tag style models (Pony, Illustrious, NoobAI, Anima) are known by their insides, get a badge, and are polished into tags", () =>
+{
+    using var f = new Fixture();
+    var models = System.IO.Path.Combine(f.Root, "Pictures"); Directory.CreateDirectory(models);
+    string P(string name) => System.IO.Path.Combine(models, name);
+    // Numbers as measured on real files, 2026-12-10 (Pony V6 1.128/0.561/0.085, Illustrious 2.0 1.283/0.674/0.093,
+    // NoobAI v-pred 1.242/0.610/0.084, SDXL 1.0 1.283/0.700/0.114, Playground 2.5 1.283/0.456/0.085); names say nothing
+    var pony = ModelInspector.Inspect(WriteSdxlFingerprint(P("model-a.safetensors"), 1.128, 0.561, 0.085));
+    var illustrious = ModelInspector.Inspect(WriteSdxlFingerprint(P("model-b.safetensors"), 1.283, 0.674, 0.093, bf16: true));
+    var vpred = ModelInspector.Inspect(WriteSdxlFingerprint(P("model-c.safetensors"), 1.242, 0.610, 0.084, vPred: true));
+    var sdxl = ModelInspector.Inspect(WriteSdxlFingerprint(P("model-d.safetensors"), 1.283, 0.700, 0.114));
+    var playground = ModelInspector.Inspect(WriteSdxlFingerprint(P("model-e.safetensors"), 1.283, 0.456, 0.085));
+    var animagine = ModelInspector.Inspect(WriteSdxlFingerprint(P("animagine-xl-4.0.safetensors"), 1.259, 0.681, 0.114));
+    Require(pony.Style == PromptStyles.Pony && ImageRecipes.For(pony, "model-a.safetensors") is { Family: "Pony", Sampler: "Euler a" }, $"Pony: {pony.Style.Name}");
+    Require(illustrious.Style == PromptStyles.Illustrious && ImageRecipes.For(illustrious, "model-b.safetensors")?.Family == "Illustrious",
+        $"Illustrious (BF16 numbers): {illustrious.Style.Name}");
+    Require(vpred is { VPrediction: true } && vpred.Style == PromptStyles.Illustrious && ImageRecipes.For(vpred, "model-c.safetensors") is { Family: "NoobAI v-pred", Sampler: "Euler" },
+        "NoobAI v-pred: its own settings.");
+    Require(!pony.VPrediction && !sdxl.VPrediction, "Only files that say so are v-prediction.");
+    Require(sdxl.Style == PromptStyles.Short && playground.Style == PromptStyles.Short && ImageRecipes.For(sdxl, "model-d.safetensors")?.Family == "SDXL",
+        "SDXL itself and Playground read short prompts.");
+    Require(animagine.Style == PromptStyles.AnimeTags, "A name can add what the numbers can't see (Animagine).");
+    var ponyNamed = ModelInspector.Inspect(WriteSdxlFingerprint(P("cyberrealisticPony.safetensors"), 1.283, 0.700, 0.114));
+    Require(ponyNamed.Style == PromptStyles.Pony, "A Pony merge the numbers miss still counts by its name.");
+    var sd15 = ModelInspector.Inspect(WriteSafetensors(P("dreamy.safetensors"), ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3]),
+        ("cond_stage_model.transformer.text_model.embeddings.token_embedding.weight", [49408, 768])));
+    Require(sd15.Style == PromptStyles.Short, "SD 1.5 reads short prompts.");
+    var animaParts = new (string, long[])[] { ("model.diffusion_model.blocks.0.adaln_modulation_cross_attn.1.weight", [256, 2048]),
+        ("model.diffusion_model.blocks.0.cross_attn.k_proj.weight", [2048, 1024]), ("model.diffusion_model.x_embedder.proj.1.weight", [2048, 68]),
+        ("model.diffusion_model.llm_adapter.blocks.0.cross_attn.k_proj.weight", [1024, 1024]) };
+    Require(ModelInspector.Inspect(WriteSafetensors(P("anima-turbo.safetensors"), animaParts)).Style == PromptStyles.Anima
+        && ModelInspector.Inspect(WriteSafetensors(P("anima-aesthetic.safetensors"), animaParts)).Style == PromptStyles.AnimaAesthetic, "Anima, and Anima Aesthetic without score words.");
+    var flux = ModelInspector.Inspect(WriteSafetensors(P("flux.safetensors"), ("double_blocks.0.img_attn.qkv.weight", [9216, 3072]),
+        ("single_blocks.0.linear1.weight", [21504, 3072]), ("vector_in.in_layer.weight", [3072, 768])));
+    Require(flux.Style == PromptStyles.Sentences, "FLUX reads descriptions: no badge.");
+    Require(PictureEngineHost.FileArguments(new PictureModelFiles(P("model-c.safetensors"), false, Prediction: "v")) is var a && a.Contains("--prediction") && a[a.IndexOf("--prediction") + 1] == "v"
+        && !PictureEngineHost.FileArguments(new PictureModelFiles(P("model-a.safetensors"), false)).Contains("--prediction"), "The engine is told about v-prediction, and only then.");
+
+    // Tidying a written tag list: quality words first, spaces, no braces, sentences or repeats
+    var tidy = PromptStyles.CleanTags("Tags: 1girl, Red_Scarf, {smile}, score_9, 1. snowing, [outdoors], smile, A girl stands quietly in the falling snow at dusk.",
+        PromptStyles.Pony, 25);
+    Require(tidy == "score_9, score_8_up, score_7_up, 1girl, red scarf, smile, snowing, outdoors", "Tidy tags: " + tidy);
+    Require(PromptStyles.Pony.WithQualityWords("1girl, smile") == "score_9, score_8_up, score_7_up, 1girl, smile"
+        && PromptStyles.Pony.WithQualityWords("score_9, score_8_up, score_7_up, 1girl") == "score_9, score_8_up, score_7_up, 1girl", "Quality words go in front once.");
+    var brief = (string)typeof(MainWindow).GetMethod("TagInstruction", BindingFlags.NonPublic | BindingFlags.Static)!.Invoke(null, [false, null, 25])!;
+    Require(brief.Contains("Danbooru") && brief.Contains("At most 25 tags") && brief.Contains("no humans") && !brief.Contains('{'), brief);
+    var tool = AgentRunner.PaintTool(25, tags: true);
+    Require(tool.FunctionDescription.Contains("tags") && AgentRunner.PaintTool(50).FunctionDescription.Contains("at most 50 words"), "The soul's painting tool asks for tags for a tag style model.");
+
+    // The Lightbox: badge, tooltip, quality words, the person's own choice, and polish writing tags
+    var backend = new ControlledBackend { Reply = "1girl, red_scarf, {smile}, snowing" };
+    var main = OpenMain(f, backend);
+    var settings = (AppSettings)GetField(main, "_settings")!;
+    settings.ImageModelsFolder = models;
+    settings.LastImageModelName = "model-a.safetensors";
+    settings.PictureEnhancement = "Off";
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    var studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    Invoke(studio, "UpdateModelRequirements"); Drain();
+    var row = Find<StackPanel>(studio, "PromptStyleRow");
+    var chip = Find<AButton>(studio, "PromptStyleChip");
+    Require(row.IsVisible && Find<TextBlock>(studio, "PromptStyleText").Text == "Tag style model", "A green badge for a Pony model.");
+    var tip = ToolTip.GetTip(chip) as string ?? "";
+    Require(tip.Contains("score_9, score_8_up, score_7_up") && tip.Contains("keep this in mind") && tip.Contains(PromptStyles.ExampleTags), "Tooltip: " + tip);
+    var prompt = Find<ATextBox>(studio, "PromptBox");
+    var negative = Find<ATextBox>(studio, "NegPromptBox");
+    prompt.Text = "1girl, smile"; negative.Text = "";
+    studio.AddQualityWords();
+    Require(prompt.Text == "score_9, score_8_up, score_7_up, 1girl, smile" && negative.Text == PromptStyles.Pony.Negative, $"Quality words added: {prompt.Text} / {negative.Text}");
+    var menu = studio.PromptStyleMenu();
+    Require(menu.Items.OfType<MenuItem>().Any(i => i.Name == "StyleChoice_auto" && i.IsChecked && (i.Header as string ?? "").Contains("Pony"))
+        && menu.Items.OfType<MenuItem>().Any(i => i.Name == "AddQualityWordsItem" && !i.IsEnabled), "The menu: TalkBuddy's guess is ticked, the words are in already.");
+
+    prompt.Text = "a girl with a red scarf smiling in the snow";
+    Click(Find<AButton>(studio, "EnhanceBtn"));
+    Until(() => !(bool)GetField(studio, "_enhancing")!);
+    Require(prompt.Text == "score_9, score_8_up, score_7_up, 1girl, red scarf, smile, snowing", "Polish writes tags: " + prompt.Text);
+    Require(backend.LastHistory[0].Content.Contains("Danbooru-style tags") && backend.LastHistory[0].Content.Contains("At most 25 tags"), "The tag brief: " + backend.LastHistory[0].Content);
+    Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("4 tags after Pony's quality words"), Find<TextBlock>(studio, "ImgStatus").Text!);
+
+    studio.ChoosePromptStyle("model-a.safetensors", "sentences");
+    Require(!row.IsVisible && settings.PromptStyleChoices["model-a.safetensors"] == "sentences", "The person can say it reads descriptions: no badge.");
+    prompt.Text = "a fox in the snow";
+    Click(Find<AButton>(studio, "EnhanceBtn"));
+    Until(() => !(bool)GetField(studio, "_enhancing")!);
+    Require(backend.LastHistory[0].Content.StartsWith("You write descriptions for an image generation model"), "Then polish writes words again.");
+    studio.ChoosePromptStyle("model-a.safetensors", null);
+    Require(row.IsVisible && !settings.PromptStyleChoices.ContainsKey("model-a.safetensors"), "Let TalkBuddy tell: its own guess again.");
+
+    settings.LastImageModelName = "model-d.safetensors";
+    studio.Close(); Drain();
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    Invoke(studio, "UpdateModelRequirements"); Drain();
+    Require(Find<StackPanel>(studio, "PromptStyleRow").IsVisible && Find<TextBlock>(studio, "PromptStyleText").Text == "Short prompts", "SDXL: a quiet Short prompts badge.");
+    if (args.Contains("--previews"))
+    {
+        settings.LastImageModelName = "model-a.safetensors";
+        studio.Close(); Drain();
+        Click(Find<AButton>(main, "ImageGenBtn"));
+        studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+        Invoke(studio, "UpdateModelRequirements"); Drain();
+        Find<ATextBox>(studio, "PromptBox").Text = "score_9, score_8_up, score_7_up, 1girl, red scarf, smile, snowing";
+        SavePreview(studio, "lightbox-tag-style.png");
+    }
+    studio.Close(); Drain();
+    main.Close(); Drain();
+});
+
 Check("The Lightbox picks helper files by what they are, and offers Get it only when the online helper may fetch them", () =>
 {
     using var f = new Fixture();
@@ -4391,6 +4500,8 @@ if (failures.Count > 0) Environment.ExitCode = 1;
 
 void Check(string name, Action run)
 {
+    // "-- --only words" runs only the checks whose names contain the words
+    if (args.SkipWhile(a => a != "--only").Skip(1).FirstOrDefault() is { } only && !name.Contains(only, StringComparison.OrdinalIgnoreCase)) return;
     count++;
     try { run(); Console.WriteLine($"PASS: {name}"); }
     catch (Exception ex) { failures.Add(name); Console.Error.WriteLine($"FAIL: {name}: {ex}"); }
@@ -4427,6 +4538,49 @@ static object? GetField(object target, string name) => target.GetType().GetField
 
 // A safetensors file with just a header: tensor names and shapes, no weights (the detective reads only that).
 static string WriteSafetensors(string path, params (string Name, long[] Shape)[] tensors) => WriteSafetensorsMeta(path, null, tensors);
+
+// An SDXL checkpoint's names (VAE and both CLIPs inside) with numbers in the three parts the prompt style is read from:
+// CLIP-G's last norm (1280 values around clipG), the picture network's last norm (320 around outNorm) and its first
+// layer's bias (320 values spread by inSpread). F16 or BF16, as checkpoints store them.
+static string WriteSdxlFingerprint(string path, double clipG, double outNorm, double inSpread, bool bf16 = false, bool vPred = false)
+{
+    var rng = new Random(7);
+    // Exactly this average and spread (random numbers alone drift the average by about 0.015)
+    float[] Around(int n, double mean, double spread)
+    {
+        var raw = Enumerable.Range(0, n).Select(_ => rng.NextDouble() * 2 - 1).ToArray();
+        double m = raw.Average(), sd = Math.Sqrt(raw.Average(x => (x - m) * (x - m)));
+        return raw.Select(x => (float)(mean + (x - m) / sd * spread)).ToArray();
+    }
+    var parts = new List<(string Name, long[] Shape, float[]? Values)>
+    {
+        ("first_stage_model.decoder.conv_in.weight", [512, 4, 3, 3], null),
+        ("conditioner.embedders.0.transformer.text_model.embeddings.token_embedding.weight", [49408, 768], null),
+        ("conditioner.embedders.1.model.token_embedding.weight", [49408, 1280], null),
+        ("conditioner.embedders.1.model.ln_final.weight", [1280], Around(1280, clipG, 0.55)),
+        ("model.diffusion_model.out.0.weight", [320], Around(320, outNorm, 0.16)),
+        ("model.diffusion_model.input_blocks.0.0.bias", [320], Around(320, 0.01, inSpread)),
+    };
+    if (vPred) parts.Add(("v_pred", [0], []));
+    var header = new Dictionary<string, object>();
+    var data = new MemoryStream();
+    foreach (var (name, shape, values) in parts)
+    {
+        long start = data.Position;
+        foreach (var v in values ?? [])
+        {
+            if (bf16) data.Write(BitConverter.GetBytes((ushort)(BitConverter.SingleToInt32Bits(v) >> 16)));
+            else data.Write(BitConverter.GetBytes((Half)v));
+        }
+        header[name] = new { dtype = values is { Length: > 0 } && bf16 ? "BF16" : values is { Length: > 0 } ? "F16" : "F32", shape, data_offsets = new[] { start, data.Position } };
+    }
+    var json = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(header));
+    using var fs = File.Create(path);
+    fs.Write(BitConverter.GetBytes((ulong)json.Length));
+    fs.Write(json);
+    data.Position = 0; data.CopyTo(fs);
+    return path;
+}
 
 static string WriteSafetensorsMeta(string path, Dictionary<string, string>? meta, params (string Name, long[] Shape)[] tensors)
 {
@@ -4581,6 +4735,7 @@ sealed class ControlledBackend : ILLMBackend
     public void Release() => _release.TrySetResult();
     public int SendCount { get; private set; }
     public int QuickSendCount { get; private set; }   // asked without the model's private thinking (descriptions)
+    public string Reply { get; set; } = "Final response";
     public IReadOnlyList<ConversationMessage> LastHistory { get; private set; } = [];
     public Task SendWithoutThinkingAsync(IReadOnlyList<ConversationMessage> history, CancellationToken ct) { QuickSendCount++; return SendAsync(history, ct); }
     public string ModelId { get; set; } = "test";        // a .gguf path lets the main window read the model's chat template
@@ -4604,7 +4759,7 @@ sealed class ControlledBackend : ILLMBackend
             catch (OperationCanceledException) { OnComplete?.Invoke(Silent ? "" : "Partial response"); return; }
             if (ThrowFault) throw new InvalidOperationException("unexpected task failure");
             if (Fail) OnError?.Invoke("test failure");
-            else if (!OmitCompletion) { OnComplete?.Invoke(EmptyCompletion ? "" : "Final response"); CompletionSignaled = true; }
+            else if (!OmitCompletion) { OnComplete?.Invoke(EmptyCompletion ? "" : Reply); CompletionSignaled = true; }
         }
         finally { if (CleanupGate is { } cleanup) await cleanup.Task; }
     }

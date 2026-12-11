@@ -89,6 +89,7 @@ public partial class ImageGenWindow
     private void UpdateModelRequirements()
     {
         UpdateEditHint();   // the Describe a Change note depends on the selected model
+        UpdatePromptStyleChip();   // and so does what it reads (tags or words)
         ModelReqRows.Children.Clear();
         _needRows = [];
         var folder = _settings.ImageModelsFolder;
@@ -112,7 +113,10 @@ public partial class ImageGenWindow
         var info = _imgGen.InspectModel(path);
         if (!info.IsDiffusionOnly)
         {
-            ModelReqLabel.Text = $"{info.Label}: ready to use. The VAE and text encoder are built in.";
+            ModelReqLabel.Text = $"{info.Label}: ready to use. The VAE and text encoder are built in."
+                + (info.VPrediction && !_imgGen.UseEngine
+                    ? " Note: it's a v-prediction model (like NoobAI v-pred), which only the built-in picture engine can paint with. The classic engine is on in Settings > Pictures, and its pictures would come out grey or burnt."
+                    : "");
             return;
         }
 

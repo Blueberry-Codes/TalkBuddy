@@ -21,10 +21,58 @@ public sealed class ModelHeader
     public IReadOnlyDictionary<string, long[]> Tensors { get; }
     public IReadOnlyDictionary<string, string> Meta { get; }
 
-    private ModelHeader(Dictionary<string, long[]> tensors, Dictionary<string, string> meta)
+    /// <summary>The file this was read from (set by <see cref="Read"/>), for <see cref="Values"/>.</summary>
+    public string FilePath { get; private set; } = "";
+
+    /// <summary>Where each tensor's numbers start in the file, and how they're stored (F32, F16, BF16 or other).</summary>
+    private readonly Dictionary<string, (long Offset, string Type)> _data;
+
+    private ModelHeader(Dictionary<string, long[]> tensors, Dictionary<string, string> meta,
+        Dictionary<string, (long Offset, string Type)>? data = null)
     {
         Tensors = tensors;
         Meta = meta;
+        _data = data ?? [];
+    }
+
+    /// <summary>
+    /// The numbers of a small tensor stored as plain floats (F32, F16 or BF16), read straight from the file; null for a
+    /// quantized or large tensor, or when the file can't be read. Used for a model's fingerprint (a few hundred numbers).
+    /// </summary>
+    public float[]? Values(string name, int largest = 65536)
+    {
+        if (FilePath.Length == 0 || !Tensors.TryGetValue(name, out var shape) || !_data.TryGetValue(name, out var at)) return null;
+        long count = shape.Length == 0 ? 1 : shape.Aggregate(1L, (a, b) => a * b);
+        int size = at.Type switch { "F32" => 4, "F16" or "BF16" => 2, _ => 0 };
+        if (size == 0 || count <= 0 || count > largest) return null;
+        try
+        {
+            using var fs = new FileStream(FilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096);
+            if (at.Offset < 0 || at.Offset + count * size > fs.Length) return null;
+            fs.Seek(at.Offset, SeekOrigin.Begin);
+            var bytes = new byte[count * size];
+            int read = 0;
+            while (read < bytes.Length) { int r = fs.Read(bytes, read, bytes.Length - read); if (r <= 0) return null; read += r; }
+            var values = new float[count];
+            for (int i = 0; i < count; i++)
+                values[i] = at.Type switch
+                {
+                    "F32" => BinaryPrimitives.ReadSingleLittleEndian(bytes.AsSpan(i * 4)),
+                    "F16" => (float)BinaryPrimitives.ReadHalfLittleEndian(bytes.AsSpan(i * 2)),
+                    _ => BitConverter.Int32BitsToSingle(BinaryPrimitives.ReadUInt16LittleEndian(bytes.AsSpan(i * 2)) << 16),
+                };
+            return values;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>The first tensor whose name ends with one of <paramref name="suffixes"/> (tried in order), or null.</summary>
+    public string? NameEndingWith(params string[] suffixes)
+    {
+        foreach (var suffix in suffixes)
+            foreach (var name in Tensors.Keys)
+                if (name.EndsWith(suffix, StringComparison.Ordinal)) return name;
+        return null;
     }
 
     /// <summary>The shape of the first tensor whose name ends with <paramref name="suffix"/> (any prefix, e.g. "first_stage_model.").</summary>
@@ -62,6 +110,7 @@ public sealed class ModelHeader
             var header = info.Extension.Equals(".gguf", StringComparison.OrdinalIgnoreCase) ? ReadGguf(info.FullName)
                        : info.Extension.Equals(".safetensors", StringComparison.OrdinalIgnoreCase) || info.Extension.Equals(".sft", StringComparison.OrdinalIgnoreCase)
                            ? ReadSafetensors(info.FullName) : null;
+            if (header is not null) header.FilePath = info.FullName;
             _cache[info.FullName] = (info.Length, info.LastWriteTimeUtc, header);
             return header;
         }
@@ -88,6 +137,8 @@ public sealed class ModelHeader
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
             var tensors = new Dictionary<string, long[]>(StringComparer.Ordinal);
             var meta = new Dictionary<string, string>(StringComparer.Ordinal);
+            var data = new Dictionary<string, (long, string)>(StringComparer.Ordinal);
+            long dataStart = 8 + (long)len;
             foreach (var prop in doc.RootElement.EnumerateObject())
             {
                 if (prop.Name == "__metadata__")
@@ -104,8 +155,12 @@ public sealed class ModelHeader
                 foreach (var d in shape.EnumerateArray())
                     dims.Add(d.TryGetInt64(out var v) ? v : 0);
                 tensors[prop.Name] = dims.ToArray();
+                if (prop.Value.TryGetProperty("data_offsets", out var offsets) && offsets.ValueKind == JsonValueKind.Array
+                    && offsets.GetArrayLength() == 2 && offsets[0].TryGetInt64(out var start)
+                    && prop.Value.TryGetProperty("dtype", out var dtype) && dtype.ValueKind == JsonValueKind.String)
+                    data[prop.Name] = (dataStart + start, dtype.GetString() ?? "");
             }
-            return new ModelHeader(tensors, meta);
+            return new ModelHeader(tensors, meta, data);
         }
         catch { return null; }
     }
@@ -139,6 +194,7 @@ public sealed class ModelHeader
             }
 
             var tensors = new Dictionary<string, long[]>(StringComparer.Ordinal);
+            var where = new List<(string Name, long Offset, string Type)>();
             for (ulong i = 0; i < nTensors; i++)
             {
                 var name = ReadString(br, MaxName) ?? throw new InvalidDataException();
@@ -146,11 +202,17 @@ public sealed class ModelHeader
                 if (nDims > 8) throw new InvalidDataException();
                 var dims = new long[nDims];
                 for (int d = 0; d < nDims; d++) dims[nDims - 1 - d] = (long)br.ReadUInt64();   // GGUF lists innermost first
-                br.ReadUInt32();   // type
-                br.ReadUInt64();   // offset
+                var type = br.ReadUInt32();
+                var offset = (long)br.ReadUInt64();
                 tensors[name] = dims;
+                where.Add((name, offset, type switch { 0 => "F32", 1 => "F16", 30 => "BF16", _ => "other" }));
             }
-            return new ModelHeader(tensors, meta);
+            // The numbers start after the parts list, at the next multiple of the file's alignment (32 unless it says otherwise)
+            long align = meta.TryGetValue("general.alignment", out var a) && long.TryParse(a, out var n) && n > 0 ? n : 32;
+            long dataStart = (fs.Position + align - 1) / align * align;
+            var data = new Dictionary<string, (long, string)>(StringComparer.Ordinal);
+            foreach (var (name, offset, type) in where) data[name] = (dataStart + offset, type);
+            return new ModelHeader(tensors, meta, data);
         }
         catch { return null; }
     }

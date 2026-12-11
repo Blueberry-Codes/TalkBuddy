@@ -50,6 +50,12 @@ public sealed record ModelArchInfo(
     /// </summary>
     public bool NeedsTokenizer { get; init; }
 
+    /// <summary>How its prompt is best written: plain descriptions, short ones, or tags with quality words (<see cref="PromptStyles"/>).</summary>
+    public PromptStyle Style { get; init; } = PromptStyles.Sentences;
+
+    /// <summary>A v-prediction checkpoint (NoobAI v-pred): the engine is told so with <c>--prediction v</c>.</summary>
+    public bool VPrediction { get; init; }
+
     public static readonly ModelArchInfo Unknown =
         new(ModelArch.Unknown, false, false, false, false, false, false,
             "Unknown model", "couldn't read the model's header, will try standard loading");
@@ -95,7 +101,10 @@ public static class ModelInspector
             var ext = Path.GetExtension(path).ToLowerInvariant();
             var sig = ext == ".gguf" ? ScanGguf(path) : ScanSafetensors(path);
             // The parts' sizes pin down the exact VAE and text encoder (and spot Chroma)
-            return PartDetective.Refine(Classify(sig), ModelHeader.Read(path));
+            var header = ModelHeader.Read(path);
+            var info = PartDetective.Refine(Classify(sig), header);
+            // How it wants its prompt: tags for Pony, Illustrious, NoobAI and Anima (read from a few of its numbers)
+            return info with { Style = PromptStyles.Detect(info, path, header), VPrediction = info.Arch == ModelArch.AllInOne && PromptStyles.IsVPrediction(path, header) };
         }
         catch
         {

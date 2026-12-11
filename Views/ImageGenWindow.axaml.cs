@@ -1129,8 +1129,8 @@ public partial class ImageGenWindow : Window
             ImgStatus.Text = "Type a prompt first, then polish.";
             return;
         }
-        var modelPath = SelectedImageModelPath();
-        var arch = modelPath is not null && File.Exists(modelPath) ? _imgGen.InspectModel(modelPath) : ModelArchInfo.Unknown;
+        // With the prompt style the person chose for this model (tags or words)
+        var arch = ChosenModelInfo();
 
         _enhanceCts?.Cancel();
         _enhanceCts = new CancellationTokenSource();
@@ -1153,7 +1153,7 @@ public partial class ImageGenWindow : Window
             else
             {
                 PromptBox.Text = text;
-                ImgStatus.Text = EnhancedStatus(writer, text, MainWindow.PictureWordLimit(arch));
+                ImgStatus.Text = EnhancedStatus(writer, text, arch);
             }
         }
         catch (OperationCanceledException) { ImgStatus.Text = "Polishing stopped. Your own words are still in the box."; }
@@ -1171,8 +1171,15 @@ public partial class ImageGenWindow : Window
     }
 
     /// <summary>The line after enhance: who wrote it, how long it is and, for older models, why it's short.</summary>
-    private string EnhancedStatus(string? writer, string text, int limit)
+    private string EnhancedStatus(string? writer, string text, ModelArchInfo arch)
     {
+        if (arch.Style.UsesTags)
+        {
+            int tagCount = PromptStyles.SplitTags(text).Count - arch.Style.QualityWords.Count;
+            var whoTags = writer is null ? "Your prompt was written as tags" : $"{writer} wrote your prompt as tags";
+            return $"{whoTags} ({tagCount} tags after {arch.Style.Name}'s quality words). Change anything you like, then {GenerateIdleLabel}.";
+        }
+        int limit = MainWindow.PictureWordLimit(arch);
         int words = text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).Length;
         var who = writer is null ? "Your prompt was expanded into a detailed description" : $"{writer} rewrote your prompt";
         var size = limit == MainWindow.ShortPictureWords

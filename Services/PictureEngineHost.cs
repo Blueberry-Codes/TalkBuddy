@@ -30,7 +30,8 @@ public sealed record PictureModelFiles(
     string HighNoiseModel = "",   // Wan 2.2 14B: the high noise half (ModelPath is the low noise half)
     string EmbeddingsConnectors = "",   // LTX-2.3: the text connectors between Gemma and the model
     string AudioVae = "",               // LTX-2: its sound VAE, so clips come with sound (an AVI)
-    string Tokenizer = "");             // MOSS-Image: Qwen3.5's word list (tokenizer.json), which the engine doesn't know by heart
+    string Tokenizer = "",              // MOSS-Image: Qwen3.5's word list (tokenizer.json), which the engine doesn't know by heart
+    string Prediction = "");            // "v" for a v-prediction checkpoint (NoobAI v-pred), else the engine's own choice
 
 /// <summary>
 /// The built-in picture engine: stable-diffusion.cpp's <c>sd-server</c>, started and owned by TalkBuddy,
@@ -218,6 +219,7 @@ public sealed class PictureEngineHost : IDisposable
         Opt("--embeddings-connectors", files.EmbeddingsConnectors);
         Opt("--audio-vae", files.AudioVae);
         Opt("--tokenizer", files.Tokenizer);
+        Opt("--prediction", files.Prediction);
         if (!string.IsNullOrEmpty(files.LoraFolder) && Directory.Exists(files.LoraFolder)) Opt("--lora-model-dir", files.LoraFolder);
         return args;
     }

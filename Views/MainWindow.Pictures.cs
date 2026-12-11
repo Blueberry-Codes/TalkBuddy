@@ -121,27 +121,34 @@ public partial class MainWindow
             // The Lightbox's own engine steps aside (it isn't busy: ModelIsFree says so).
             _imgGen?.ReleaseEngine();
             service.ConfigureFromSettings(_settings, modelPath);
-            var arch = service.InspectModel(modelPath);
+            // With the prompt style the person chose for this model in the Lightbox (tags or words)
+            var arch = PromptStyles.Apply(service.InspectModel(modelPath), Path.GetFileName(modelPath), _settings);
+            var style = arch.Style;
 
             // 1. Prompt enhancement (Settings > Pictures). It needs the chat model, so it runs before any pause.
-            // A description the soul wrote while chatting is already its own: only its length is fitted to the picture model.
+            // A description the soul wrote while chatting is already its own: only its length is fitted to the picture model
+            // (or, for a tag style model, its tags are tidied and the quality words put first).
             if (writer is not null)
             {
                 int words = PictureWordLimit(arch);
-                if (words < LongPictureWords) paintWith = FitWords(description, words);
+                if (style.UsesTags) paintWith = PromptStyles.CleanTags(description, style, PromptStyles.TagLimit(arch)) ?? style.WithQualityWords(description);
+                else if (words < LongPictureWords) paintWith = FitWords(description, words);
             }
             else if (_settings.PictureEnhancement is "Soul" or "Professional" && _modelLoaded && _backend is { } chatBackend)
             {
                 bool bySoul = _settings.PictureEnhancement == "Soul";
                 var soulName = _souls.Active?.Name is { Length: > 0 } n ? n : "Your soul";
-                bubble.ProgressText = bySoul ? $"{soulName} is describing the picture…" : "Writing a detailed description…";
-                var better = await EnhancePictureDescriptionAsync(chatBackend, description, bySoul, PictureWordLimit(arch), ct);
+                bubble.ProgressText = style.UsesTags ? (bySoul ? $"{soulName} is choosing the tags…" : "Writing the tags…")
+                    : bySoul ? $"{soulName} is describing the picture…" : "Writing a detailed description…";
+                var better = await EnhancePictureDescriptionAsync(chatBackend, description, bySoul, arch, ct);
                 if (!string.IsNullOrWhiteSpace(better))
                 {
                     paintWith = better;
-                    describedBy = bySoul ? $"{soulName}'s description" : "Detailed description";
+                    describedBy = style.UsesTags ? (bySoul ? $"{soulName}'s tags" : "Tags") : bySoul ? $"{soulName}'s description" : "Detailed description";
                 }
             }
+            // A tag style model paints best with its quality words first, also from the person's own words
+            if (style.UsesTags && describedBy is null && writer is null) paintWith = style.WithQualityWords(paintWith);
             ct.ThrowIfCancellationRequested();
 
             // 2. Load balancing: pause the chat model if both won't fit (or Low VRAM is on, or Settings say so).
@@ -159,6 +166,7 @@ public partial class MainWindow
             var recipe = ImageRecipes.For(arch, Path.GetFileName(modelPath));
             int side = recipe?.LongSide ?? Math.Max(_settings.ImageWidth, _settings.ImageHeight);
             var p = new ImageGenParams(paintWith,
+                NegativePrompt: style.Negative,
                 Width: recipe is not null ? side : _settings.ImageWidth,
                 Height: recipe is not null ? side : _settings.ImageHeight,
                 Steps: recipe?.Steps ?? _settings.ImageSteps,
@@ -182,7 +190,7 @@ public partial class MainWindow
                 finished.Save(path, PngBitmapEncoderOptions.Default);
                 // The recipe beside it, as the Lightbox writes: the album brings these words back, and the Video Studio
                 // knows what a start picture shows
-                ImageGenWindow.WriteRecipe(path, new ImageGenWindow.PictureRecipe(paintWith, "", Path.GetFileName(modelPath), -1,
+                ImageGenWindow.WriteRecipe(path, new ImageGenWindow.PictureRecipe(paintWith, style.Negative, Path.GetFileName(modelPath), -1,
                     p.Width, p.Height, p.Steps, (float)p.CfgScale, p.SamplerName, "Chat", null, DateTime.Now));
                 return path;
             });
@@ -208,7 +216,7 @@ public partial class MainWindow
             bubble.Picture = finished;
             if (!ReferenceEquals(old, finished)) old?.Dispose();
             bubble.ImagePath = savedPath;
-            bubble.Content = describedBy is null ? $"*{(writer is null ? description : paintWith)}*" : $"*{description}*\n\n{describedBy}: {paintWith}";
+            bubble.Content = describedBy is null ? $"*{(writer is null && paintWith == description ? description : paintWith)}*" : $"*{description}*\n\n{describedBy}: {paintWith}";
             _chat.AddPictureMessage(bubble.Content, savedPath);
         }
         else
@@ -250,14 +258,18 @@ public partial class MainWindow
     /// a picture model is set up (the Lightbox's last one, as for /picture), the chat engine talks with tools (built-in,
     /// Ollama, llama.cpp server) and the model takes tools.
     /// </summary>
-    private async Task<int> PaintOfferAsync(string text, bool fileToolsOn, CancellationToken ct)
+    private async Task<(int Words, bool Tags)> PaintOfferAsync(string text, bool fileToolsOn, CancellationToken ct)
     {
-        if (!_settings.SoulCanPaint || !_agentRunner.ServerCanRun || _backend is not { } backend) return 0;
-        if (ChatPictureModelPath() is not { } pictureModel) return 0;
-        if (!fileToolsOn && !SoundsLikeAPictureRequest(text)) return 0;
-        if (!await backend.TakesToolsAsync(ct)) return 0;
-        try { return PictureWordLimit(ModelInspector.Inspect(pictureModel)); }
-        catch { return LongPictureWords; }
+        if (!_settings.SoulCanPaint || !_agentRunner.ServerCanRun || _backend is not { } backend) return (0, false);
+        if (ChatPictureModelPath() is not { } pictureModel) return (0, false);
+        if (!fileToolsOn && !SoundsLikeAPictureRequest(text)) return (0, false);
+        if (!await backend.TakesToolsAsync(ct)) return (0, false);
+        try
+        {
+            var arch = PromptStyles.Apply(ModelInspector.Inspect(pictureModel), Path.GetFileName(pictureModel), _settings);
+            return arch.Style.UsesTags ? (PromptStyles.TagLimit(arch), true) : (PictureWordLimit(arch), false);
+        }
+        catch { return (LongPictureWords, false); }
     }
 
     /// <summary>Checks take the soul's painting request here instead of painting (no picture engine in a check).</summary>
@@ -314,17 +326,49 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// The brief for a tag style model (Pony, Illustrious, NoobAI, Anima...): Danbooru-style tags in the order those models
+    /// were trained on, without quality words (<see cref="PromptStyles.CleanTags"/> puts the model's own first) and without
+    /// brackets, braces or weights (braces mean nothing to any of them; weights are the person's to add).
+    /// </summary>
+    internal static string TagInstruction(bool bySoul, string? soulPrompt, int tags)
+    {
+        const string rules =
+            "one line of comma-separated tags: lowercase, one to four words each, spaces instead of underscores. Start with who or " +
+            "what is in the picture (1girl, 1boy, 2girls, 1other, or no humans for animals, things and places), then the main " +
+            "subject and how it looks (hair, eyes, clothes, colours), then pose and expression, then the setting, then light, " +
+            "framing and art style. ";
+        var count = $"At most {tags} tags. No sentences, no numbering, no brackets, braces or weights, and no quality words " +
+                    "such as masterpiece or score_9: those are added for you.";
+        return bySoul
+            ? ((soulPrompt ?? "").Trim() + "\n\n" +
+               "Someone asked you to paint a picture. The picture model reads Danbooru-style tags, not sentences, so write the " +
+               "picture you would paint as " + rules + "Choose the details in your own taste, and keep everything they asked for. " +
+               count + " Reply with the tags only.").Trim()
+            : "You write prompts for an image generation model trained on Danbooru-style tags, not sentences. Turn the person's " +
+              "request into " + rules + "Keep everything they asked for and add nothing that contradicts it. " + count +
+              " Reply with the tags only.";
+    }
+
+    /// <summary>
     /// Prompt enhancement for /picture: the soul (its own system prompt plus a short brief, so results vary with
     /// its personality) or a neutral prompt writer (the same for every soul), at the length the picture model
-    /// reads well (<see cref="PictureWordLimit"/>). Null when it fails or takes too long; the picture then uses
-    /// the person's own words.
+    /// reads well (<see cref="PictureWordLimit"/>), or as tags for a tag style model (<see cref="PromptStyles"/>).
+    /// Null when it fails or takes too long; the picture then uses the person's own words.
     /// </summary>
-    private async Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, int words, CancellationToken ct)
+    private async Task<string?> EnhancePictureDescriptionAsync(ILLMBackend backend, string description, bool bySoul, ModelArchInfo arch, CancellationToken ct)
     {
-        var text = await WriteDescriptionAsync(backend, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, words), $"Picture to paint: {description}", ct);
+        var style = arch.Style;
+        if (style.UsesTags)
+        {
+            int tags = PromptStyles.TagLimit(arch);
+            return await WriteDescriptionAsync(backend, TagInstruction(bySoul, _souls.Active?.SystemPrompt, tags), $"Picture to paint: {description}",
+                DescriptionPatience.Usual, text => PromptStyles.CleanTags(text, style, tags), ct);
+        }
+        int words = PictureWordLimit(arch);
+        var written = await WriteDescriptionAsync(backend, PictureInstruction(bySoul, _souls.Active?.SystemPrompt, words), $"Picture to paint: {description}", ct);
         // Without thinking first, models count words loosely (a talkative soul wrote 66 for 50); only the short limit
         // matters to the picture model, so only it is enforced
-        return text is not null && words < LongPictureWords ? FitWords(text, words) : text;
+        return written is not null && words < LongPictureWords ? FitWords(written, words) : written;
     }
 
     /// <summary>
@@ -364,8 +408,9 @@ public partial class MainWindow
         if (_backend is ILocalModelBackend { IsModelLoaded: false } && _modelLoaded)
             _imgGen?.ReleaseEngine();   // the Lightbox isn't painting (it's enhancing), so its engine can step aside
         if (await ReadyToWriteAsync(stage, ct) is { } notReady) return (null, null, notReady);
-        stage(bySoul ? $"{soulName} is rewriting your prompt…" : "Writing a detailed description…");
-        var text = await EnhancePictureDescriptionAsync(_backend!, prompt, bySoul, PictureWordLimit(arch), ct);
+        stage(arch.Style.UsesTags ? (bySoul ? $"{soulName} is choosing the tags…" : "Writing the tags…")
+            : bySoul ? $"{soulName} is rewriting your prompt…" : "Writing a detailed description…");
+        var text = await EnhancePictureDescriptionAsync(_backend!, prompt, bySoul, arch, ct);
         return text is null ? (null, null, "the chat model couldn't write a description just now") : (text, bySoul ? soulName : null, null);
     }
 
@@ -400,10 +445,15 @@ public partial class MainWindow
     /// and the person's own words are used then. Throws only when <paramref name="ct"/> is cancelled.
     /// </summary>
     private static Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request, CancellationToken ct) =>
-        WriteDescriptionAsync(backend, system, request, DescriptionPatience.Usual, ct);
+        WriteDescriptionAsync(backend, system, request, DescriptionPatience.Usual, CleanDescription, ct);
 
+    private static Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request,
+        DescriptionPatience patience, CancellationToken ct) =>
+        WriteDescriptionAsync(backend, system, request, patience, CleanDescription, ct);
+
+    /// <param name="clean">Tidies what came back: <see cref="CleanDescription"/> for words, <see cref="PromptStyles.CleanTags"/> for tags.</param>
     private static async Task<string?> WriteDescriptionAsync(ILLMBackend backend, string system, string request,
-        DescriptionPatience patience, CancellationToken ct)
+        DescriptionPatience patience, Func<string?, string?> clean, CancellationToken ct)
     {
         var history = new List<ConversationMessage>
         {
@@ -448,7 +498,7 @@ public partial class MainWindow
         ct.ThrowIfCancellationRequested();
         // Stopped backends still report what they had written: half a description is not one
         if (gaveUp) return null;
-        return result.Task.IsCompletedSuccessfully ? CleanDescription(result.Task.Result) : null;
+        return result.Task.IsCompletedSuccessfully ? clean(result.Task.Result) : null;
     }
 
     /// <summary>One plain paragraph: no quotes, labels, Markdown, line breaks or dashes used as commas.</summary>

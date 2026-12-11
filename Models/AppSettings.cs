@@ -99,6 +99,12 @@ public class AppSettings
 
     // Favorites (model IDs / soul names pinned to top of picker windows)
     public List<string> FavoriteImageModels { get; set; } = new();
+
+    /// <summary>
+    /// The prompt style the person chose for a picture model (file name to <see cref="Services.PromptStyle.Key"/>), when
+    /// TalkBuddy's own guess (<see cref="Services.PromptStyles.Detect"/>) was wrong. No entry: TalkBuddy's guess.
+    /// </summary>
+    public Dictionary<string, string> PromptStyleChoices { get; set; } = new();
     public List<string> FavoriteChatModels  { get; set; } = new();
     public List<string> FavoriteLoraFiles   { get; set; } = new();
     public List<string> FavoriteSouls       { get; set; } = new();
