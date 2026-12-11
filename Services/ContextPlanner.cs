@@ -17,8 +17,9 @@ namespace TalkBuddy.Services;
 /// in about 2 s without loading the model) how much fits with the whole model still on the graphics card,
 /// then keeps the answer between <see cref="Floor"/> and <see cref="Cap"/>. The floor gives thinking models
 /// room to finish (4,096 ran out mid-thought); the cap stops an idle chat model holding the whole card, which
-/// games and the picture engine need too (people play with TalkBuddy open; 32,768 looked slower beside a game,
-/// not yet measured on a quiet card). Measured on a 12 GB RTX 5070 (2026-11-25): Gemma 4 12B fits
+/// games and the picture engine need too (people play with TalkBuddy open). The cap was 16,384 until 2026-12-10;
+/// measured then on a quiet card, 32,768 cost Qwable 9B 0.5 GB more and Gemma 4 12B 0.3 GB, and replies 32k deep
+/// were only 7 to 13% slower, so the user chose twice the memory. Measured on a 12 GB RTX 5070 (2026-11-25): Gemma 4 12B fits
 /// 118,016, Qwable 9B its full 262,144, and a 27B bigger than the card only the minimum. Left to choose by
 /// itself, llama-server keeps the model's full context even for a model bigger than the card and pushes
 /// more of the model off the card instead, which is slower.
@@ -27,7 +28,10 @@ namespace TalkBuddy.Services;
 public static class ContextPlanner
 {
     public const int Floor = 8192;
-    public const int Cap = 16384;
+    public const int Cap = 32768;
+
+    /// <summary>The most the fallback guesses without the fit tool, which is what counts the cache's real size.</summary>
+    public const int GuessCap = 16384;
 
     /// <summary>Why the last choice was made, in plain words (for the engine log).</summary>
     public static string LastReason { get; private set; } = "";
@@ -75,14 +79,18 @@ public static class ContextPlanner
         return chosen;
     }
 
-    /// <summary>Without the fit tool: the cap when the model sits comfortably on the card, otherwise the floor.</summary>
+    /// <summary>
+    /// Without the fit tool: <see cref="GuessCap"/> when the model sits comfortably on the card, otherwise the floor.
+    /// A guess from the file size can't tell an older model whose cache is big (Llama 3 8B: 4 GB at 32k) from a
+    /// newer one whose cache is small, so it stays at the old cap.
+    /// </summary>
     internal static int Fallback(string modelPath)
     {
         try
         {
             long size = ModelFolders.ModelSize(modelPath);
             long vram = GpuInfo.CudaGpus.Select(g => g.VramBytes).DefaultIfEmpty(0).Max();
-            if (vram > 0 && size * 1.1 + 1.5 * (1L << 30) < vram) return Cap;
+            if (vram > 0 && size * 1.1 + 1.5 * (1L << 30) < vram) return GuessCap;
         }
         catch { }
         return Floor;

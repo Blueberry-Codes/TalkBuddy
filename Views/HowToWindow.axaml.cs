@@ -241,7 +241,7 @@ public partial class HowToWindow : Window
             A model can only keep so much of a conversation in mind at once. This is measured in tokens (a token is roughly three quarters of a word).
 
             Settings, Chat, "Memory for a conversation":
-            • Automatic (on by default): each time a model loads, TalkBuddy works out how much fits on your graphics card with the whole model still on it, and uses between 8,192 and 16,384 tokens. Enough for thinking models to finish, without holding the whole card when you're doing something else.
+            • Automatic (on by default): each time a model loads, TalkBuddy works out how much fits on your graphics card with the whole model still on it, and uses between 8,192 and 32,768 tokens. Enough for thinking models to finish, without holding the whole card when you're doing something else.
             • Turn Automatic off to choose a size yourself with the slider, from 2,048 to 65,536 tokens. Bigger remembers longer chats but uses more graphics memory, and can push part of the model off the card, which is slower.
 
             When a conversation grows past its memory, the oldest parts fall out of mind. Starting a new conversation gives a fresh start.
