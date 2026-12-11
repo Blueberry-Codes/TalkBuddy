@@ -106,7 +106,7 @@ public sealed class PictureEngineHost : IDisposable
         int build = BuildForChecks > 0 ? BuildForChecks : InstalledBuild();
         if (build <= 0 || build >= info.MinEngineBuild) return null;
         return $"Note: {info.FamilyName} needs a newer picture engine (build {info.MinEngineBuild} or newer; this one is {build}). "
-             + "This one paints it as an older model and can't edit with it. \"Check for newer\" on the online helper's Picture engine card gets one.";
+             + "This one reads it as an older model: its words come out less clean, and it can't edit with it. \"Check for newer\" on the online helper's Picture engine card gets one.";
     }
 
     /// <summary>True when TalkBuddy should paint with the built-in engine.</summary>
