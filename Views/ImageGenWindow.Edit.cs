@@ -44,8 +44,8 @@ public partial class ImageGenWindow
         "Describe how the whole picture should look afterwards, for example: \"the same scene at night, moonlight, glowing windows\". Faces and small details can shift a little.";
     private const string DescribeHint =
         "Type the change as an instruction, for example: \"remove the man in the blue shirt\" or \"make it night with glowing lanterns\". "
-        + "This needs a model that can edit: FLUX.2 klein is small and quick; Qwen-Image-Edit and FLUX Kontext are larger and slower. "
-        + "Qwen-Image-Edit works best with a CFG around 2.5 (Advanced); FLUX.2 klein uses 1.";
+        + "This needs a model that can edit: FLUX.2 klein is small and quick; Qwen-Image 2.1, Qwen-Image-Edit and FLUX Kontext are larger and slower. "
+        + "Qwen-Image-Edit works best with a CFG around 2.5 (Advanced); FLUX.2 klein and Qwen-Image 2.1 use 1.";
     private const string PaintHint =
         "Paint over what you want to change, then describe what should be there instead. To remove someone, paint over them (and their shadow) and describe the background, for example: \"empty wooden dock, calm water\".";
 
@@ -160,10 +160,35 @@ public partial class ImageGenWindow
         name.Contains("edit", StringComparison.OrdinalIgnoreCase) || name.Contains("kontext", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Tool hint, plus a model-fit note for Instruct. Also called when the model changes.</summary>
+    /// <summary>
+    /// Qwen-Image 2.1 looks at the picture it edits through its text encoder's picture reader (the engine's
+    /// --llm_vision). With a .gguf encoder that has none beside it, the engine can't edit ("missing reference image
+    /// slots", seen live 2026-12-11). Returns the encoder and the reader the online helper could fetch for it (null when
+    /// none is known), or null when nothing is missing. A .safetensors encoder carries its own vision parts.
+    /// </summary>
+    internal (string Encoder, PictureReaders.Reader? Reader)? MissingEditReader()
+    {
+        var model = SelectedImageModelPath();
+        if (model is null || !File.Exists(model) || !_imgGen.UseEngine) return null;
+        if (_imgGen.InspectModel(model).Arch != ModelArch.QwenImage21) return null;
+        var encoder = _imgGen.LlmPath;
+        if (string.IsNullOrEmpty(encoder) || !encoder.EndsWith(".gguf", StringComparison.OrdinalIgnoreCase) || !File.Exists(encoder)) return null;
+        return VisionFiles.FindFor(encoder) is null ? (encoder, PictureReaders.For(encoder)) : null;
+    }
+
+    private void GetEditReaderBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (MissingEditReader() is not { Reader: { } reader } missing || GetHelperFileBesideRequested is not { } get) return;
+        get(reader.Id, "Qwen-Image 2.1 editing", missing.Encoder);
+        _awaitingHelperFiles = true;
+        ImgStatus.Text = "The online helper is open with the picture reader filled in. Press Download there; it's saved beside the text encoder.";
+    }
+
     private void UpdateEditHint()
     {
         if (EditHintText is null) return;
         EnhanceFilesPanel.IsVisible = false;
+        EditReaderPanel.IsVisible = false;
         if (EnhanceTool) { UpdateEnhanceHint(); return; }
         var hint = DescribeTool ? DescribeHint : PaintTool ? PaintHint : WholeHint;
         if (DescribeTool && _selectedModelFile is { } name)
@@ -172,6 +197,19 @@ public partial class ImageGenWindow
                 hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
                 hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
+            else if (MissingEditReader() is { } missing)
+            {
+                hint += $"\n\nTo edit, Qwen-Image 2.1 also looks at your picture through its text encoder's picture reader: an \"mmproj\" file "
+                      + $"beside {Path.GetFileName(missing.Encoder)}, which isn't there yet. "
+                      + (missing.Reader is { } r
+                          ? $"It's the one made for {r.MadeFor} ({r.SizeText})."
+                          : "Get it from the page you got the text encoder from, and put it in the same folder.");
+                if (missing.Reader is { } reader && GetHelperFileBesideRequested is not null && CanGetHelperFiles?.Invoke() == true)
+                {
+                    GetEditReaderBtn.Content = $"Get the picture reader ({reader.SizeText})";
+                    EditReaderPanel.IsVisible = true;
+                }
+            }
         }
         EditHintText.Text = hint;
     }

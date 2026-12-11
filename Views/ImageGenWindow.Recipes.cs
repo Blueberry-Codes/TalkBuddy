@@ -26,6 +26,12 @@ public partial class ImageGenWindow
     /// </summary>
     public Action<IReadOnlyList<string>, string>? GetHelperFilesRequested { get; set; }
 
+    /// <summary>
+    /// Asks the online helper to fetch one helper file (id, for which model) and save it beside a file of the person's
+    /// own (a text encoder's picture reader goes beside the encoder, named after it). The main window sets it.
+    /// </summary>
+    public Action<string, string, string>? GetHelperFileBesideRequested { get; set; }
+
     /// <summary>True while "Get it" buttons may show: online features on and the helper installed.</summary>
     public Func<bool>? CanGetHelperFiles { get; set; }
 
@@ -249,7 +255,7 @@ public partial class ImageGenWindow
             if (AutoPickCompanions(modelPath) is { } matched) ImgStatus.Text = matched;
         }
         UpdateModelRequirements();
-        if (_needRows.All(r => r.State != NeedState.Missing && r.State != NeedState.Wrong)) _awaitingHelperFiles = false;
+        if (_needRows.All(r => r.State != NeedState.Missing && r.State != NeedState.Wrong) && MissingEditReader() is null) _awaitingHelperFiles = false;
     }
 
     private void BestForModelBtn_Click(object? sender, RoutedEventArgs e) => ApplyRecommendedSettings(announceUnknown: true);

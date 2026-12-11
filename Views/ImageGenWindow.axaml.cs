@@ -477,7 +477,8 @@ public partial class ImageGenWindow : Window
         _loading = true;
 
         var folder   = _settings.TextEncodersFolder;
-        var encoders = ImageGenService.ScanModels(folder);
+        // A text encoder's picture reader (mmproj) lives beside it, but is never a text encoder itself
+        var encoders = ImageGenService.ScanModels(folder).Where(f => !ModelFolders.IsProjector(f)).ToList();
 
         void Fill(ComboBox combo, string lastName)
         {
@@ -1259,6 +1260,11 @@ public partial class ImageGenWindow : Window
         if (describing && SelectedModelCannotFollowInstructions())
         {
             ImgStatus.Text = "This model can't follow edit instructions (it's a classic SD/SDXL model). Use Restyle or Erase, or pick an edit model like Qwen-Image-Edit or FLUX Kontext.";
+            return;
+        }
+        if (describing && MissingEditReader() is not null)
+        {
+            ImgStatus.Text = "To edit, Qwen-Image 2.1 needs its text encoder's picture reader (an \"mmproj\" file beside the text encoder). The note under Instruct says which one.";
             return;
         }
 

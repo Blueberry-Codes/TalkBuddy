@@ -33,6 +33,10 @@ public partial class MainWindow
         studio.AskAboutRequested = AskAboutPicture;
         studio.EnhanceRequested = EnhanceLightboxPromptAsync;
         studio.GetHelperFilesRequested = GetHelperFiles;
+        studio.GetHelperFileBesideRequested = (id, forModel, beside) =>
+        {
+            if (CompanionAvailable) LaunchCompanion("--get", id, "--for", forModel, "--beside", beside);
+        };
         studio.CanGetHelperFiles = () => CompanionAvailable;   // asked each time, so Settings changes count
         studio.InferenceStateChanged += () =>
         {

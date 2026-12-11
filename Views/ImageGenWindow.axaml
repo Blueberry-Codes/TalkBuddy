@@ -489,6 +489,11 @@
                             </StackPanel>
                         </WrapPanel>
                         <TextBlock x:Name="EditHintText" Classes="hint" Text="" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="EditReaderPanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
+                            <Button x:Name="GetEditReaderBtn" Theme="{StaticResource HearthPill}" Classes="on" Height="32" Padding="12,0" FontSize="12"
+                                    Content="Get the picture reader" Click="GetEditReaderBtn_Click"
+                                    ToolTip.Tip="The online helper downloads it beside your text encoder, named so TalkBuddy pairs them. Nothing starts until you press Download."/>
+                        </StackPanel>
                         <StackPanel x:Name="EnhanceFilesPanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
                             <Button x:Name="EnhanceGetBtn" Theme="{StaticResource HearthPill}" Classes="on" Height="32" Padding="12,0" FontSize="12"
                                     Content="Get RelayVSR (about 5.3 GB)" Click="EnhanceGetBtn_Click"

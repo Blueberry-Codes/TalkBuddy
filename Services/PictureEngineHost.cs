@@ -455,6 +455,10 @@ public sealed class PictureEngineHost : IDisposable
         bool Has(string s) => log.Contains(s, StringComparison.OrdinalIgnoreCase);
         if (RanShortOfMemory())
             return "The picture didn't fit in your graphics card's memory. Try a smaller size, turn on Low VRAM in the Painting with menu, or use a smaller model.";
+        // Qwen-Image 2.1 (and the H3 models) look at the picture to edit through the text encoder's picture reader
+        // (--llm_vision); a .gguf encoder without its mmproj leaves that slot empty (seen live 2026-12-11)
+        if (Has("missing reference image slots"))
+            return "To edit a picture, this model also needs its text encoder's picture reader (an \"mmproj\" file beside the text encoder). The Instruct tab offers it.";
         if (Has("not in model file") || Has("missing tensor") || Has("tensor") && Has("not found"))
             return "This model needs different helper files (text encoder or VAE). Check the encoder and VAE in the Painting with menu.";
         if (Has("unknown model") || Has("unsupported") && Has("version"))

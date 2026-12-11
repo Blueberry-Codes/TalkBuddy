@@ -1517,6 +1517,35 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     Require(tw % 32 == 0 && th % 32 == 0 && Find<TextBox>(studio, "StepsBox").Text == "8"
         && Find<TextBlock>(studio, "ImgStatus").Text!.Contains("made to paint in 8 steps"), $"Turbo in the Lightbox: {tw}x{th}, {Find<TextBlock>(studio, "ImgStatus").Text}");
     studio.Close(); Drain();
+
+    // Editing with Qwen-Image 2.1 needs the .gguf text encoder's picture reader beside it (the engine refused without, live
+    // 2026-12-11): Instruct says so and offers it, saved beside the encoder; Apply waits; the reader never lists as an encoder
+    var bare = System.IO.Path.Combine(f.Root, "EncodersNoReader"); Directory.CreateDirectory(bare);
+    var bareVl8 = System.IO.Path.Combine(bare, System.IO.Path.GetFileName(vl8)); File.Copy(vl8, bareVl8);
+    settings.TextEncodersFolder = bare; settings.LastLlmEncoderName = System.IO.Path.GetFileName(vl8);
+    settings.VaeModelsFolder = encoders; settings.LastVaeName = System.IO.Path.GetFileName(qi21Vae);
+    Click(Find<AButton>(main, "ImageGenBtn"));
+    studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
+    ((ImageGenService)GetField(studio, "_imgGen")!).UseEngine = true;
+    (string Id, string For, string Beside)? asked = null;
+    studio.CanGetHelperFiles = () => true;
+    studio.GetHelperFileBesideRequested = (id, forModel, beside) => asked = (id, forModel, beside);
+    Click(Find<AButton>(studio, "EditModeBtn")); Click(Find<AButton>(studio, "DescribeToolBtn"));
+    Invoke(studio, "UpdateEditHint"); Drain();
+    Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("picture reader") && Find<StackPanel>(studio, "EditReaderPanel").IsVisible,
+        $"Instruct names the missing picture reader: {Find<TextBlock>(studio, "EditHintText").Text}");
+    Click(Find<AButton>(studio, "GetEditReaderBtn"));
+    Require(asked is { Id: "reader-qwen3vl-8b" } a && a.Beside == bareVl8, $"Get asks the helper for Qwen3-VL 8B's reader, beside the encoder: {asked}");
+    Pump((Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "bakery.png", 640, 480))!);
+    Find<ATextBox>(studio, "PromptBox").Text = "put a scarf on the cat";
+    Click(Find<AButton>(studio, "GenerateBtn"));
+    Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("picture reader"), $"Apply waits for the reader: {Find<TextBlock>(studio, "ImgStatus").Text}");
+    File.Copy(vl8Vision, System.IO.Path.Combine(bare, System.IO.Path.GetFileName(vl8Vision)));
+    Invoke(studio, "ScanAndFillEncoderCombos"); Invoke(studio, "UpdateEditHint"); Drain();
+    Require(!Find<StackPanel>(studio, "EditReaderPanel").IsVisible && !Find<TextBlock>(studio, "EditHintText").Text!.Contains("picture reader")
+        && !Find<ComboBox>(studio, "LlmCombo").Items.Cast<object?>().Any(i => (i as string ?? "").StartsWith("mmproj", StringComparison.OrdinalIgnoreCase)),
+        "With the reader beside it, the note goes, and the reader isn't offered as a text encoder.");
+    studio.Close(); Drain();
     settings.ImageModelsFolder = i4Folder;
     settings.LastImageModelName = "ideogram4_uncond-Q4_0.gguf";
     Click(Find<AButton>(main, "ImageGenBtn"));
