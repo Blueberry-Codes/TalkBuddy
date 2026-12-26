@@ -227,6 +227,311 @@ var checks = new List<(string Name, Action Run)>
         f.Store.Delete(snapshot, snapshot.Entries[0]);
         Require(executor.Execute("read_notes", "{}") == "No notes saved yet.", "Tool still sees the deleted note.");
     }),
+    ("Saved notes are mirrored and sent with the newest message, newest kept when the budget is tight", () =>
+    {
+        using var f = new Fixture();
+        var dbPath = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "memory.db");
+        var seen = new MemoryStore(dbPath);
+        int changes = 0;
+        f.Store.Changed += () => changes++;
+        f.Store.Add("I live in Gridania");
+        f.Store.Add("Call me Blue");
+        Require(changes == 2, "A saved note did not announce itself.");
+        Require(seen.TryReplaceNotes(f.Store.Load()) && seen.FactCount == 0, "Notes did not mirror, or a fact was invented.");
+        var block = seen.RecallText(MemoryStore.BudgetChars(4096));
+        Require(block.StartsWith(MemoryStore.RecallHeader) && block.IndexOf("Gridania") < block.IndexOf("Blue"),
+            "Recall dropped a note or put the newest one first.");
+        Require(MemoryStore.BudgetChars(4096) == MemoryStore.MinRecallChars
+            && MemoryStore.BudgetChars(32_768) == MemoryStore.MaxRecallChars
+            && MemoryStore.BudgetChars(0) == MemoryStore.MinRecallChars, "The recall budget left its range.");
+
+        var tight = new MemoryStore(dbPath + ".tight");
+        tight.ReplaceNotes(f.Store.Load());
+        var onlyNewest = tight.RecallText(MemoryStore.RecallHeader.Length + 40);
+        Require(onlyNewest.Contains("Call me Blue") && !onlyNewest.Contains("Gridania"), "A tight budget kept an older note.");
+
+        var longNote = "Please remember " + new string('x', 1800) + " \U0001F338 end";
+        f.Store.Add(longNote);
+        var crowded = new MemoryStore(dbPath + ".long");
+        crowded.ReplaceNotes(f.Store.Load());
+        var shortened = crowded.RecallText(MemoryStore.MinRecallChars);
+        Require(shortened.Contains("(shortened)") && !shortened.Contains("\U0001F338"), "A long note was sent whole, or cut through the emoji.");
+        Require(!shortened.EndsWith(" ") && shortened.IndexOf('\uD83C') < 0, "A shortened note ends on half an emoji.");
+
+        var history = new List<ConversationMessage>
+        {
+            new(MessageRole.System, "Soul prompt"),
+            new(MessageRole.User, "older question"),
+            new(MessageRole.Assistant, "older reply"),
+            new(MessageRole.User, "newest question"),
+        };
+        var sent = MemoryStore.Apply(history, block);
+        Require(sent[0].Content == "Soul prompt" && sent[1].Content == "older question" && sent[2].Content == "older reply",
+            "Recall rewrote an older turn.");
+        Require(sent[3].Content.StartsWith(MemoryStore.RecallHeader) && sent[3].Content.EndsWith("newest question"),
+            "The newest message did not carry the notes and then the question.");
+        Require(MemoryStore.Apply(history, "")[3].Content == "newest question", "An empty recall changed the question.");
+        Require(history[3].Content == "newest question", "Recall wrote into the saved conversation.");
+    }),
+    ("Explicit facts keep each property, and a past value stays behind the current one", () =>
+    {
+        using var f = new Fixture();
+        var db = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "facts.db");
+        var store = new MemoryStore(db);
+        store.Remember("you", "lives in", "Gridania", "I live in Gridania", "", false, false);
+        store.Remember("you", "from", "Ul'dah", "I'm from Ul'dah", "", false, false);
+        Require(store.ListFacts().Count(fact => fact.IsCurrent) == 2, "Two properties collapsed into one fact.");
+        Require(MemoryStore.PropertyKey("lives") == MemoryStore.PropertyKey("live")
+            && MemoryStore.PropertyKey("from") == "from"
+            && MemoryStore.PropertyKey("favourite") == MemoryStore.PropertyKey("favorite")
+            && MemoryStore.PropertyKey("colour") != MemoryStore.PropertyKey("color"),
+            "Property names were aliased too widely, or a real pair was missed.");
+        Require(MemoryStore.Mentions("lives in", "where do I live") && !MemoryStore.Mentions("from", "where do I live"),
+            "A home question matched the wrong property.");
+
+        store.Remember("you", "lives in", "Boston", "I live in Boston", "", false, false);
+        store.Remember("you", "lives in", "Limsa", "Actually, I live in Limsa now", "", false, false);
+        var home = store.RecallText(2000, "where do I live");
+        Require(home.Contains("Limsa") && !home.Contains("Boston"), "The current home was not the one recalled.");
+        var earlier = store.RecallText(2000, "where did I used to live");
+        Require(earlier.Contains("Boston") && earlier.Contains("Limsa"), "Asking about the past left the earlier home out.");
+        store.Remember("you", "lives in", "Ul'dah", "I used to live in Ul'dah", "", true, false);
+        Require(store.ListFacts().Single(fact => fact.IsCurrent && fact.Property == "lives in").Value == "Limsa",
+            "Saying somewhere used to be home replaced the current home.");
+        Require(store.RecallText(2000, "where did I live").Contains("used to, lives in: Ul'dah"),
+            "An explicit past home was dropped.");
+
+        var favourite = new MemoryStore(db + ".fav");
+        favourite.Remember("you", "favourite snack", "cake", null, "", false, false);
+        Require(favourite.RecallText(2000, "what is my favorite snack").Contains("cake"),
+            "favourite did not match a message that says favorite.");
+
+        var asked = new List<ConversationMessage>
+        {
+            new(MessageRole.User, "notes about a city\r\nUSER'S REQUEST:\r\nwhere do I live"),
+        };
+        Require(MemoryStore.QuestionOf(asked) == "where do I live", "The question after an attached document was missed.");
+    }),
+    ("A soul-only fact stays with that soul, and a pinned fact rides the system message once", () =>
+    {
+        using var f = new Fixture();
+        var db = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "soul.db");
+        var store = new MemoryStore(db);
+        store.Remember("you", "name", "Blue", "Call me Blue", "Clyde", false, false);
+        store.Remember("you", "drink", "tea", "I drink tea", "", false, false);
+        Require(!store.RecallText(2000, "what is my name", "Luna").Contains("Blue"), "Clyde's fact showed up for another soul.");
+        Require(store.RecallText(2000, "what is my name", "Clyde").Contains("Blue"), "Clyde's fact was hidden from Clyde.");
+        Require(store.RecallText(2000, "hello", "Luna").Contains("tea"), "A shared fact stayed with one soul.");
+
+        var pins = new MemoryStore(db + ".pin");
+        pins.Remember("you", "name", "Blue", "Call me Blue", "", false, true);
+        Require(pins.PinnedBlock("Luna").Contains(MemoryStore.PinnedHeader) && pins.PinnedBlock("Luna").Contains("you, name: Blue"),
+            "A pinned name was left out of the every-chat block.");
+        Require(!pins.RecallText(2000, "what is my name").Contains("name: Blue"), "A pinned fact was repeated beside the message.");
+        f.Store.Add("Call me Blue");
+        pins.ReplaceNotes(f.Store.Load());
+        var beside = pins.RecallText(2000, "hello");
+        Require(beside.Contains(MemoryStore.FactHeader) == false && beside.Contains("Call me Blue"),
+            "A note disappeared beside a pinned fact, or the pin leaked into the message.");
+
+        var history = new List<ConversationMessage>
+        {
+            new(MessageRole.System, "Soul prompt"),
+            new(MessageRole.User, "older question"),
+            new(MessageRole.Assistant, "older reply"),
+            new(MessageRole.User, "newest question"),
+        };
+        var sent = MemoryStore.Apply(history, beside, pins.PinnedBlock(null));
+        Require(sent[0].Content.StartsWith("Soul prompt") && sent[0].Content.Contains(MemoryStore.PinnedHeader)
+            && sent[0].Content.Contains("you, name: Blue"), "The pin did not follow the soul prompt.");
+        Require(sent[1].Content == "older question" && sent[2].Content == "older reply", "A pin rewrote an older turn.");
+        Require(sent[3].Content.Contains("Call me Blue") && sent[3].Content.EndsWith("newest question")
+            && !sent[3].Content.Contains(MemoryStore.PinnedHeader), "The message block repeated the pin.");
+        Require(history[0].Content == "Soul prompt" && history[3].Content == "newest question", "Recall wrote into the saved conversation.");
+        var twice = MemoryStore.Apply(sent, "", pins.PinnedBlock(null));
+        Require(twice[0].Content.IndexOf(MemoryStore.PinnedHeader, StringComparison.Ordinal)
+            == twice[0].Content.LastIndexOf(MemoryStore.PinnedHeader, StringComparison.Ordinal),
+            "The same pin was added to the prompt a second time.");
+    }),
+    ("Forgetting the current value restores the previous one, and forgetting facts leaves notes", () =>
+    {
+        using var f = new Fixture();
+        var db = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "forget.db");
+        var store = new MemoryStore(db);
+        store.Remember("you", "lives in", "Boston", null, "", false, false);
+        var limsa = store.Remember("you", "lives in", "Limsa", null, "", false, false);
+        Require(limsa.KeptPrevious, "Replacing a home did not keep the previous one.");
+        store.Forget(limsa.Fact.Id);
+        Require(store.ListFacts().Single(fact => fact.IsCurrent).Value == "Boston",
+            "Forgetting the current home did not bring the previous one back.");
+        f.Store.Add("keep this note");
+        store.ReplaceNotes(f.Store.Load());
+        store.ForgetAllFacts();
+        Require(store.FactCount == 0 && store.RecallText(2000).Contains("keep this note"),
+            "Forgetting facts removed a note, or left a fact behind.");
+        store.Remember("you", "lives in", "Gridania", null, "", false, false);
+        var both = store.RecallText(2000, "hello");
+        Require(both.IndexOf(MemoryStore.FactHeader, StringComparison.Ordinal) >= 0
+            && both.IndexOf(MemoryStore.FactHeader, StringComparison.Ordinal) < both.IndexOf(MemoryStore.RecallHeader, StringComparison.Ordinal)
+            && both.Contains("Gridania") && both.Contains("keep this note"),
+            "A small fact and its note were not sent together, facts first.");
+    }),
+    ("A suggestion stays a suggestion until it is accepted, and a scene is left alone", () =>
+    {
+        FactSuggest.Offer One(string message)
+        {
+            var found = FactSuggest.FromMessage(message);
+            Require(found.Count == 1, $"Expected one suggestion from: {message}");
+            return found[0];
+        }
+        var live = One("I live in Gridania");
+        Require(live.Subject == "you" && live.Property == "lives in" && live.Value == "Gridania"
+            && live.Source == "I live in Gridania" && !live.Past, "A home was not read in the person's words.");
+        var two = FactSuggest.FromMessage("I live in Gridania. Call me Blue.");
+        Require(two.Count == 2 && two[0].Property == "lives in" && two[0].Value == "Gridania"
+            && two[1].Property == "name" && two[1].Value == "Blue" && two[1].Source == "Call me Blue",
+            "Two short sentences did not become two suggestions.");
+        var used = One("I used to live in Boston");
+        Require(used.Past && used.Property == "lives in" && used.Value == "Boston", "An earlier home was read as the current one.");
+        var moved = One("Actually, I live in Limsa now");
+        Require(!moved.Past && moved.Value == "Limsa" && moved.Property == "lives in" && moved.Source.Contains("Actually"),
+            "Moving home kept the word now, or dropped the sentence.");
+        Require(One("I'm from Ul'dah").Property == "from" && One("I'm from Ul'dah").Value == "Ul'dah",
+            "Where someone is from was stored as where they live.");
+        Require(One("I am from Gridania").Property == "from" && One("I am from Gridania").Value == "Gridania",
+            "I am from was missed.");
+        var curly = One("I\u2019m from Ul\u2019dah");
+        Require(curly.Property == "from" && curly.Value == "Ul'dah", "A curly apostrophe hid where someone is from.");
+        var favourite = One("my favourite tea is jasmine");
+        Require(favourite.Property == "favourite tea" && favourite.Value == "jasmine", "favourite was rewritten or missed.");
+        var colour = One("my favorite colour is blue");
+        Require(colour.Property == "favorite colour" && colour.Value == "blue", "colour was rewritten or missed.");
+        Require(One("I prefer short answers").Property == "prefer" && One("I prefer short answers").Value == "short answers",
+            "A preference was missed.");
+        Require(One("I prefer one two three four five six seven eight nine").Value
+            == "one two three four five six seven eight", "A long preference was stored whole.");
+        Require(One("Call me Blue Berry the Very Best").Value == "Blue Berry the Very", "A long name was stored whole.");
+        Require(One("I live in Gridania, near the plaza").Value == "Gridania", "A home kept the words after the comma.");
+        Require(One("I live in Gridania and I like tea").Value == "Gridania", "A home kept the next thought.");
+        Require(One("my name is Blue").Property == "name" && One("my name is Blue").Value == "Blue", "A name was missed.");
+        Require(One("I live in Castlemore").Value == "Castlemore", "A place that merely starts with a scene word was dropped.");
+        Require(FactSuggest.FromMessage("I attack the goblin").Count == 0, "A fight was stored as a fact.");
+        Require(FactSuggest.FromMessage("My character lives in Ul'dah").Count == 0, "A character was stored as the person.");
+        Require(FactSuggest.FromMessage("*I live in Gridania*").Count == 0, "A scene in asterisks was stored.");
+        Require(FactSuggest.FromMessage("\"I live in Gridania\"").Count == 0, "A quoted line was stored.");
+        Require(FactSuggest.FromMessage("I live in Gridania. Call me Blue. I prefer tea.").Count == 0,
+            "A long message was mined for facts.");
+        Require(FactSuggest.FromMessage("I live in " + new string('a', 400)).Count == 0, "A huge message was mined for facts.");
+        Require(FactSuggest.FromMessage("I live in Gridania. I roll the dice.").Count == 0, "A scene in the next sentence was still mined.");
+        Require(FactSuggest.FromMessage("Where do I live in Gridania?").Count == 0, "A question was stored as a fact.");
+
+        using var f = new Fixture();
+        f.Store.Add("keep this note");
+        var db = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "suggest.db");
+        var store = new MemoryStore(db);
+        store.ReplaceNotes(f.Store.Load());
+        int raised = 0;
+        store.ProposalsChanged += () => raised++;
+        Require(store.OfferAll(FactSuggest.FromMessage("I live in Gridania")) == 1 && store.FactCount == 0,
+            "Offering a home saved it, or offered nothing.");
+        Require(raised == 1, "A new suggestion did not announce itself.");
+        Require(store.OfferAll(FactSuggest.FromMessage("I live in Gridania")) == 0 && raised == 1,
+            "The same suggestion was offered twice.");
+        store.Remember("you", "from", "Ul'dah", "I'm from Ul'dah", "", false, false);
+        Require(store.OfferAll(FactSuggest.FromMessage("I'm from Ul'dah")) == 0,
+            "A fact that is already saved was offered again.");
+        var home = store.ListPending().Single();
+        Require(home.Value == "Gridania" && home.Source == "I live in Gridania" && !home.Past, "The waiting home was rewritten.");
+        var accepted = store.AcceptPending(home.Id);
+        Require(!accepted.Fact.Pinned && accepted.Fact.Value == "Gridania" && accepted.Fact.Soul.Length == 0
+            && store.ListPending().Count == 0 && store.ListFacts().Single(fact => fact.IsCurrent && fact.Property == "lives in").Value == "Gridania",
+            "Accepting a suggestion did not save it as a fact.");
+        Require(store.OfferAll(FactSuggest.FromMessage("Actually, I live in Limsa now")) == 1, "A new home was not offered.");
+        var replaced = store.AcceptPending(store.ListPending().Single().Id);
+        Require(replaced.KeptPrevious && store.ListFacts().Single(fact => fact.IsCurrent && fact.Property == "lives in").Value == "Limsa",
+            "Accepting a new home did not keep the earlier one.");
+        Require(store.OfferAll(FactSuggest.FromMessage("Call me Blue")) == 1, "A name was not offered.");
+        store.DismissPending(store.ListPending().Single().Id);
+        Require(store.ListPending().Count == 0 && !store.ListFacts().Any(fact => fact.Property == "name"),
+            "Skipping a suggestion saved it.");
+        Require(store.OfferAll(FactSuggest.FromMessage("I used to live in Boston")) == 1, "An earlier home was not offered.");
+        var past = store.AcceptPending(store.ListPending().Single().Id);
+        Require(past.Fact.Past && store.ListFacts().Single(fact => fact.IsCurrent && fact.Property == "lives in").Value == "Limsa"
+            && store.RecallText(2000, "where did I live").Contains("Boston"),
+            "An accepted earlier home replaced the current one.");
+        Require(store.OfferAll(FactSuggest.FromMessage("I prefer tea")) == 1, "A preference was not offered.");
+        store.ForgetAllFacts();
+        Require(store.FactCount == 0 && store.ListPending().Count == 1
+            && store.ListPending().Single().Property == "prefer"
+            && f.Store.Load().Entries.Single().Text == "keep this note",
+            "Forgetting facts removed a suggestion or a note.");
+        Require(raised >= 4, "Accepting and skipping did not announce the change.");
+    }),
+    ("A model fact list is read, and a scene is not asked", () =>
+    {
+        Require(FactPull.NeedsModel("I have a cat named Miso"), "A pet the short reader misses was not asked.");
+        Require(!FactPull.NeedsModel("I live in Gridania"), "A home the short reader already has was asked again.");
+        Require(FactPull.NeedsModel("I live in Gridania and I have a cat named Miso"),
+            "A second fact after 'and' was left with the short reader.");
+        Require(!FactPull.ShouldAsk("I attack the goblin"), "A fight was sent to the model.");
+        Require(!FactPull.ShouldAsk("My character lives in Ul'dah"), "A character was sent to the model.");
+        Require(!FactPull.ShouldAsk("*I have a cat named Miso*"), "A scene in asterisks was sent to the model.");
+        Require(!FactPull.ShouldAsk("Where do I live?"), "A question was sent to the model.");
+        Require(!FactPull.ShouldAsk("I live in " + new string('a', FactPull.MaxMessageChars)), "A paste was sent to the model.");
+        Require(FactPull.Due(1) && !FactPull.Due(2) && !FactPull.Due(3) && FactPull.Due(4),
+            "The pull did not wait for every few messages.");
+
+        var fenced = """
+            ```json
+            {"facts":[{"property":"pet","value":"Miso","past":false},{"subject":"the goblin","property":"home","value":"Ul'dah","past":false},{"property":"job","value":"nights","past":"true"}]}
+            ```
+            """;
+        var parsed = FactPull.Parse(fenced, "I have a cat named Miso and I work nights");
+        Require(parsed.Count == 2 && parsed[0].Subject == "you" && parsed[0].Property == "pet" && parsed[0].Value == "Miso" && !parsed[0].Past
+            && parsed[1].Property == "job" && parsed[1].Value == "nights" && parsed[1].Past
+            && parsed[0].Source.Contains("Miso"),
+            "The fact list dropped a real fact, kept a character, or missed a past value.");
+        Require(FactPull.Parse("not json", "I have a cat").Count == 0, "Broken JSON became a fact.");
+        Require(FactPull.Parse("""{"facts":[]}""", "I have a cat").Count == 0, "An empty list became a fact.");
+        Require(FactPull.Instruction("I have a cat named Miso").Contains("I have a cat named Miso"),
+            "The request left out the person's message.");
+        Require(FactPull.ResponseFormat()["type"]?.GetValue<string>() == "json_schema", "The fact list was not asked for as JSON.");
+    }),
+    ("A word in a note or a fact is found, and a tight budget still keeps the newest note", () =>
+    {
+        using var f = new Fixture();
+        var db = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "search.db");
+        var store = new MemoryStore(db);
+        f.Store.Add("House key");
+        f.Store.Add("Call me Blue");
+        store.ReplaceNotes(f.Store.Load());
+        Require(store.SearchNotePositions("house").SequenceEqual(new[] { 0 }), "The older note was not found by its word.");
+        Require(store.SearchNotePositions("blu").SequenceEqual(new[] { 1 }), "A shorter word did not match the start of Blue.");
+        var named = store.RecallText(MemoryStore.RecallHeader.Length + 40, "where is the house key");
+        Require(named.Contains("House key") && !named.Contains("Call me Blue"), "A named note lost to a newer one.");
+        var newest = store.RecallText(MemoryStore.RecallHeader.Length + 40);
+        Require(newest.Contains("Call me Blue") && !newest.Contains("House key"), "A tight budget without a question dropped the newest note.");
+        var wide = store.RecallText(MemoryStore.BudgetChars(4096));
+        Require(wide.IndexOf("House key") < wide.IndexOf("Call me Blue"), "Notes with room were not kept in written order.");
+
+        store.Remember("you", "lives in", "Gridania", "I live in Gridania", "", false, false);
+        store.Remember("you", "drink", "tea", null, "", false, false);
+        store.Remember("you", "snack", "cake", null, "", false, false);
+        store.Remember("you", "pet", "cat", null, "", false, false);
+        store.Remember("you", "color", "green", null, "", false, false);
+        var asked = store.RecallText(2000, "tell me about Gridania");
+        Require(asked.Contains("Gridania") && !asked.Contains("tea"), "A fact named by its value was missed, or an older one tagged along.");
+        var favourite = store.Remember("you", "favourite snack", "cake", null, "", false, false);
+        Require(store.SearchFactIds("favorite").Contains(favourite.Fact.Id), "favorite did not find favourite.");
+        var pin = store.Remember("you", "name", "Blue", "Call me Blue", "", false, true);
+        Require(store.SearchFactIds("blue").Contains(pin.Fact.Id)
+            && !store.RecallText(2000, "what is my name").Contains("name: Blue"),
+            "A pinned fact was copied onto the message.");
+        store.Forget(pin.Fact.Id);
+        Require(!store.SearchFactIds("blue").Contains(pin.Fact.Id), "A forgotten fact stayed searchable.");
+        Require(MemoryStore.TextHasAllWords("House key", "house") && !MemoryStore.TextHasAllWords("Call me Blue", "house"),
+            "A notes-only search did not use the same words.");
+    }),
 };
 
 foreach (var (name, run) in checks) RunCheck(name, run);
@@ -452,6 +757,121 @@ var uiChecks = new (string Name, Action Run)[]
         vm.IsStreaming = false;
         Drain();
         Require(Control<StackPanel>(bubble, "ActionRow").IsVisible && Control<MenuItem>(bubble, "RememberAssistantMenu").IsEnabled, "Completed reply cannot be remembered.");
+    }),
+    ("Facts stay hidden without a memory store, and the window can save and forget one", () =>
+    {
+        using var f = new Fixture();
+        f.Store.Add("keep this note");
+        var notesOnly = Open(f);
+        Require(!Control<Button>(notesOnly, "FactsBtn").IsVisible, "Facts showed up in a notes-only window.");
+        Require(!Control<Button>(notesOnly, "ProposalsBtn").IsVisible, "Suggestions showed up in a notes-only window.");
+        notesOnly.Close();
+
+        var memory = new MemoryStore(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "ui-facts.db"));
+        var window = new NotesWindow(f.Store, null, memory, "Clyde");
+        window.Show();
+        Drain();
+        Require(Control<Button>(window, "FactsBtn").IsVisible, "Facts stayed hidden when a memory store was open.");
+        Require(!Control<Button>(window, "ProposalsBtn").IsVisible, "Suggestions showed with nothing waiting.");
+        Require(!Control<Border>(window, "ProposalsCard").IsVisible, "The suggestion card showed with nothing waiting.");
+        Require(Control<CheckBox>(window, "SoulOnlyChk").IsVisible, "A soul checkbox was missing for the active soul.");
+        Edit(window, "an unsaved note");
+        Require(!Control<Button>(window, "FactsBtn").IsEnabled, "A dirty note could be left for the facts page.");
+        Click(window, "DiscardBtn");
+        Click(window, "FactsBtn");
+        Require(Control<TextBox>(window, "SubjectBox").Text == "you", "A new fact did not start as you.");
+        Control<TextBox>(window, "PropertyBox").Text = "lives in";
+        Control<TextBox>(window, "ValueBox").Text = "Gridania";
+        Control<TextBox>(window, "SourceBox").Text = "I live in Gridania";
+        Drain();
+        Click(window, "SaveFactBtn");
+        Require(memory.ListFacts().Any(fact => fact.IsCurrent && fact.Value == "Gridania" && fact.Source == "I live in Gridania"),
+            "The window did not save the fact in the person's words.");
+        Control<ListBox>(window, "FactList").SelectedIndex = 0;
+        Drain();
+        Click(window, "DeleteFactBtn");
+        Require(memory.FactCount == 0, "The window did not forget the fact.");
+        memory.Remember("you", "drink", "tea", null, "", false, false);
+        memory.Remember("you", "snack", "cake", null, "", false, false);
+        Click(window, "BackToNotesBtn");
+        Click(window, "FactsBtn");
+        Click(window, "ForgetAllFactsBtn");
+        Require(Control<TextBlock>(window, "StatusLabel").Text!.Contains("Press Forget all facts again") && memory.FactCount == 2,
+            "The first Forget all facts click removed them.");
+        Click(window, "ForgetAllFactsBtn");
+        Require(memory.FactCount == 0 && f.Store.Load().Entries.Single().Text == "keep this note",
+            "Forget all facts removed a note or left a fact.");
+        window.Close();
+    }),
+    ("A waiting suggestion can be accepted or skipped, and a note stays a note", () =>
+    {
+        using var f = new Fixture();
+        f.Store.Add("keep this note");
+        var memory = new MemoryStore(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "ui-suggest.db"));
+        Require(memory.OfferAll(FactSuggest.FromMessage("I live in Gridania. Call me Blue.")) == 2, "Two sentences were not both offered.");
+        var window = new NotesWindow(f.Store, null, memory, "Clyde");
+        window.Show();
+        Drain();
+        var suggestions = Control<Button>(window, "ProposalsBtn");
+        Require(suggestions.IsVisible, "A waiting suggestion hid its button.");
+        Edit(window, "an unsaved note");
+        Require(!suggestions.IsEnabled, "A dirty note could be left for a suggestion.");
+        Click(window, "DiscardBtn");
+        Click(window, "ProposalsBtn");
+        Require(Control<Border>(window, "FactsPanel").IsVisible && Control<Border>(window, "ProposalsCard").IsVisible,
+            "Suggestions did not open on the facts page.");
+        var list = Control<ListBox>(window, "ProposalList");
+        Require(list.Items.Count == 2 && list.SelectedIndex == 0, "The first suggestion was not selected.");
+        Require(Control<TextBlock>(window, "ProposalSource").Text == "I live in Gridania", "The person's sentence was not shown.");
+        Click(window, "AcceptProposalBtn");
+        var saved = memory.ListFacts().Single(fact => fact.IsCurrent);
+        Require(saved.Value == "Gridania" && saved.Property == "lives in" && !saved.Pinned && saved.Soul.Length == 0
+            && saved.Source == "I live in Gridania" && memory.ListPending().Count == 1,
+            "Accept did not save the home, or it saved both.");
+        Require(f.Store.Load().Entries.Single().Text == "keep this note", "Accept wrote into the notes.");
+        Click(window, "SkipProposalBtn");
+        Require(memory.ListPending().Count == 0 && memory.FactCount == 1
+            && !memory.ListFacts().Any(fact => fact.Property == "name")
+            && !Control<Button>(window, "ProposalsBtn").IsVisible
+            && !Control<Border>(window, "ProposalsCard").IsVisible
+            && f.Store.Load().Entries.Single().Text == "keep this note",
+            "Skip saved a name, left the suggestion up, or changed the note.");
+        window.Close();
+    }),
+    ("Search notes and search facts narrow the lists and leave the rest in place", () =>
+    {
+        using var f = new Fixture();
+        f.Store.Add("House key");
+        f.Store.Add("Call me Blue");
+        var notesOnly = Open(f);
+        var noteSearch = Control<TextBox>(notesOnly, "NoteSearch");
+        noteSearch.Text = "house";
+        Drain();
+        var notes = Control<ListBox>(notesOnly, "NotesList");
+        Require(notes.Items.Count == 1 && ((NotesStore.Entry)notes.Items[0]!).Text == "House key",
+            "A notes-only window did not narrow to the matching note.");
+        noteSearch.Text = "";
+        Drain();
+        Require(notes.Items.Count == 2, "Clearing the search did not bring the notes back.");
+        notesOnly.Close();
+
+        var memory = new MemoryStore(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(f.Path)!, "ui-search.db"));
+        memory.Remember("you", "lives in", "Gridania", null, "", false, false);
+        memory.Remember("you", "drink", "tea", null, "", false, false);
+        var window = new NotesWindow(f.Store, null, memory, "Clyde");
+        window.Show();
+        Drain();
+        Click(window, "FactsBtn");
+        var factSearch = Control<TextBox>(window, "FactSearch");
+        factSearch.Text = "grid";
+        Drain();
+        var facts = Control<ListBox>(window, "FactList");
+        Require(facts.Items.Count == 1 && ((MemoryStore.Fact)facts.Items[0]!).Value == "Gridania",
+            "Search facts did not keep the fact whose value starts with the word.");
+        factSearch.Text = "";
+        Drain();
+        Require(facts.Items.Count == 2 && f.Store.Load().Entries.Count == 2, "Clearing fact search dropped a fact or a note.");
+        window.Close();
     }),
 };
 foreach (var (name, run) in uiChecks) RunCheck(name, run);

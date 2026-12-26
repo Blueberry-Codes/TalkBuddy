@@ -28,6 +28,7 @@ public partial class MainWindow : Window
     private readonly ModelManager _models;
     private readonly ConversationStore _store;
     private readonly NotesStore _notes;
+    private readonly MemoryStore? _memory;
     /// <summary>The saved-memory store this window uses (an isolated one in tests); shared with chat bubbles.</summary>
     internal NotesStore Notes => _notes;
     private readonly Action _saveSettings;
@@ -56,7 +57,7 @@ public partial class MainWindow : Window
 
     public MainWindow(AppSettings settings, ILLMBackend? backend = null,
         ConversationStore? conversations = null, NotesStore? notes = null,
-        Action? saveSettings = null, bool initialize = true)
+        Action? saveSettings = null, bool initialize = true, MemoryStore? memory = null)
     {
         InitializeComponent();
 
@@ -65,6 +66,13 @@ public partial class MainWindow : Window
         _saveSettings = saveSettings ?? settings.Save;
         _store        = conversations ?? new ConversationStore();
         _notes        = notes ?? new NotesStore();
+        // Isolated checks pass initialize: false and no store, so they never open the real memory.db.
+        _memory       = memory ?? (initialize ? new MemoryStore() : null);
+        if (_memory is not null)
+        {
+            _notes.Changed += SyncMemoryFromNotes;
+            SyncMemoryFromNotes();
+        }
         _chat         = new ChatService();
         _souls        = new SoulManager();
         _backend      = backend ?? BackendFactory.Create(_settings);
@@ -836,7 +844,7 @@ public partial class MainWindow : Window
                 SetStatus("Memory has a note you haven't saved yet. Save or discard it, then choose Remember this again.");
             return;
         }
-        var win = new NotesWindow(_notes, draft);
+        var win = new NotesWindow(_notes, draft, _memory, _souls.Active?.Name);
         _memoryWin = win;
         win.Closed += (_, _) => { if (ReferenceEquals(_memoryWin, win)) _memoryWin = null; };
         Helpers.ToolWindows.Show(win, this);

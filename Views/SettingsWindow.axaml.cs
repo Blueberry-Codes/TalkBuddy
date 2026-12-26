@@ -108,6 +108,8 @@ public partial class SettingsWindow : Window
 
         ShowWelcomeChk.IsChecked  = _settings.ShowWelcomeOnLaunch;
         OfflineModeChk.IsChecked  = _settings.OfflineMode;
+        MemoryEnabledChk.IsChecked = _settings.MemoryEnabled;
+        MemorySuggestChk.IsChecked = _settings.MemorySuggest;
 
         // Agent tools
         ToolsEnabledChk.IsChecked  = _settings.ToolsEnabled;
@@ -478,6 +480,7 @@ public partial class SettingsWindow : Window
         _settings.PauseChatWhilePainting = _pauseModes[Math.Max(0, PauseChatCombo.SelectedIndex)];
         SaveVoiceValues();
         _settings.OfflineMode         = OfflineModeChk.IsChecked  == true;
+        ReadMemoryToggle();
 
         // Agent tools
         _settings.ToolsEnabled               = ToolsEnabledChk.IsChecked  == true;
@@ -504,6 +507,13 @@ public partial class SettingsWindow : Window
     }
 
     private void CancelBtn_Click(object? sender, RoutedEventArgs e) => Close(false);
+
+    /// <summary>Copies the memory switches onto the settings object. Does not write the settings file.</summary>
+    private void ReadMemoryToggle()
+    {
+        _settings.MemoryEnabled = MemoryEnabledChk.IsChecked == true;
+        _settings.MemorySuggest = MemorySuggestChk.IsChecked == true;
+    }
 
     // ── Image models folder browser ───────────────────────────────────────
 

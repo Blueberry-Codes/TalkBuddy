@@ -64,6 +64,7 @@ public partial class MainWindow
         _imageStudio?.RefreshChatAvailability();
         RefreshBubbleActions();
         ApplyPendingSettings();
+        if (!_deferFactOffer) FlushFactOffer();
     }
 
     private void DisposeImageStudioWhenIdle()

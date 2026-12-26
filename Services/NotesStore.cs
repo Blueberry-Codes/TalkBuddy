@@ -23,6 +23,9 @@ public sealed class NotesStore
     public sealed class ChangedException() : InvalidOperationException(
         "Your saved notes changed while this window was open. Reload notes to see the latest version. Your draft will be kept.");
 
+    /// <summary>Fires after a note is saved, edited, or deleted. Listeners run outside the file lock.</summary>
+    public event Action? Changed;
+
     public NotesStore(string? path = null)
     {
         _path = Path.GetFullPath(path ?? Path.Combine(
@@ -46,7 +49,7 @@ public sealed class NotesStore
     public Snapshot Add(string note)
     {
         note = NormalizeNote(note);
-        return WithLock(() =>
+        var snapshot = WithLock(() =>
         {
             var existing = ReadContent();
             var separator = existing.Length > 0 && !existing.EndsWith('\n') && !existing.EndsWith('\r')
@@ -56,6 +59,8 @@ public sealed class NotesStore
             WriteContent(content);
             return Parse(content);
         });
+        Changed?.Invoke();
+        return snapshot;
     }
 
     public Snapshot Update(Snapshot snapshot, Entry entry, string note)
@@ -64,7 +69,9 @@ public sealed class NotesStore
         RequireEntry(snapshot, entry);
         var content = snapshot.Content.Remove(entry.Offset, entry.Length)
             .Insert(entry.Offset, entry.Prefix + note);
-        return SaveChanges(snapshot, content);
+        var saved = SaveChanges(snapshot, content);
+        Changed?.Invoke();
+        return saved;
     }
 
     public Snapshot Delete(Snapshot snapshot, Entry entry)
@@ -74,7 +81,9 @@ public sealed class NotesStore
         var end = entry.Offset + length;
         if (end < snapshot.Content.Length && snapshot.Content[end] == '\r') { length++; end++; }
         if (end < snapshot.Content.Length && snapshot.Content[end] == '\n') length++;
-        return SaveChanges(snapshot, snapshot.Content.Remove(entry.Offset, length));
+        var saved = SaveChanges(snapshot, snapshot.Content.Remove(entry.Offset, length));
+        Changed?.Invoke();
+        return saved;
     }
 
     public static string NormalizeNote(string note)

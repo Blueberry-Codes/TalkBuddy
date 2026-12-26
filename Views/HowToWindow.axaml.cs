@@ -261,7 +261,13 @@ public partial class HowToWindow : Window
 
             All notes share 8,000 characters. The counter shows how much room is left for the note you're writing. Notes the model writes itself are kept short.
 
-            How TalkBuddy uses them: with Tools on and a workspace chosen, you can ask it to remember something or to read your notes. Notes are not added to every reply automatically. Viewing and editing notes yourself needs no model and no Tools.
+            Search notes sits above the list, and Search facts sits above the facts. The words you type find a saved note or fact that contains them. A shorter word matches the start of a longer one, so grid finds Gridania. When you ask in chat, a note that shares a word with the question comes along before the newest notes.
+
+            To save a fact, choose Facts. Write who it is about (it starts as "you"), what kind of fact it is, and the fact itself. You can keep their words too. "I live in Gridania" and "I'm from Ul'dah" stay as two facts. "This used to be true" keeps that value behind the current one. "Keep this in mind every chat" is for a name, or for how you like to be talked to. If a soul is active, you can keep a fact for that soul only. "Forget this fact" removes one, and the value it replaced becomes current again. "Forget all facts" asks you to press it again. Notes stay. "Remember this" still saves a note. A note stays a note.
+
+            Suggestions stay off until you turn on Suggest facts from what I say (Settings, Privacy and help). After a reply, TalkBuddy can offer a fact from your own words, such as where you live, where you are from, your name, or something you prefer. On a message that reader misses, the loaded chat model can be asked for a few more, every few of those messages. The reply is already on screen. A story, a scene, or a character's line is left alone. The offer waits in What I remember. Nothing is saved until you accept it. Skip drops it. Accept saves it the same way as a fact you write. Remember this still saves a note.
+
+            How TalkBuddy uses them: when Use what I remember is on (Settings, Privacy and help), saved notes and the facts that fit what you just asked go with your newest message. A few recently saved facts come along too. Facts you keep in mind every chat are added to the outgoing prompt. The soul's saved prompt is unchanged. Older values stay out until you ask about them, for example "where did I live." A fact kept for one soul is used only while that soul is talking. They stay on this computer. Turn the switch off and a chat leaves them out. With Tools on and a workspace chosen, you can still ask TalkBuddy to save a note or to read the notes. Viewing and editing needs no model and no Tools.
             """),
 
         ["Attaching Documents"] = new("Attaching Documents",

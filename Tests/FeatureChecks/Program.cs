@@ -5279,3 +5279,205 @@ sealed class SilentPlayer : NAudio.Wave.IWavePlayer
     public void Pause() => Stop();
     public void Dispose() => Stop();
 }
+Check("Settings keeps Use what I remember, and turning it off leaves the notes out of a reply", () =>
+{
+    var settings = new AppSettings { MemoryEnabled = true };
+    var win = new SettingsWindow(settings);
+    win.Show(); Drain();
+    Click(Find<AButton>(win, "NavPrivacy"));
+    var toggle = Find<ToggleSwitch>(win, "MemoryEnabledChk");
+    Require(Find<StackPanel>(win, "PrivacySection").IsVisible && toggle.IsChecked == true, "Use what I remember did not open on.");
+    toggle.IsChecked = false;
+    Invoke(win, "ReadMemoryToggle");
+    Require(!settings.MemoryEnabled, "Turning the switch off did not stick.");
+    win.Close();
+
+    using var fixture = new Fixture();
+    fixture.Notes.Add("Call me Blue");
+    var memory = new MemoryStore(System.IO.Path.Combine(fixture.Root, "memory.db"));
+    var on = new MainWindow(new AppSettings { MemoryEnabled = true, ContextAuto = true }, new ControlledBackend(),
+        fixture.Conversations, fixture.Notes, () => { }, initialize: false, memory);
+    var sent = (List<ConversationMessage>)Invoke(on, "WithMemory",
+        new List<ConversationMessage> { new(MessageRole.User, "hello") })!;
+    Require(sent[0].Content.Contains("Call me Blue") && sent[0].Content.EndsWith("hello"), "An on switch left the note out.");
+    on.Close();
+
+    var offSettings = new AppSettings { MemoryEnabled = false };
+    var off = new MainWindow(offSettings, new ControlledBackend(), fixture.Conversations, fixture.Notes, () => { }, initialize: false, memory);
+    var plain = (List<ConversationMessage>)Invoke(off, "WithMemory",
+        new List<ConversationMessage> { new(MessageRole.User, "hello") })!;
+    Require(plain[0].Content == "hello", "An off switch still attached the note.");
+    off.Close();
+
+    memory.Remember("you", "lives in", "Gridania", "I live in Gridania", "", false, false);
+    File.Delete(System.IO.Path.Combine(fixture.Root, "Notes.md"));
+    Directory.CreateDirectory(System.IO.Path.Combine(fixture.Root, "Notes.md"));
+    var broken = new MainWindow(new AppSettings { MemoryEnabled = true, ContextAuto = true }, new ControlledBackend(),
+        fixture.Conversations, fixture.Notes, () => { }, initialize: false, memory);
+    var still = (List<ConversationMessage>)Invoke(broken, "WithMemory",
+        new List<ConversationMessage> { new(MessageRole.User, "where do I live") })!;
+    Require(still[0].Content.Contains("Gridania") && still[0].Content.EndsWith("where do I live"),
+        "A notes problem dropped the saved fact.");
+    broken.Close();
+});
+Check("Suggest facts stays off until turned on, and a reply can offer one without saving it", () =>
+{
+    var fresh = JsonSerializer.Deserialize<AppSettings>("{}")!;
+    Require(fresh.MemoryEnabled && !fresh.MemorySuggest, "A missing suggest switch did not stay off.");
+    var settings = new AppSettings();
+    var setup = new SettingsWindow(settings);
+    setup.Show(); Drain();
+    Click(Find<AButton>(setup, "NavPrivacy"));
+    var suggest = Find<ToggleSwitch>(setup, "MemorySuggestChk");
+    var memoryToggle = Find<ToggleSwitch>(setup, "MemoryEnabledChk");
+    Require(Find<StackPanel>(setup, "PrivacySection").IsVisible && memoryToggle.IsChecked == true && suggest.IsChecked == false,
+        "Suggest facts did not open off, beside Use what I remember.");
+    suggest.IsChecked = true;
+    Invoke(setup, "ReadMemoryToggle");
+    Require(settings.MemorySuggest && settings.MemoryEnabled, "Turning suggestions on did not stick.");
+    setup.Close();
+
+    using var fixture = new Fixture();
+    var memory = new MemoryStore(System.IO.Path.Combine(fixture.Root, "memory.db"));
+    var chatSettings = new AppSettings { MemoryEnabled = true, MemorySuggest = true, ContextAuto = true, ShowWelcomeOnLaunch = false, OfflineMode = true };
+    var chat = new MainWindow(chatSettings, new ControlledBackend(), fixture.Conversations, fixture.Notes, () => { }, initialize: false, memory);
+    chat.Show(); Drain();
+    var status = Find<TextBlock>(chat, "StatusText");
+    var ready = status.Text;
+    Invoke(chat, "ShowFactWaiting", 0);
+    Require(status.Text == ready, "A count of zero changed the status.");
+
+    chatSettings.MemorySuggest = false;
+    Invoke(chat, "HoldFactCandidate", "Call me Blue");
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 0 && memory.FactCount == 0, "Suggestions ran while the switch was off.");
+    chatSettings.MemorySuggest = true;
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 0, "A dropped message was offered after the switch came back on.");
+
+    chatSettings.MemoryEnabled = false;
+    Invoke(chat, "HoldFactCandidate", "I live in Gridania");
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 0, "Suggestions ran while memory was off.");
+    chatSettings.MemoryEnabled = true;
+
+    var idle = typeof(MainWindow).GetField("_isIdle", BindingFlags.NonPublic | BindingFlags.Instance)!;
+    idle.SetValue(chat, false);
+    Invoke(chat, "HoldFactCandidate", "I live in Gridania");
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 0 && memory.FactCount == 0, "A busy chat still offered a fact.");
+    idle.SetValue(chat, true);
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 1 && memory.FactCount == 0
+        && memory.ListPending()[0].Value == "Gridania"
+        && status.Text == "A fact is waiting in What I remember. Nothing is saved until you accept it.",
+        "A quiet reply did not offer the home, or it saved the home.");
+
+    Invoke(chat, "HoldFactCandidate", "Call me Zee");
+    Invoke(chat, "HoldFactCandidate", (string?)null);
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 1, "A new message left the previous suggestion to be offered.");
+
+    Invoke(chat, "HoldFactCandidate", "I attack the goblin");
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 1 && memory.FactCount == 0, "A fight was offered as a fact.");
+
+    Invoke(chat, "HoldFactCandidate", "I live in Gridania. Call me Blue.");
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 2 && memory.FactCount == 0
+        && status.Text == "2 facts are waiting in What I remember. Nothing is saved until you accept them.",
+        "A second sentence was not offered, or a duplicate home was.");
+
+    status.Text = "Painted with Example. Click the picture to open it.";
+    Invoke(chat, "HoldFactCandidate", "I prefer tea");
+    Invoke(chat, "FlushFactOffer");
+    Require(memory.ListPending().Count == 3 && memory.FactCount == 0
+        && status.Text!.StartsWith("Painted with Example")
+        && status.Text.Contains("3 facts are waiting in What I remember"),
+        "The picture status lost its sentence, or the preference was saved immediately.");
+    chat.Close();
+
+    var pullBackend = new ControlledBackend { FactReply = """{"facts":[{"property":"pet","value":"Miso","past":false}]}""" };
+    var pullChat = new MainWindow(new AppSettings { MemoryEnabled = true, MemorySuggest = true, ContextAuto = true, ShowWelcomeOnLaunch = false, OfflineMode = true },
+        pullBackend, fixture.Conversations, fixture.Notes, () => { }, initialize: false, memory);
+    pullChat.Show(); Drain();
+    var pullStatus = Find<TextBlock>(pullChat, "StatusText");
+    var told = new List<ConversationMessage>
+    {
+        new(MessageRole.User, "I have a cat named Miso"),
+        new(MessageRole.Assistant, "Miso sounds lovely."),
+    };
+    Invoke(pullChat, "HoldFactCandidate", "I have a cat named Miso");
+    Invoke(pullChat, "NoteFactTurn", told);
+    Invoke(pullChat, "FlushFactOffer");
+    Pump((Task)Invoke(pullChat, "WhenFactPullDone")!);
+    Drain();
+    Require(pullBackend.FactPulls == 1 && pullBackend.LastFactHistory.Count == 2
+        && pullBackend.LastFactInstruction!.Contains("I have a cat named Miso")
+        && memory.FactCount == 0 && memory.ListPending().Count == 4
+        && memory.ListPending().Any(row => row.Property == "pet" && row.Value == "Miso")
+        && pullStatus.Text!.Contains("4 facts are waiting"),
+        "The model list was saved immediately, or the pet was not offered.");
+
+    Invoke(pullChat, "HoldFactCandidate", "I work nights");
+    Invoke(pullChat, "NoteFactTurn", told);
+    Invoke(pullChat, "FlushFactOffer");
+    Pump((Task)Invoke(pullChat, "WhenFactPullDone")!);
+    Drain();
+    Require(pullBackend.FactPulls == 1 && memory.ListPending().Count == 4, "The next message asked the model again.");
+
+    Invoke(pullChat, "HoldFactCandidate", "I drink tea every morning");
+    Invoke(pullChat, "NoteFactTurn", told);
+    Invoke(pullChat, "FlushFactOffer");
+    Invoke(pullChat, "HoldFactCandidate", "I have a dog named Ghost");
+    var gate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+    pullBackend.FactGate = gate;
+    pullBackend.FactReply = """{"facts":[{"property":"pet","value":"Ghost","past":false}]}""";
+    var dog = new List<ConversationMessage> { new(MessageRole.User, "I have a dog named Ghost") };
+    Invoke(pullChat, "NoteFactTurn", dog);
+    Invoke(pullChat, "FlushFactOffer");
+    Require(pullBackend.FactPulls == 2, "The fourth message did not ask the model.");
+    Invoke(pullChat, "HoldFactCandidate", (string?)null);
+    gate.TrySetResult(pullBackend.FactReply);
+    Pump((Task)Invoke(pullChat, "WhenFactPullDone")!);
+    Drain();
+    Require(memory.ListPending().Count == 4 && !memory.ListPending().Any(row => row.Value == "Ghost"),
+        "A pull stopped for the next turn still offered its fact.");
+    pullChat.Close();
+
+    var lateGate = new TaskCompletionSource<string?>(TaskCreationOptions.RunContinuationsAsynchronously);
+    var lateBackend = new ControlledBackend { FactGate = lateGate };
+    var lateChat = new MainWindow(new AppSettings { MemoryEnabled = true, MemorySuggest = true, ContextAuto = true, ShowWelcomeOnLaunch = false, OfflineMode = true },
+        lateBackend, fixture.Conversations, fixture.Notes, () => { }, initialize: false, memory);
+    lateChat.Show(); Drain();
+    var lateStatus = Find<TextBlock>(lateChat, "StatusText");
+    var busyLine = lateStatus.Text;
+    Invoke(lateChat, "HoldFactCandidate", "I keep a bird named Pip");
+    Invoke(lateChat, "NoteFactTurn", new List<ConversationMessage> { new(MessageRole.User, "I keep a bird named Pip") });
+    Invoke(lateChat, "FlushFactOffer");
+    Require(lateBackend.FactPulls == 1, "A new chat did not ask the model about a pet it cannot read.");
+    idle.SetValue(lateChat, false);
+    lateGate.TrySetResult("""{"facts":[{"property":"pet","value":"Pip","past":false}]}""");
+    Pump((Task)Invoke(lateChat, "WhenFactPullDone")!);
+    Drain();
+    Require(memory.FactCount == 0 && memory.ListPending().Any(row => row.Value == "Pip") && lateStatus.Text == busyLine,
+        "A fact that arrived while chat was busy was dropped, saved on its own, or replaced the status line.");
+    idle.SetValue(lateChat, true);
+    Invoke(lateChat, "FlushFactOffer");
+    Drain();
+    Require(lateStatus.Text!.Contains("waiting in What I remember"), "The waiting line never appeared once chat was free.");
+    lateChat.Close();
+});
+    public string? FactReply { get; set; }
+    public TaskCompletionSource<string?>? FactGate { get; set; }
+    public int FactPulls { get; private set; }
+    public string? LastFactInstruction { get; private set; }
+    public IReadOnlyList<ConversationMessage> LastFactHistory { get; private set; } = [];
+    public async Task<string?> PullFactsAsync(IReadOnlyList<ConversationMessage> history, string instruction, CancellationToken ct)
+    {
+        FactPulls++;
+        LastFactInstruction = instruction;
+        LastFactHistory = history.ToList();
+        if (FactGate is { } gate) return await gate.Task.WaitAsync(ct);
+        return FactReply;
+    }

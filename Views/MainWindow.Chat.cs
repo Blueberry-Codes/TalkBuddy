@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Avalonia.Interactivity;
 using Avalonia.Threading;
+using Microsoft.Data.Sqlite;
 using TalkBuddy.Backends;
 using TalkBuddy.Models;
 using TalkBuddy.Services;
@@ -18,6 +19,37 @@ public partial class MainWindow
     {
         var t = text?.Trim() ?? "";
         return TypedCommands.Contains(t, StringComparer.OrdinalIgnoreCase) || IsPictureCommand(t, out _);
+    }
+
+    private void SyncMemoryFromNotes()
+    {
+        if (_memory is null) return;
+        try { _memory.TryReplaceNotes(_notes.Load()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+    }
+
+    /// <summary>
+    /// Saved notes and the facts that fit this message go on the newest message when memory is on.
+    /// Pinned facts go on the outgoing system message. A problem reading notes still sends facts.
+    /// A problem reading memory leaves the reply to go out without it. Automatic context uses the small end of the budget.
+    /// </summary>
+    internal List<ConversationMessage> WithMemory(List<ConversationMessage> history)
+    {
+        if (!_settings.MemoryEnabled || _memory is null) return history;
+        try { _memory.TryReplaceNotes(_notes.Load()); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        try
+        {
+            int tokens = _settings.ContextAuto ? 4096 : (int)_settings.ContextSize;
+            var soul = _souls.Active?.Name;
+            var question = MemoryStore.QuestionOf(history);
+            var recall = _memory.RecallText(MemoryStore.BudgetChars(tokens), question, soul);
+            return MemoryStore.Apply(history, recall, _memory.PinnedBlock(soul));
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or SqliteException)
+        {
+            return history;
+        }
     }
 
     /// <summary>Runs a menu command typed in full, like clicking its row in the "/" menu. True when one ran.</summary>
@@ -64,6 +96,7 @@ public partial class MainWindow
         // The "/" menu's commands typed in full ("/new", "/soul"...) run instead of going to the model
         if (textOverride is null && RunTypedCommand(text)) return;
         if (!CanStartTurn) return;
+        StopFactPull();
 
         if (_backend is ILocalModelBackend llmReload && !llmReload.IsModelLoaded)
         {
@@ -134,6 +167,7 @@ public partial class MainWindow
                 if (last.IsUser) break;
             }
         }
+        HoldFactCandidate(null);
         if (textOverride is null) InputBox.Clear();
         var pictures = textOverride is null ? TakePendingPictures() : keptPictures;
         _isIdle = false; _userScrolled = false; _wasStopped = false;
@@ -149,7 +183,7 @@ public partial class MainWindow
         var cancellation = new CancellationTokenSource();
         _cts = cancellation;
         var ct = cancellation.Token;
-        var history = Documents.BuildHistory(_chat.GetInferenceHistory());
+        var history = WithMemory(Documents.BuildHistory(_chat.GetInferenceHistory()));
         var tokens = new StreamingTextBuffer();
         var clock = Stopwatch.StartNew();
         var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(50) };
@@ -215,6 +249,7 @@ public partial class MainWindow
 
         Func<Task> run;
         Action detach;
+        bool directFacts = false;   // a plain engine reply: a fact pull may continue this same conversation
         var think = ThinkThisTurn;   // the composer's "think" chip (the classic engine always thinks)
         // The painting tool, when the soul may paint this turn (0 = not offered; the classic engine's runner can't)
         int paintWords = 0;
@@ -255,6 +290,7 @@ public partial class MainWindow
         }
         else
         {
+            directFacts = true;
             var backend = _backend;
             backend.OnToken += OnToken; backend.OnComplete += OnComplete; backend.OnError += OnError; backend.OnThinkingComplete += OnThinking;
             run = think ? () => backend.SendAsync(history, ct) : () => backend.SendWithoutThinkingAsync(history, ct);
@@ -309,6 +345,7 @@ public partial class MainWindow
                     if (speech is not null) StopSpeaking();
                     _isIdle = true;
                     SetSendingState(false);
+                    HoldFactCandidate(text);
                     StartSoulPainting(paint!);
                     return;
                 }
@@ -334,7 +371,23 @@ public partial class MainWindow
                 SaveChatTurn();
                 SelectCurrentInSidebar(); ScrollToBottom();
                 if (failure is not null) SetStatus(stopped ? "Reply stopped. Retry is available below your message." : "No completed reply. Retry is available below your message.");
-                else if (paints) StartSoulPainting(paint!);
+                else if (paints)
+                {
+                    HoldFactCandidate(text);
+                    StartSoulPainting(paint!);
+                }
+                else if (!stopped)
+                {
+                    HoldFactCandidate(text);
+                    if (directFacts)
+                    {
+                        var continued = history.ToList();
+                        if (!string.IsNullOrWhiteSpace(bubble.Content))
+                            continued.Add(new ConversationMessage(MessageRole.Assistant, bubble.Content));
+                        NoteFactTurn(continued);
+                    }
+                    FlushFactOffer();
+                }
                 // Hands-free: listen again once the reply has been read aloud (a failed reply ends the conversation)
                 if (failure is not null && !stopped) EndHandsFree(null);
                 else ContinueHandsFree();

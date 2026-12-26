@@ -31,6 +31,9 @@ MIT licence (text in section 4)
     https://github.com/dotnet/runtime
     Its own third-party notices:
     https://github.com/dotnet/runtime/blob/main/THIRD-PARTY-NOTICES.TXT
+  Microsoft.Data.Sqlite 10.0 (the saved-memory database)
+    Copyright (c) .NET Foundation and Contributors
+    https://github.com/dotnet/runtime
   CommunityToolkit.HighPerformance 8.4    Copyright (c) .NET Foundation and Contributors
     https://github.com/CommunityToolkit/dotnet
   JetBrains.Annotations 2025.2    Copyright (c) 2016-2025 JetBrains s.r.o.
@@ -81,6 +84,9 @@ Apache License 2.0 (text in Licenses\Apache-2.0.txt)
 
   PdfPig 0.1.16    Copyright (c) UglyToad and the PdfPig contributors
     https://github.com/UglyToad/PdfPig
+  SQLitePCLRaw.bundle_e_sqlite3 3.0.5    Copyright (c) 2014-2026 SourceGear
+    https://github.com/ericsink/SQLitePCL.raw
+    The SQLite engine it carries is in the public domain: https://sqlite.org/copyright.html
   MisakiSharp 2.2.0    Copyright (c) Lyrcaxis
     https://github.com/Lyrcaxis/MisakiSharp
   NumSharp 0.30.0    Copyright (c) 2021 SciSharp STACK Team

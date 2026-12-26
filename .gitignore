@@ -35,6 +35,7 @@ obj/
 
 # Private planning and test notes
 ROADMAP*.md
+DEVJOURNAL.md
 Tests/*CHECKLIST*.md
 SoulForge/gallery.md
 

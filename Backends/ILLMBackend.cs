@@ -46,4 +46,12 @@ public interface ILLMBackend
 
     /// <summary>Gets the model ready to look at pictures before a turn that has some (the built-in engine starts its vision file once).</summary>
     Task PrepareForPicturesAsync(Action<string>? status, CancellationToken ct) => Task.CompletedTask;
+
+    /// <summary>
+    /// A short fact list for a message the short reader missed. The built-in engine sends it as one more turn on
+    /// <paramref name="history"/>, so the cached conversation stays. Other backends do nothing. Cancellation returns
+    /// without a list. Never reports through the chat events.
+    /// </summary>
+    Task<string?> PullFactsAsync(IReadOnlyList<ConversationMessage> history, string instruction, CancellationToken ct)
+        => Task.FromResult<string?>(null);
 }

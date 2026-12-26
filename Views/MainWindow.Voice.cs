@@ -72,6 +72,7 @@ public partial class MainWindow
     {
         if (!speaking) SetSpeakingBubble(null);
         if (!speaking && _isIdle) ContinueHandsFree();
+        if (!speaking) FlushFactOffer();
         // The orb speaks along while nothing else is going on.
         if (_isIdle && _voiceIn?.IsRecording != true)
             SetPresenceMood(speaking ? Controls.OrbMood.Speaking : Controls.OrbMood.Idle);
@@ -149,6 +150,7 @@ public partial class MainWindow
         MicBtn.IsEnabled = false;
         SetStatus("Writing down what you said…");
         bool listenAgain = false;
+        bool sent = false;
         try
         {
             var heard = await VoiceIn.TranscribeAsync(samples, model);
@@ -163,7 +165,11 @@ public partial class MainWindow
             InputBox.Text = draft.Length > 0 ? draft + " " + heard : heard;
             InputBox.CaretIndex = InputBox.Text.Length;
             InputBox.Focus();
-            if ((send ?? _settings.SendAfterSpeaking) && CanStartTurn) SendMessage();
+            if ((send ?? _settings.SendAfterSpeaking) && CanStartTurn)
+            {
+                SendMessage();
+                sent = true;
+            }
             else
             {
                 EndHandsFree(null);
@@ -175,6 +181,7 @@ public partial class MainWindow
         {
             _transcribing = false;
             MicBtn.IsEnabled = true;
+            if (!sent) FlushFactOffer();
             if (listenAgain) ListenForTurn();
         }
     }

@@ -125,6 +125,10 @@ public class AppSettings
     public bool   JournalOpen           { get; set; } = true;   // Hearth: full journal (true) or the slim dot rail (false)
     public bool   GentleAnimations      { get; set; } = true;   // breathing orb and fades; off = still, for motion sensitivity
     public bool   OfflineMode           { get; set; } = false;
+    /// <summary>Saved notes go with the newest message. Off: a chat leaves them out. The notes stay on disk either way.</summary>
+    public bool   MemoryEnabled         { get; set; } = true;
+    /// <summary>After a reply, offer a fact from the person's own words. Off until they turn it on. Nothing is saved until they accept it.</summary>
+    public bool   MemorySuggest         { get; set; } = false;
     // The composer's "think" chip: a thinking model thinks before answering (true) or answers right away (false)
     public bool   ChatThinking          { get; set; } = true;
     // Asked in chat ("draw me a lighthouse"), a soul can paint with the picture model (the painting tool; /picture always works)

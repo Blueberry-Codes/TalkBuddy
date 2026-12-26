@@ -67,6 +67,7 @@ public partial class MainWindow
                 if (last.IsUser) break;
             }
         }
+        HoldFactCandidate(null);
         if (fromComposer) InputBox.Clear();
         _chat.AddUserMessage(typed);
         _bobbles.Add(new ChatBubbleVM { Role = MessageRole.User, Content = typed, Arrives = true });
@@ -229,19 +230,28 @@ public partial class MainWindow
             bubble.IsStopped = stopped;
             _chat.AddAssistantMessage("", stopped, message);
         }
-        _isIdle = true;
-        SetSendingState(false);
-        SaveChatTurn();
-        SelectCurrentInSidebar(); ScrollToBottom();
-        if (savedPath is not null) SetStatus($"Painted with {Path.GetFileNameWithoutExtension(modelPath)}. Click the picture to open it; it's also in the Lightbox album.");
-        if (pausedChat)
+        _deferFactOffer = true;
+        try
         {
-            // Hand the card back: stop the picture engine first, then bring the chat model back.
-            service.ReleaseEngine();
-            await ResumeChatModelAsync();
+            _isIdle = true;
+            SetSendingState(false);
+            SaveChatTurn();
+            SelectCurrentInSidebar(); ScrollToBottom();
+            if (savedPath is not null) SetStatus($"Painted with {Path.GetFileNameWithoutExtension(modelPath)}. Click the picture to open it; it's also in the Lightbox album.");
+            if (pausedChat)
+            {
+                // Hand the card back: stop the picture engine first, then bring the chat model back.
+                service.ReleaseEngine();
+                await ResumeChatModelAsync();
+            }
+            if (savedPath is null && !stopped) EndHandsFree(null);
+            else ContinueHandsFree();   // hands-free: the next turn, once the chat model is back
         }
-        if (savedPath is null && !stopped) EndHandsFree(null);
-        else ContinueHandsFree();   // hands-free: the next turn, once the chat model is back
+        finally
+        {
+            _deferFactOffer = false;
+            FlushFactOffer();
+        }
     }
 
     // Words that ask for a picture. Without the file tools on, the painting tool is offered only when a message uses one,

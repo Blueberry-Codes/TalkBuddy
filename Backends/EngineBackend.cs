@@ -260,6 +260,67 @@ public sealed class EngineBackend : ILocalModelBackend
         }
     }
 
+    /// <summary>
+    /// One short fact list, after the reply. The instruction is one more user turn on <paramref name="history"/>,
+    /// with <c>cache_prompt</c> still on, so the engine keeps the conversation and only reads the new turn.
+    /// Thinking stays off. A build that refuses the schema is asked once without it. Chat events stay quiet.
+    /// </summary>
+    public async Task<string?> PullFactsAsync(IReadOnlyList<ConversationMessage> history, string instruction, CancellationToken ct)
+    {
+        if (!_host.IsRunning || history is null || history.Count == 0 || string.IsNullOrWhiteSpace(instruction))
+            return null;
+        var messages = new List<ConversationMessage>(history.Count + 1);
+        messages.AddRange(history);
+        messages.Add(new ConversationMessage(MessageRole.User, instruction));
+        bool vision = _host.ProjectorPath is not null;
+        try
+        {
+            var first = await PostFactsAsync(messages, vision, withSchema: true, ct);
+            if (first.SchemaRefused)
+                first = await PostFactsAsync(messages, vision, withSchema: false, ct);
+            return first.Content;
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception) { return null; }
+    }
+
+    private readonly record struct FactPost(string? Content, bool SchemaRefused);
+
+    private async Task<FactPost> PostFactsAsync(List<ConversationMessage> messages, bool vision, bool withSchema, CancellationToken ct)
+    {
+        var body = RequestBody(messages, _settings.RepeatPenalty, think: false, vision);
+        body["stream"] = false;
+        body["max_tokens"] = FactPull.MaxTokens;
+        if (withSchema) body["response_format"] = FactPull.ResponseFormat();
+        using var req = new HttpRequestMessage(HttpMethod.Post, _host.BaseUrl + "/v1/chat/completions")
+        {
+            Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json"),
+        };
+        req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _host.ApiKey);
+        using var resp = await Http.SendAsync(req, ct);
+        if (withSchema && resp.StatusCode == System.Net.HttpStatusCode.BadRequest)
+            return new FactPost(null, true);
+        if (!resp.IsSuccessStatusCode) return default;
+        return new FactPost(ReadFactContent(await resp.Content.ReadAsStringAsync(ct)), false);
+    }
+
+    /// <summary>The answer text of one non-streaming chat response, or null when the body is not that shape.</summary>
+    private static string? ReadFactContent(string text)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(text);
+            if (!doc.RootElement.TryGetProperty("choices", out var choices) || choices.GetArrayLength() == 0)
+                return null;
+            if (!choices[0].TryGetProperty("message", out var message)) return null;
+            if (!message.TryGetProperty("content", out var content) || content.ValueKind != JsonValueKind.String)
+                return null;
+            var value = content.GetString();
+            return string.IsNullOrWhiteSpace(value) ? null : value;
+        }
+        catch (JsonException) { return null; }
+    }
+
     private static string Trim(string s) => s.Length > 300 ? s[..300] + "…" : s;
 
     private static string FormatSize(long bytes) =>

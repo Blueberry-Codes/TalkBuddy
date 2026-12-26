@@ -599,6 +599,26 @@
                     <Border Classes="card">
                         <Grid ColumnDefinitions="*,Auto">
                             <StackPanel>
+                                <TextBlock Text="Use what I remember" Classes="title"/>
+                                <TextBlock Text="Saved notes go with your newest message. They stay on this computer." Classes="desc"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="MemoryEnabledChk" Grid.Column="1"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
+                                <TextBlock Text="Suggest facts from what I say" Classes="title"/>
+                                <TextBlock Text="After a reply, TalkBuddy can offer a fact from your own words. Nothing is saved until you accept it in What I remember. This stays off until you turn it on." Classes="desc"/>
+                            </StackPanel>
+                            <ToggleSwitch x:Name="MemorySuggestChk" Grid.Column="1"/>
+                        </Grid>
+                    </Border>
+
+                    <Border Classes="card">
+                        <Grid ColumnDefinitions="*,Auto">
+                            <StackPanel>
                                 <TextBlock Text="Health check" Classes="title"/>
                                 <TextBlock Text="Checks that TalkBuddy can find your models and everything else it needs, and says how to fix anything missing." Classes="desc"/>
                             </StackPanel>
