@@ -245,10 +245,10 @@ public partial class ImageGenWindow : Window
                 if (ev.Source is Avalonia.Visual v && (IsWithin(v, ModelPickerBtn) || IsWithin(v, AddModelBtn)))
                     PaintingPopup.IsOpen = false;
             }, Avalonia.Interactivity.RoutingStrategies.Bubble, handledEventsToo: true);
-        // Back from the online helper after a Get it: pick up the downloaded helper file
-        Activated += (_, _) => PickUpDownloadedHelperFiles();
+        // Back from the online helper after a Get it: pick up the downloaded helper file, and follow a new picture engine.
+        Activated += (_, _) => { PickUpDownloadedHelperFiles(); WatchEngineBuild(); };
         // The Get it buttons depend on what the main window set after construction
-        Opened += (_, _) => UpdateModelRequirements();
+        Opened += (_, _) => { _engineBuildSeen = PictureEngineHost.CurrentBuild(); UpdateModelRequirements(); };
         ScanModels();
         // Restore last selected image model
         if (!string.IsNullOrEmpty(_settings.LastImageModelName) &&

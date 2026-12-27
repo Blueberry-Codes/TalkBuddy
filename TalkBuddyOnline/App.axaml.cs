@@ -26,6 +26,7 @@ public class App : Application
             // Its Lightbox and Video Studio "Get it" buttons open a downloader per helper file, ready to go.
             var (helpers, forModel) = HelperFiles.FromArgs(desktop.Args);
             var beside = HelperFiles.BesideFromArgs(desktop.Args);   // a picture reader's chat model
+            var pictureEngine = HelperFiles.PictureEngineFromArgs(desktop.Args);
             if (helpers.Count > 0)
             {
                 // The app stays open while any of these windows is (it closes with the last one)
@@ -36,6 +37,8 @@ public class App : Application
                     if (i == 0) desktop.MainWindow = win;
                 }
             }
+            else if (pictureEngine is not null)
+                desktop.MainWindow = new MainWindow(pictureEngine);
             else
                 desktop.MainWindow = starter ? new StarterWindow() : new MainWindow();
             // llama-server was started by this app, so stop it when the app exits

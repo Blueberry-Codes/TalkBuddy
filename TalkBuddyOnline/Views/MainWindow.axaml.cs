@@ -11,10 +11,18 @@ public partial class MainWindow : Window
 {
     private SharedSettings _settings;
 
-    public MainWindow()
+    public MainWindow(string? pictureEngineFor = null)
     {
         InitializeComponent();
         _settings = SharedSettings.Load();
+        if (pictureEngineFor is not null)
+        {
+            PictureEngineReason.IsVisible = true;
+            PictureEngineReason.Text = pictureEngineFor.Length == 0
+                ? "TalkBuddy asked about the picture engine. Press Check for newer when you want one. Nothing downloads until then."
+                : $"{pictureEngineFor} needs a newer picture engine than the one TalkBuddy is using. Press Check for newer when you want one. Nothing downloads until then.";
+            Opened += (_, _) => PictureEngineCard.BringIntoView();
+        }
 
         var appData      = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);
         var settingsPath = Path.Combine(appData, "TalkBuddy", "settings.json");
@@ -82,6 +90,13 @@ public partial class MainWindow : Window
 
     private async void PictureEngineBtn_Click(object? sender, RoutedEventArgs e)
     {
+        // The same switch as TalkBuddy's "Stay completely offline": a helper that is already open still waits.
+        if (SharedSettings.Load().OfflineMode)
+        {
+            PictureEngineLog.IsVisible = true;
+            PictureEngineLog.Text = "TalkBuddy is set to stay completely offline, so this download waits. Turn that off in TalkBuddy's settings when you want a picture engine.";
+            return;
+        }
         PictureEngineBtn.IsEnabled = false;
         PictureEngineProgress.IsVisible = true;
         PictureEngineLog.IsVisible = true;

@@ -1044,7 +1044,8 @@ public class ImageGenService : IDisposable
         || _loadedClipLPath != ClipLPath || _loadedClipGPath != ClipGPath
         || _loadedT5xxlPath != T5xxlPath || _loadedLlmPath != LlmPath
         || _loadedControlNetPath != ControlNetModelPath
-        || (UseEngine && (_loadedTokenizerPath != TokenizerPathFor(fullPath) || _loadedExtras != EngineExtras(fullPath).ToString()));
+        || (UseEngine && (_loadedTokenizerPath != TokenizerPathFor(fullPath) || _loadedExtras != EngineExtras(fullPath).ToString()))
+        || (UseEngine && _engine?.ServerReplaced() == true);
 
     /// <summary>Clears the crash flag on a deliberate app exit (a native call may still be running then).</summary>
     public static void ClearCrashFlag() => DeleteCrashFlag();

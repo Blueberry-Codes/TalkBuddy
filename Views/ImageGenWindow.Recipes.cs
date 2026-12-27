@@ -35,6 +35,16 @@ public partial class ImageGenWindow
     /// <summary>True while "Get it" buttons may show: online features on and the helper installed.</summary>
     public Func<bool>? CanGetHelperFiles { get; set; }
 
+    /// <summary>
+    /// Asks the online helper to open on its Picture engine card. The string is the family that needs it
+    /// ("" when there isn't one). TalkBuddy itself never downloads. The main window sets this, and only calls
+    /// the helper while online features are on.
+    /// </summary>
+    public Action<string>? CheckPictureEngineRequested { get; set; }
+
+    /// <summary>The picture-engine build last shown on this Lightbox, so coming back from the helper can refresh the note.</summary>
+    private int _engineBuildSeen = -1;
+
     /// <summary>Set after "Get it": the folders are looked at again when this window comes back to the front.</summary>
     private bool _awaitingHelperFiles;
 
@@ -94,6 +104,7 @@ public partial class ImageGenWindow
     /// </summary>
     private void UpdateModelRequirements()
     {
+        if (CheckEngineBtn is not null) CheckEngineBtn.IsVisible = false;
         UpdateEditHint();   // the Describe a Change note depends on the selected model
         UpdatePromptStyleChip();   // and so does what it reads (tags or words)
         ModelReqRows.Children.Clear();
@@ -117,10 +128,11 @@ public partial class ImageGenWindow
         }
 
         var info = _imgGen.InspectModel(path);
+        var notice = _imgGen.UseEngine ? PictureEngineHost.NoticeFor(info) : null;
         // Families that came after the classic engine's last update: only the built-in picture engine knows them
         var engineNote = info.EngineOnly && !_imgGen.UseEngine
             ? $"Note: {info.FamilyName} needs the built-in picture engine. The classic engine is on in Settings > Pictures, and it doesn't know this kind of model."
-            : _imgGen.UseEngine ? PictureEngineHost.TooOldFor(info) : null;
+            : notice?.Text;
         if (!info.IsDiffusionOnly)
         {
             ModelReqLabel.Text = (info.Arch == ModelArch.HiDreamO1
@@ -130,6 +142,7 @@ public partial class ImageGenWindow
                     ? " Note: it's a v-prediction model (like NoobAI v-pred), which only the built-in picture engine can paint with. The classic engine is on in Settings > Pictures, and its pictures would come out grey or burnt."
                     : "")
                 + (engineNote is null ? "" : $"\n{engineNote}");
+            OfferPictureEngine(notice);
             return;
         }
         // Ideogram 4's second file can't paint by itself: the main file uses it
@@ -157,6 +170,35 @@ public partial class ImageGenWindow
             lines.Add("Note: the classic engine's GGUF support is experimental. If it won't load, use the model's .safetensors version, or the built-in picture engine.");
         ModelReqLabel.Text = string.Join("\n", lines);
         RenderNeedRows(rows, Path.GetFileNameWithoutExtension(_selectedModelFile));
+        OfferPictureEngine(notice);
+    }
+
+    /// <summary>The Picture engine button, only while online features are on. The note itself never names the helper.</summary>
+    private void OfferPictureEngine(PictureEngineHost.EngineNotice? notice)
+    {
+        if (CheckEngineBtn is null) return;
+        CheckEngineBtn.IsVisible = notice is not null && CheckPictureEngineRequested is not null && CanGetHelperFiles?.Invoke() == true;
+    }
+
+    private void CheckEngineBtn_Click(object? sender, RoutedEventArgs e)
+    {
+        if (CanGetHelperFiles?.Invoke() != true || CheckPictureEngineRequested is null) return;
+        var family = "";
+        if (SelectedImageModelPath() is { } path && File.Exists(path)) family = _imgGen.InspectModel(path).FamilyName;
+        CheckPictureEngineRequested(family);
+        ImgStatus.Text = "The online helper is open on the Picture engine card. Nothing downloads until you press Check for newer there. The next picture uses a new engine.";
+    }
+
+    /// <summary>After the helper installs an engine, the note follows the build the next picture will actually run.</summary>
+    internal void WatchEngineBuild()
+    {
+        int build = PictureEngineHost.CurrentBuild();
+        if (build == _engineBuildSeen || _busy) return;
+        int previous = _engineBuildSeen;
+        _engineBuildSeen = build;
+        UpdateModelRequirements();
+        if (build > previous && previous >= 0)
+            ImgStatus.Text = "A newer picture engine is in. The next picture uses it.";
     }
 
     private string SlotPath(HelperSlot slot) => slot switch

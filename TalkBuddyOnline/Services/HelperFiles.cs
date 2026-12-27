@@ -224,4 +224,24 @@ public static class HelperFiles
         }
         return (files, forModel.Length > 80 ? forModel[..80] : forModel);
     }
+
+    /// <summary>
+    /// TalkBuddy's "--picture-engine [--for Family]". Null when that argument isn't there, so the helper opens as usual.
+    /// "" when it is there with no family. The family is trimmed and kept to 80 characters. Nothing is downloaded:
+    /// the Picture engine card waits for Check for newer.
+    /// </summary>
+    public static string? PictureEngineFromArgs(IReadOnlyList<string>? args)
+    {
+        if (args is null) return null;
+        bool asked = false;
+        var family = "";
+        for (int i = 0; i < args.Count; i++)
+        {
+            if (args[i].Equals("--picture-engine", StringComparison.OrdinalIgnoreCase)) asked = true;
+            else if (args[i].Equals("--for", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Count)
+                family = args[++i].Trim();
+        }
+        if (!asked) return null;
+        return family.Length > 80 ? family[..80] : family;
+    }
 }

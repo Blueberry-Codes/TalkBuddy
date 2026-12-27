@@ -71,6 +71,19 @@ public sealed class PictureEngineHost : IDisposable
     public string BaseUrl => $"http://127.0.0.1:{Port}";
     public bool IsRunning => _proc is { HasExited: false } && Files is not null;
 
+    /// <summary>The sd-server this host started, so a newer install can replace it on the next picture.</summary>
+    public string? ServerPath { get; private set; }
+
+    /// <summary>A different sd-server is now the one to use (the online helper installed a newer build).</summary>
+    public bool ServerReplaced()
+    {
+        if (ServerPath is null || !IsRunning) return false;
+        var now = FindServer();
+        if (now is null) return false;
+        try { return !string.Equals(Path.GetFullPath(now), Path.GetFullPath(ServerPath), StringComparison.OrdinalIgnoreCase); }
+        catch { return false; }
+    }
+
     /// <summary>
     /// Seconds idle before the engine releases graphics memory (-1 = never). Applies at the next start, and only to builds
     /// before master-1206: newer ones release it after each job by themselves (<see cref="IdleOption"/>).
@@ -97,22 +110,34 @@ public sealed class PictureEngineHost : IDisposable
     /// installed or its build isn't known (a packaged copy without build.txt).</summary>
     public static int InstalledBuild() => FindServer() is { } exe ? BuildNumber(EngineChoice.BuildName(exe)) : 0;
 
-    /// <summary>The checks set a made-up installed build here (0: ask the computer).</summary>
+    /// <summary>The checks set a made-up installed build here (0: ask the computer, below 0: the build number can't be read).</summary>
     internal static int BuildForChecks { get; set; }
 
-    /// <summary>The installed build, or the checks' made-up one.</summary>
-    public static int CurrentBuild() => BuildForChecks > 0 ? BuildForChecks : InstalledBuild();
+    /// <summary>The installed build, the checks' made-up one, or 0 when that number can't be read.</summary>
+    public static int CurrentBuild() => BuildForChecks > 0 ? BuildForChecks : BuildForChecks < 0 ? 0 : InstalledBuild();
 
     /// <summary>
-    /// Why the installed picture engine is too old for a model family, or null when it isn't (or its build is unknown).
+    /// What to tell the person about this engine and family. <see cref="EngineNotice.BlocksEdit"/> is true only when
+    /// the build is known and older than the family: that engine paints Ideogram 4.6 as Ideogram 4 and ignores the
+    /// photo (seen on master-1206). An unreadable build is a note, not a stop. The words never mention the online
+    /// helper: the Lightbox adds that button only while online features are on.
     /// </summary>
-    public static string? TooOldFor(ModelArchInfo info)
+    public readonly record struct EngineNotice(string Text, bool BlocksEdit);
+
+    public static EngineNotice? NoticeFor(ModelArchInfo info)
     {
         if (info.MinEngineBuild <= 0) return null;
         int build = CurrentBuild();
-        if (build <= 0 || build >= info.MinEngineBuild) return null;
-        return $"Note: {info.FamilyName} needs a newer picture engine (build {info.MinEngineBuild} or newer; this one is {build}). "
-             + "This one reads it as an older model: its words come out less clean, and it can't edit with it. \"Check for newer\" on the online helper's Picture engine card gets one.";
+        if (build >= info.MinEngineBuild) return null;
+        if (build <= 0)
+            return new EngineNotice(
+                $"Note: {info.FamilyName} needs picture engine build {info.MinEngineBuild} or newer. "
+                + "TalkBuddy can't tell which build this one is. An older one would ignore the picture on an edit, and its words would come out less clean.",
+                BlocksEdit: false);
+        return new EngineNotice(
+            $"Note: {info.FamilyName} needs a newer picture engine (build {info.MinEngineBuild} or newer; this one is {build}). "
+            + "This one reads it as an older model: its words come out less clean, and it can't edit with it.",
+            BlocksEdit: true);
     }
 
     /// <summary>True when TalkBuddy should paint with the built-in engine.</summary>
@@ -161,6 +186,8 @@ public sealed class PictureEngineHost : IDisposable
     /// <summary>Starts the engine for a model and waits until it answers (the model itself loads on the first picture).</summary>
     public async Task StartAsync(PictureModelFiles files, CancellationToken ct)
     {
+        // A helper install must not leave the old sd-server running: the next picture starts the new one.
+        if (ServerReplaced()) Stop();
         if (Has(files)) return;
         Stop();
         var server = FindServer() ?? throw new InvalidOperationException(
@@ -208,6 +235,7 @@ public sealed class PictureEngineHost : IDisposable
         proc.Exited += (_, _) => WriteLogFile();
         if (!proc.Start()) throw new InvalidOperationException("The picture engine couldn't start.");
         _proc = proc;
+        ServerPath = server;
         EngineHost.JobObject.Adopt(proc);
         proc.BeginOutputReadLine();
         proc.BeginErrorReadLine();
@@ -271,6 +299,7 @@ public sealed class PictureEngineHost : IDisposable
         var p = _proc;
         _proc = null;
         Files = null;
+        ServerPath = null;
         if (p is null) return;
         try { if (!p.HasExited) { p.Kill(entireProcessTree: true); p.WaitForExit(5000); } } catch { }
         p.Dispose();

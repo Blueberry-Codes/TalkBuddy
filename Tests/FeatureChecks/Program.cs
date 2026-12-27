@@ -1649,10 +1649,17 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
     try
     {
         PictureEngineHost.BuildForChecks = 1206;
-        Require(i46.MinEngineBuild == 1218 && PictureEngineHost.TooOldFor(i46) is { } old && old.Contains("1218") && old.Contains("1206")
-            && PictureEngineHost.TooOldFor(turbo) is null, "An engine older than build 1218 is called too old for Ideogram 4.6, and only for it.");
+        var oldEngine = PictureEngineHost.NoticeFor(i46);
+        Require(i46.MinEngineBuild == 1218 && oldEngine is { BlocksEdit: true } old && old.Text.Contains("1218") && old.Text.Contains("1206")
+            && !old.Text.Contains("online helper") && PictureEngineHost.NoticeFor(turbo) is null,
+            "An engine older than build 1218 is too old for Ideogram 4.6, and only for it. The note stays on this computer.");
         PictureEngineHost.BuildForChecks = 1221;
-        Require(PictureEngineHost.TooOldFor(i46) is null, "Build 1221 paints Ideogram 4.6.");
+        Require(PictureEngineHost.NoticeFor(i46) is null, "Build 1221 paints Ideogram 4.6.");
+        PictureEngineHost.BuildForChecks = -1;
+        var unread = PictureEngineHost.NoticeFor(i46);
+        Require(unread is { BlocksEdit: false } unknown && unknown.Text.Contains("can't tell") && unknown.Text.Contains("1218")
+            && !unknown.Text.Contains("online helper") && PictureEngineHost.NoticeFor(turbo) is null,
+            "An engine whose build can't be read is noted for Ideogram 4.6, and the edit is still allowed.");
     }
     finally { PictureEngineHost.BuildForChecks = 0; }
     Require(ImageRecipes.For(hd, "hidream_o1_image_dev_q5_0_akv.gguf") is { Sampler: "LCM", Steps: 28 } r && r.ExtraSampleArgs.Contains("noise_scale_start=7.5")
@@ -1824,14 +1831,34 @@ Check("Qwen-Image 2.1, Ideogram, HiDream-O1 and the H3 picture models are known 
         Click(Find<AButton>(main, "ImageGenBtn"));
         studio = (ImageGenWindow)GetField(main, "_imageStudio")!;
         ((ImageGenService)GetField(studio, "_imgGen")!).UseEngine = true;
+        studio.CanGetHelperFiles = () => false;
         Click(Find<AButton>(studio, "EditModeBtn")); Click(Find<AButton>(studio, "DescribeToolBtn"));
         Invoke(studio, "UpdateModelRequirements"); Drain();
-        Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("newer picture engine") && Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("build 1218"),
-            $"Instruct and the Painting with card say the engine is too old: {Find<TextBlock>(studio, "EditHintText").Text}");
+        Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("newer picture engine") && Find<TextBlock>(studio, "ModelReqLabel").Text!.Contains("build 1218")
+            && !Find<TextBlock>(studio, "EditHintText").Text!.Contains("online helper")
+            && !Find<AButton>(studio, "CheckEngineBtn").IsVisible && !Find<StackPanel>(studio, "EditEnginePanel").IsVisible,
+            $"Offline, the note says the engine is too old and offers no download: {Find<TextBlock>(studio, "EditHintText").Text} | {Find<TextBlock>(studio, "ModelReqLabel").Text}");
         Pump((Task<bool>)Invoke(studio, "LoadEditPhotoAsync", WritePng(f, "poster.png", 640, 480))!);
         Find<ATextBox>(studio, "PromptBox").Text = "make the sky purple";
         Click(Find<AButton>(studio, "GenerateBtn"));
         Require(Find<TextBlock>(studio, "ImgStatus").Text!.Contains("newer picture engine"), $"Apply waits: {Find<TextBlock>(studio, "ImgStatus").Text}");
+        string? askedEngine = null;
+        studio.CanGetHelperFiles = () => true;
+        studio.CheckPictureEngineRequested = family => askedEngine = family;
+        Invoke(studio, "UpdateModelRequirements"); Drain();
+        Require(Find<AButton>(studio, "CheckEngineBtn").IsVisible && Find<StackPanel>(studio, "EditEnginePanel").IsVisible,
+            "Online, both notes offer a newer picture engine.");
+        Click(Find<AButton>(studio, "EditEngineBtn"));
+        Require(askedEngine == "Ideogram 4.6", $"The helper is asked about Ideogram 4.6, and nothing is downloaded here: {askedEngine}");
+        PictureEngineHost.BuildForChecks = -1;
+        studio.CanGetHelperFiles = () => false;
+        Invoke(studio, "UpdateModelRequirements"); Drain();
+        Require(Find<TextBlock>(studio, "EditHintText").Text!.Contains("can't tell") && !Find<StackPanel>(studio, "EditEnginePanel").IsVisible
+            && Invoke(studio, "EngineTooOldToEdit") is null,
+            $"An unreadable build is said, and Apply is not held: {Find<TextBlock>(studio, "EditHintText").Text}");
+        studio.CanGetHelperFiles = () => true;
+        Invoke(studio, "UpdateEditHint"); Drain();
+        Require(Find<StackPanel>(studio, "EditEnginePanel").IsVisible, "Online, an unreadable build still offers the helper.");
         studio.Close(); Drain();
 
         // HiDream-O1 in Instruct: the engine never hands it the picture, so it's said and Apply waits
@@ -2131,6 +2158,11 @@ Check("The online helper knows every helper file TalkBuddy can ask for, and read
     var (files, forModel) = TalkBuddyOnline.Services.HelperFiles.FromArgs(["--get", "vae-flux2, qwen3-4b,nope", "--for", "flux-2-klein-4b"]);
     Require(files.Select(x => x.Id).SequenceEqual(["vae-flux2", "qwen3-4b"]) && forModel == "flux-2-klein-4b", "Ids and the model name come through; unknown ids are dropped.");
     Require(TalkBuddyOnline.Services.HelperFiles.FromArgs(["--starter"]).Files.Count == 0, "No --get, no helper windows.");
+    Require(TalkBuddyOnline.Services.HelperFiles.PictureEngineFromArgs(null) is null
+        && TalkBuddyOnline.Services.HelperFiles.PictureEngineFromArgs(["--starter"]) is null
+        && TalkBuddyOnline.Services.HelperFiles.PictureEngineFromArgs(["--picture-engine"]) == ""
+        && TalkBuddyOnline.Services.HelperFiles.PictureEngineFromArgs(["--picture-engine", "--for", "Ideogram 4.6"]) == "Ideogram 4.6",
+        "The picture engine card opens only for --picture-engine, with the family when one is named.");
     Require(TalkBuddyOnline.Services.HelperFiles.Find("vae-flux")!.SizeText == "about 340 MB" && TalkBuddyOnline.Services.HelperFiles.Find("umt5")!.SizeText == "about 6 GB",
         "Sizes read plainly.");
 });
@@ -2283,6 +2315,17 @@ Check("The newest engine build that runs on this computer wins, whether it came 
         EngineFit.ForChecks = new EngineFit.Hardware(EngineFit.UnknownDriver, 0, Amd: false);   // nvidia-smi didn't answer, the driver is there
         Require(PickChat("b12500-cpu", "b12359-cuda13.5", "b12400-vulkan") == "b12359-cuda13.5" && PictureEngineHost.Fit("master-1206-baf0da0-cuda12") == EngineFit.Native,
             "An NVIDIA driver whose version can't be read still runs CUDA builds first.");
+        Require(EngineFit.Tier("b12600-cuda12.4", EngineFit.ForChecks, new Version(12, 4)) == EngineFit.WontRun,
+            "An unread compute cap on a driver new enough for an RTX 50 does not trust a CUDA 12.4 build.");
+        EngineFit.ForChecks = new EngineFit.Hardware(new Version(13, 5), 0, Amd: false);   // CUDA version read, compute cap not
+        Require(PickChat("b12600-cuda12.4", "b12359-cuda13.5") == "b12359-cuda13.5",
+            "CUDA version read, compute cap not: a 12.4 build loses to one with kernels for an RTX 50.");
+        EngineFit.ForChecks = new EngineFit.Hardware(new Version(12, 6), 0, Amd: false);   // a driver too old to be an RTX 50
+        Require(PickChat("b12600-cuda12.4", "b12500-vulkan") == "b12600-cuda12.4",
+            "A driver older than CUDA 12.8 can't be an RTX 50, so an unread compute cap still runs a 12.4 build.");
+        EngineFit.ForChecks = new EngineFit.Hardware(new Version(13, 5), 8.9, Amd: false);   // a 4090 on a new driver
+        Require(PickChat("b12600-cuda12.4", "b12500-vulkan") == "b12600-cuda12.4",
+            "A known older card on a new driver still runs a CUDA 12.4 build.");
         EngineFit.ForChecks = new EngineFit.Hardware(null, 0, Amd: true);   // an AMD card
         Require(PickChat("b12600-cuda13.5", "b12500-cpu", "b12359-vulkan") == "b12359-vulkan", "AMD card: Vulkan beats newer CUDA and processor builds.");
         Require(PickChat("b12600-cuda13.5", "b12359-cpu") == "b12359-cpu", "...and with no Vulkan, the processor build beats CUDA.");

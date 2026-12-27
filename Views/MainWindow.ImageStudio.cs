@@ -38,6 +38,12 @@ public partial class MainWindow
             if (CompanionAvailable) LaunchCompanion("--get", id, "--for", forModel, "--beside", beside);
         };
         studio.CanGetHelperFiles = () => CompanionAvailable;   // asked each time, so Settings changes count
+        studio.CheckPictureEngineRequested = family =>
+        {
+            if (!CompanionAvailable) return;   // Stay completely offline: the helper is never started
+            if (string.IsNullOrWhiteSpace(family)) LaunchCompanion("--picture-engine");
+            else LaunchCompanion("--picture-engine", "--for", family);
+        };
         studio.InferenceStateChanged += () =>
         {
             if (studio.IsClosed && !studio.IsUsingInference && ReferenceEquals(_imageStudio, studio)) _imageStudio = null;

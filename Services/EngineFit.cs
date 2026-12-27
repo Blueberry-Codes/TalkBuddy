@@ -11,7 +11,10 @@ namespace TalkBuddy.Services;
 /// a CUDA build on an AMD card runs on the processor, and a CUDA 12.4 build has no code for RTX 50 cards.
 /// <para>Tiers, best first. With an NVIDIA card: a CUDA build its driver can run (the driver's CUDA major
 /// version at least the build's; RTX 50 cards, compute capability 12, need a build made with CUDA 12.8 or
-/// newer), then Vulkan, then the processor, then CUDA builds it can't run. Without one: Vulkan (and ROCm on an
+/// newer), then Vulkan, then the processor, then CUDA builds it can't run. When the compute capability wasn't
+/// read and the driver is CUDA 12.8 or newer, a build from before 12.8 is treated the same way: that driver
+/// can belong to an RTX 50. nvidia-smi prints the CUDA version and the compute capability as two separate
+/// queries, so a failed second query used to skip the rule. Without an NVIDIA card: Vulkan (and ROCm on an
 /// AMD card), then the processor, then CUDA.</para>
 /// </summary>
 public static class EngineFit
@@ -26,7 +29,7 @@ public static class EngineFit
     private static readonly object Gate = new();
     private static Hardware? _detected;
 
-    /// <summary>This computer, read once (nvidia-smi twice, about 0.1 s).</summary>
+    /// <summary>This computer, read once (nvidia-smi twice, about 0.1 s). The two facts do not share a query.</summary>
     public static Hardware Current
     {
         get
@@ -40,7 +43,8 @@ public static class EngineFit
 
     /// <summary>
     /// An NVIDIA driver whose version couldn't be read (nvidia-smi missing, or stalled after a driver reset, while the
-    /// driver's nvcuda.dll is there): every CUDA build counts as runnable, as before builds were ranked by fit.
+    /// driver's nvcuda.dll is there). CUDA builds still rank first. This version is 999.0, so an unread compute
+    /// capability does not trust a build from before CUDA 12.8.
     /// </summary>
     public static readonly Version UnknownDriver = new(999, 0);
 
@@ -66,12 +70,15 @@ public static class EngineFit
         return isCuda ? WontRun : Processor;   // a CUDA build would fall back to the processor at best
     }
 
-    // The driver runs builds of its own CUDA major version and older; RTX 50 cards (compute 12.x) have code only in builds made with 12.8 or newer
+    // The driver runs builds of its own CUDA major version and older. RTX 50 cards (compute 12.x) have code only in
+    // builds made with 12.8 or newer. Compute 0 means the capability wasn't read: a driver at 12.8 or newer (and
+    // UnknownDriver, which is 999.0) can still be an RTX 50, so a pre-12.8 build is not trusted then either.
     private static bool Runs(Version driver, double computeCapability, Version? build)
     {
         if (build is null) return true;   // a CUDA build that doesn't say which: assume it fits
         if (build.Major > driver.Major) return false;
-        return computeCapability < 12 || build >= new Version(12, 8);
+        bool mightBeRtx50 = computeCapability >= 12 || (computeCapability <= 0 && driver >= new Version(12, 8));
+        return !mightBeRtx50 || build >= new Version(12, 8);
     }
 
     private static readonly Regex CudaVersion = new(@"cuda-?(\d+)(?:\.(\d+))?", RegexOptions.IgnoreCase | RegexOptions.Compiled);

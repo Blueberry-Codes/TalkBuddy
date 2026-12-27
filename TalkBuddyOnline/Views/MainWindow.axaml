@@ -122,7 +122,7 @@
                 </Border>
 
                 <!-- Picture engine -->
-                <Border Classes="card">
+                <Border x:Name="PictureEngineCard" Classes="card">
                     <StackPanel Spacing="8">
                         <Grid ColumnDefinitions="Auto,*,Auto">
                             <Border Classes="mark">
@@ -132,6 +132,7 @@
                             <StackPanel Grid.Column="1">
                                 <TextBlock Classes="cardTitle" Text="Picture engine"/>
                                 <TextBlock x:Name="PictureEngineStatus" Classes="cardText" Text="Checking…"/>
+                                <TextBlock x:Name="PictureEngineReason" Classes="cardText" IsVisible="False" TextWrapping="Wrap"/>
                             </StackPanel>
                             <Button x:Name="PictureEngineBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center"
                                     Margin="12,0,0,0" Click="PictureEngineBtn_Click" Content="Install"/>

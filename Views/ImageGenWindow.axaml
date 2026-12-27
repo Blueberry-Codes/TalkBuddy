@@ -198,6 +198,10 @@
                                 <TextBlock Classes="label" Text="WHAT IT NEEDS"/>
                                 <TextBlock x:Name="ModelReqLabel" Text="" TextWrapping="Wrap" FontSize="12"
                                            Foreground="{DynamicResource TextSecondary}"/>
+                                <Button x:Name="CheckEngineBtn" Theme="{StaticResource HearthPill}" HorizontalAlignment="Left"
+                                        IsVisible="False" Height="32" Padding="12,0" FontSize="12" Margin="0,6,0,0"
+                                        Content="Check for a newer picture engine" Click="CheckEngineBtn_Click"
+                                        ToolTip.Tip="Opens the online helper on its Picture engine card. Nothing downloads until you press Check for newer there."/>
                                 <!-- One row per helper file: found, missing or the wrong kind (built in code) -->
                                 <StackPanel x:Name="ModelReqRows" Spacing="6" Margin="0,4,0,0"/>
                             </StackPanel>
@@ -489,6 +493,11 @@
                             </StackPanel>
                         </WrapPanel>
                         <TextBlock x:Name="EditHintText" Classes="hint" Text="" TextWrapping="Wrap"/>
+                        <StackPanel x:Name="EditEnginePanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
+                            <Button x:Name="EditEngineBtn" Theme="{StaticResource HearthPill}" Classes="on" Height="32" Padding="12,0" FontSize="12"
+                                    Content="Check for a newer picture engine" Click="CheckEngineBtn_Click"
+                                    ToolTip.Tip="Opens the online helper on its Picture engine card. Nothing downloads until you press Check for newer there."/>
+                        </StackPanel>
                         <StackPanel x:Name="EditReaderPanel" Orientation="Horizontal" Spacing="8" IsVisible="False">
                             <Button x:Name="GetEditReaderBtn" Theme="{StaticResource HearthPill}" Classes="on" Height="32" Padding="12,0" FontSize="12"
                                     Content="Get the picture reader" Click="GetEditReaderBtn_Click"

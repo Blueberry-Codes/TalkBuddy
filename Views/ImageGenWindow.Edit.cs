@@ -192,13 +192,17 @@ public partial class ImageGenWindow
     internal bool SelectedModelCantEditYet() =>
         SelectedImageModelPath() is { } path && File.Exists(path) && _imgGen.InspectModel(path).Arch == ModelArch.HiDreamO1;
 
-    /// <summary>Why the installed picture engine can't edit with the chosen model (too old for its family), or null.</summary>
-    internal string? EngineTooOldToEdit()
+    /// <summary>The chosen model's engine note, or null when this build is fine for it (or the classic engine is on).</summary>
+    internal PictureEngineHost.EngineNotice? SelectedEngineNotice()
     {
         var model = SelectedImageModelPath();
         if (model is null || !File.Exists(model) || !_imgGen.UseEngine) return null;
-        return PictureEngineHost.TooOldFor(_imgGen.InspectModel(model));
+        return PictureEngineHost.NoticeFor(_imgGen.InspectModel(model));
     }
+
+    /// <summary>Why Apply waits: the build is known and too old to edit with this model. An unreadable build does not wait.</summary>
+    internal string? EngineTooOldToEdit() =>
+        SelectedEngineNotice() is { BlocksEdit: true } note ? note.Text : null;
 
     private void GetEditReaderBtn_Click(object? sender, RoutedEventArgs e)
     {
@@ -213,6 +217,7 @@ public partial class ImageGenWindow
         if (EditHintText is null) return;
         EnhanceFilesPanel.IsVisible = false;
         EditReaderPanel.IsVisible = false;
+        if (EditEnginePanel is not null) EditEnginePanel.IsVisible = false;
         if (EnhanceTool) { UpdateEnhanceHint(); return; }
         var hint = DescribeTool ? DescribeHint : PaintTool ? PaintHint : WholeHint;
         if (DescribeTool && _selectedModelFile is { } name)
@@ -224,8 +229,12 @@ public partial class ImageGenWindow
                 hint += $"\n\n{name} is a classic SD/SDXL model and can't follow edit instructions. Use Restyle or Erase with it, or pick an edit model.";
             else if (!LooksLikeEditModel(name) && !SelectedModelEditsNatively())
                 hint += $"\n\nNote: {name} doesn't look like an edit model (they usually have \"edit\" or \"kontext\" in the name, or are FLUX.2, FLUX.3, Fibo 2.0, Qwen-Image 2.1 or Ideogram 4.6). It may ignore your instruction.";
-            else if (EngineTooOldToEdit() is { } tooOld)
-                hint += "\n\n" + tooOld;
+            else if (SelectedEngineNotice() is { } engineNote)
+            {
+                hint += "\n\n" + engineNote.Text;
+                if (EditEnginePanel is not null && CheckPictureEngineRequested is not null && CanGetHelperFiles?.Invoke() == true)
+                    EditEnginePanel.IsVisible = true;
+            }
             else if (MissingEditReader() is { } missing)
             {
                 hint += $"\n\nTo edit, {SelectedFamilyName()} also looks at your picture through its text encoder's picture reader: an \"mmproj\" file "
