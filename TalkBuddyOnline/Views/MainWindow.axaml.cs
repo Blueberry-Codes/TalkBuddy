@@ -209,11 +209,20 @@ public partial class MainWindow : Window
 
     // ── Updates ─────────────────────────────────────────────────────────────
 
-    private string? _updatePage;   // set when a newer TalkBuddy is out; the button then opens its page
+    private Services.UpdateChecker.Release? _latestRelease;
+    private string? _updatePage;
+    private System.Threading.CancellationTokenSource? _updateCancellation;
 
     private async Task CheckForUpdateAsync()
     {
+        _latestRelease = null;
         _updatePage = null;
+        UpdateChoices.IsVisible = false;
+        UpdateAppOption.IsVisible = false;
+        UpdateChatOption.IsVisible = false;
+        UpdatePictureOption.IsVisible = false;
+        UpdateProgress.IsVisible = false;
+        UpdateCancelBtn.IsVisible = false;
         UpdateBtn.IsEnabled = false;
         UpdateBtn.Content = "Check now";
         UpdateStatus.Text = "Checking for a newer TalkBuddy…";
@@ -222,34 +231,167 @@ public partial class MainWindow : Window
         {
             var latest = await Services.UpdateChecker.LatestAsync(System.Threading.CancellationToken.None);
             if (latest is null)
-                UpdateStatus.Text = $"You have TalkBuddy {current.ToString(3)}. No releases are published yet.";
-            else if (latest.Version > current)
             {
-                var size = latest.DownloadBytes > 0 ? $" The standard app zip is {latest.DownloadBytes / 1_000_000:N0} MB." : "";
-                var when = latest.Published > DateTime.MinValue ? $" ({latest.Published.ToLocalTime():d MMM yyyy})" : "";
-                UpdateStatus.Text = $"TalkBuddy {latest.Version.ToString(3)} is out{when}. You have {current.ToString(3)}.{size} " +
-                                    "Open the release page to read what's new and choose the standard app zip or offline bundle if offered.";
-                _updatePage = latest.PageUrl;
-                UpdateBtn.Content = "Open the download page";
+                UpdateStatus.Text = $"You have TalkBuddy {current.ToString(3)}. No releases are published yet.";
+                UpdateBtn.Content = "Check again";
+                UpdateBtn.IsEnabled = true;
+                return;
             }
-            else UpdateStatus.Text = $"You have the newest TalkBuddy ({current.ToString(3)}).";
+
+            _latestRelease = latest;
+            _updatePage = latest.PageUrl;
+            var appNewer = latest.Version > current;
+            var appInstallable = appNewer && latest.AppZip?.CanInstall == true;
+            UpdateAppOption.IsVisible = appInstallable;
+            UpdateAppOption.IsChecked = appInstallable;
+            if (appInstallable)
+                UpdateAppOption.Content = $"TalkBuddy and online helper ({latest.Version.ToString(3)}, {latest.AppZip!.Size / 1_000_000:N0} MB)";
+
+            UpdateChatOption.IsVisible = latest.ChatEngineZip?.CanInstall == true;
+            UpdateChatOption.Content = latest.ChatEngineZip is { } chat
+                ? $"Chat engine ({chat.Size / 1_000_000:N0} MB)" : "Chat engine";
+            UpdateChatOption.IsChecked = false;
+            UpdatePictureOption.IsVisible = latest.PictureEngineZip?.CanInstall == true;
+            UpdatePictureOption.Content = latest.PictureEngineZip is { } picture
+                ? $"Picture engine ({picture.Size / 1_000_000:N0} MB)" : "Picture engine";
+            UpdatePictureOption.IsChecked = false;
+
+            bool hasChoices = appInstallable || UpdateChatOption.IsVisible || UpdatePictureOption.IsVisible;
+            UpdateChoices.IsVisible = hasChoices;
+            if (appInstallable)
+                UpdateStatus.Text = $"TalkBuddy {latest.Version.ToString(3)} is ready. Choose any engines to update too; TalkBuddy will reopen when it finishes.";
+            else if (appNewer)
+                UpdateStatus.Text = latest.AppZip is null
+                    ? $"TalkBuddy {latest.Version.ToString(3)} is out, but this release has no standard app zip. Use the release page to update by hand."
+                    : $"TalkBuddy {latest.Version.ToString(3)} is out, but GitHub did not provide a verified app download. Use the release page to update by hand.";
+            else
+                UpdateStatus.Text = $"You have the newest TalkBuddy ({current.ToString(3)}). You can still choose an engine to update.";
+
+            UpdateBtn.Content = hasChoices ? "Update selected" : appNewer ? "Open the release page" : "Check again";
+            UpdateBtn.IsEnabled = appInstallable;
         }
         catch (Exception)
         {
             UpdateStatus.Text = $"You have TalkBuddy {current.ToString(3)}. Couldn't reach GitHub to check for a newer one; try again later.";
+            UpdateBtn.Content = "Check again";
+            UpdateBtn.IsEnabled = true;
         }
-        finally { UpdateBtn.IsEnabled = true; }
+    }
+
+    private void UpdateChoice_Changed(object? sender, RoutedEventArgs e)
+    {
+        if (_latestRelease is null) return;
+        var any = UpdateAppOption.IsChecked == true || UpdateChatOption.IsChecked == true || UpdatePictureOption.IsChecked == true;
+        var appNewer = _latestRelease.Version > Services.UpdateChecker.CurrentVersion();
+        UpdateBtn.IsEnabled = any || appNewer;
+        UpdateBtn.Content = any ? "Update selected"
+            : appNewer && _latestRelease.AppZip?.CanInstall != true ? "Open the release page" : "Check again";
+    }
+
+    private void CancelUpdate_Click(object? sender, RoutedEventArgs e)
+    {
+        if (_updateCancellation is null) return;
+        UpdateCancelBtn.IsEnabled = false;
+        UpdateStatus.Text = "Canceling the download…";
+        _updateCancellation.Cancel();
     }
 
     private async void UpdateBtn_Click(object? sender, RoutedEventArgs e)
     {
-        if (_updatePage is { } page && Services.UpdateChecker.IsOurPage(page))
+        if (_latestRelease is null)
         {
-            try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); }
-            catch { UpdateStatus.Text = "Couldn't open the browser. The page is " + page; }
+            await CheckForUpdateAsync();
             return;
         }
-        await CheckForUpdateAsync();
+
+        bool app = UpdateAppOption.IsChecked == true;
+        bool chat = UpdateChatOption.IsChecked == true;
+        bool picture = UpdatePictureOption.IsChecked == true;
+        if (!app && !chat && !picture)
+        {
+            if (_latestRelease.Version > Services.UpdateChecker.CurrentVersion()
+                && _latestRelease.AppZip?.CanInstall != true
+                && _updatePage is { } page && Services.UpdateChecker.IsOurPage(page))
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(page) { UseShellExecute = true }); }
+                catch { UpdateStatus.Text = "Couldn't open the browser. The page is " + page; }
+            }
+            else await CheckForUpdateAsync();
+            return;
+        }
+
+        var current = Services.UpdateChecker.CurrentVersion();
+        if (!app && (chat || picture) && current < new Version(1, 2, 1))
+        {
+            UpdateStatus.Text = "Select the TalkBuddy update too. This version needs it before it can install engine updates automatically.";
+            return;
+        }
+        if (Services.UpdateInstaller.TalkBuddyIsRunning(AppContext.BaseDirectory))
+        {
+            UpdateStatus.Text = "Save your work and close TalkBuddy, then press Update selected again. Your shortcut and folder will stay the same.";
+            return;
+        }
+
+        UpdateBtn.IsEnabled = false;
+        UpdateAppOption.IsEnabled = false;
+        UpdateChatOption.IsEnabled = false;
+        UpdatePictureOption.IsEnabled = false;
+        UpdateProgress.IsVisible = true;
+        UpdateProgress.Value = 0;
+        UpdateCancelBtn.IsVisible = true;
+        UpdateCancelBtn.IsEnabled = true;
+        using var cancellation = new System.Threading.CancellationTokenSource();
+        _updateCancellation = cancellation;
+        Services.UpdateInstaller.PreparedUpdate? prepared = null;
+        try
+        {
+            var installer = new Services.UpdateInstaller();
+            installer.ProgressChanged += progress => Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+            {
+                UpdateStatus.Text = progress.Message;
+                UpdateProgress.Value = progress.Fraction * 100;
+            });
+            prepared = await installer.DownloadAndPrepareAsync(_latestRelease, app, chat, picture,
+                cancellation.Token);
+
+            var runner = app ? Path.Combine(prepared.AppDirectory!, "TalkBuddy.exe") : Path.Combine(AppContext.BaseDirectory, "TalkBuddy.exe");
+            var start = new System.Diagnostics.ProcessStartInfo(runner)
+            {
+                UseShellExecute = false,
+                WorkingDirectory = Path.GetDirectoryName(runner)!,
+            };
+            start.ArgumentList.Add("--apply-update");
+            start.ArgumentList.Add(Path.GetFullPath(AppContext.BaseDirectory));
+            start.ArgumentList.Add(prepared.WorkDirectory);
+            start.ArgumentList.Add(prepared.AppDirectory ?? "");
+            start.ArgumentList.Add(prepared.ChatDirectory ?? "");
+            start.ArgumentList.Add(prepared.PictureDirectory ?? "");
+            start.ArgumentList.Add(Environment.ProcessId.ToString());
+            _ = System.Diagnostics.Process.Start(start) ?? throw new InvalidOperationException("Windows couldn't start the update process.");
+            prepared = null; // The child updater now owns and removes the staging folder.
+            UpdateStatus.Text = "The update is ready. TalkBuddy will close, update in place, and reopen.";
+            if (Avalonia.Application.Current?.ApplicationLifetime is Avalonia.Controls.ApplicationLifetimes.IClassicDesktopStyleApplicationLifetime desktop)
+                desktop.Shutdown();
+            else Close();
+        }
+        catch (Exception ex)
+        {
+            if (prepared is not null) Services.UpdateInstaller.TryDelete(prepared.WorkDirectory);
+            UpdateProgress.IsVisible = false;
+            UpdateStatus.Text = ex is OperationCanceledException
+                ? "The update was canceled. Nothing was changed."
+                : "The update didn't start: " + ex.Message;
+            UpdateBtn.IsEnabled = true;
+            UpdateAppOption.IsEnabled = true;
+            UpdateChatOption.IsEnabled = true;
+            UpdatePictureOption.IsEnabled = true;
+        }
+        finally
+        {
+            _updateCancellation = null;
+            UpdateCancelBtn.IsVisible = false;
+            UpdateCancelBtn.IsEnabled = true;
+        }
     }
 
     private void LlamaCppSetupBtn_Click(object? sender, RoutedEventArgs e) =>

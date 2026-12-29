@@ -200,19 +200,32 @@
                     </Grid>
                 </Border>
 
-                <!-- Updates: tells about a newer TalkBuddy; never downloads or installs by itself -->
+                <!-- Updates: pick the app and optional built-in engines, then install them together. -->
                 <Border Classes="card">
                     <Grid ColumnDefinitions="Auto,*,Auto">
                         <Border Classes="mark">
                             <controls:HearthIcon Data="{StaticResource IconRefresh}" Size="19" HorizontalAlignment="Center" VerticalAlignment="Center"
                                                  TextElement.Foreground="{DynamicResource TextAccent}"/>
                         </Border>
-                        <StackPanel Grid.Column="1">
+                        <StackPanel Grid.Column="1" Spacing="5">
                             <TextBlock Classes="cardTitle" Text="Updates"/>
                             <TextBlock x:Name="UpdateStatus" Classes="cardText" Text="Checking for a newer TalkBuddy…"/>
+                            <StackPanel x:Name="UpdateChoices" IsVisible="False" Spacing="3">
+                                <CheckBox x:Name="UpdateAppOption" Content="TalkBuddy and online helper" IsVisible="False"
+                                          Click="UpdateChoice_Changed"/>
+                                <CheckBox x:Name="UpdateChatOption" Content="Chat engine" IsVisible="False"
+                                          Click="UpdateChoice_Changed"/>
+                                <CheckBox x:Name="UpdatePictureOption" Content="Picture engine" IsVisible="False"
+                                          Click="UpdateChoice_Changed"/>
+                            </StackPanel>
+                            <ProgressBar x:Name="UpdateProgress" Minimum="0" Maximum="100" Height="7" IsVisible="False"/>
                         </StackPanel>
-                        <Button x:Name="UpdateBtn" Grid.Column="2" Theme="{StaticResource HearthPill}" VerticalAlignment="Center"
-                                Margin="12,0,0,0" Click="UpdateBtn_Click" Content="Check now" IsEnabled="False"/>
+                        <StackPanel Grid.Column="2" Spacing="6" VerticalAlignment="Center" Margin="12,0,0,0">
+                            <Button x:Name="UpdateBtn" Theme="{StaticResource HearthPill}"
+                                    Click="UpdateBtn_Click" Content="Check now" IsEnabled="False"/>
+                            <Button x:Name="UpdateCancelBtn" Theme="{StaticResource HearthGhost}" IsVisible="False"
+                                    Click="CancelUpdate_Click" Content="Cancel download"/>
+                        </StackPanel>
                     </Grid>
                 </Border>
             </StackPanel>

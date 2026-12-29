@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.IO.Compression;
 using System.Reflection;
 using System.Text;
 using System.Text.Json;
@@ -38,12 +39,73 @@ File.Delete(ImageGenService.CrashFlagPath);
 var explorerOpened = new List<string>();
 FileLocation.Launch = psi => explorerOpened.Add(psi.Arguments);
 
-Check("The updater reports the standard app zip size when optional release zips are larger", () =>
+Check("The updater recognizes and verifies the standard app and optional engine release zips", () =>
 {
-    const string json = """{"tag_name":"v1.2.1","html_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/tag/v1.2.1","assets":[{"name":"TalkBuddy-v1.2.1-chat-engine.zip","size":655179048},{"name":"TalkBuddy-v1.2.1-picture-engine.zip","size":1097350450},{"name":"TalkBuddy-v1.2.1-win-x64-offline.zip","size":1947979289},{"name":"TalkBuddy-v1.2.1-win-x64.zip","size":1144593866}]}""";
+    const string json = """{"tag_name":"v1.2.1","html_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/tag/v1.2.1","assets":[{"name":"TalkBuddy-v1.2.1-chat-engine.zip","browser_download_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/download/v1.2.1/TalkBuddy-v1.2.1-chat-engine.zip","size":655179048,"digest":"sha256:1111111111111111111111111111111111111111111111111111111111111111"},{"name":"TalkBuddy-v1.2.1-picture-engine.zip","browser_download_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/download/v1.2.1/TalkBuddy-v1.2.1-picture-engine.zip","size":1097350450,"digest":"sha256:2222222222222222222222222222222222222222222222222222222222222222"},{"name":"TalkBuddy-v1.2.1-win-x64-offline.zip","browser_download_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/download/v1.2.1/TalkBuddy-v1.2.1-win-x64-offline.zip","size":1947979289,"digest":"sha256:3333333333333333333333333333333333333333333333333333333333333333"},{"name":"TalkBuddy-v1.2.1-win-x64.zip","browser_download_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/download/v1.2.1/TalkBuddy-v1.2.1-win-x64.zip","size":1144593866,"digest":"sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}]}""";
     var release = UpdateChecker.ParseLatestJson(json) ?? throw new InvalidOperationException("Release JSON was not recognized.");
     Require(release.Version == new Version(1, 2, 1), "Release version was parsed incorrectly.");
     Require(release.DownloadBytes == 1144593866, "Updater chose an optional zip's size instead of the standard app zip.");
+    Require(release.AppZip?.CanInstall == true && release.ChatEngineZip?.CanInstall == true && release.PictureEngineZip?.CanInstall == true,
+        "A verified release zip wasn't offered.");
+    Require(UpdateChecker.ParseSha256("sha256:xyz") is null, "An invalid SHA-256 digest was accepted.");
+});
+
+Check("The updater applies selected files in place and keeps user Souls and unselected engines", () =>
+{
+    using var f = new Fixture();
+    string install = System.IO.Path.Combine(f.Root, "installed");
+    string work = System.IO.Path.Combine(f.Root, "update-work");
+    string app = System.IO.Path.Combine(work, "app");
+    string chat = System.IO.Path.Combine(work, "chat");
+    string picture = System.IO.Path.Combine(work, "picture");
+    foreach (var folder in new[] { "installed", "installed/Souls", "installed/engine", "installed/picture-engine", "installed/voices",
+        "update-work/app/Souls", "update-work/app/engine", "update-work/chat/engine" })
+        Directory.CreateDirectory(System.IO.Path.Combine(f.Root, folder));
+    File.WriteAllText(f.Write("installed/TalkBuddy.exe", "old app"), "old app");
+    File.WriteAllText(f.Write("installed/TalkBuddyOnline.exe", "old helper"), "old helper");
+    File.WriteAllText(f.Write("installed/Souls/default.md", "my edited default"), "my edited default");
+    File.WriteAllText(f.Write("installed/Souls/custom.md", "my soul"), "my soul");
+    File.WriteAllText(f.Write("installed/engine/llama-server.exe", "old chat"), "old chat");
+    File.WriteAllText(f.Write("installed/engine/obsolete-cpu.dll", "old engine file"), "old engine file");
+    File.WriteAllText(f.Write("installed/picture-engine/sd-server.exe", "old picture"), "old picture");
+    File.WriteAllText(f.Write("installed/voices/my-voice.bin", "keep voice"), "keep voice");
+    File.WriteAllText(f.Write("update-work/app/TalkBuddy.exe", "new app"), "new app");
+    File.WriteAllText(f.Write("update-work/app/TalkBuddyOnline.exe", "new helper"), "new helper");
+    File.WriteAllText(f.Write("update-work/app/Souls/default.md", "release default"), "release default");
+    File.WriteAllText(f.Write("update-work/app/Souls/new-soul.md", "new shipped soul"), "new shipped soul");
+    File.WriteAllText(f.Write("update-work/app/engine/llama-server.exe", "unselected app engine"), "unselected app engine");
+    File.WriteAllText(f.Write("update-work/chat/engine/llama-server.exe", "new chat"), "new chat");
+    File.WriteAllText(f.Write("update-work/chat/engine/build.txt", "b13368-cuda13.5"), "b13368-cuda13.5");
+
+    UpdateFileInstaller.ApplyStagedFiles(install, work, app, chat, null);
+
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "TalkBuddy.exe")) == "new app", "TalkBuddy wasn't updated.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "TalkBuddyOnline.exe")) == "new helper", "The helper wasn't updated.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "Souls/default.md")) == "my edited default", "The user's edited default Soul was overwritten.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "Souls/custom.md")) == "my soul", "A user Soul was lost.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "Souls/new-soul.md")) == "new shipped soul", "A newly shipped Soul wasn't added.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "engine/llama-server.exe")) == "new chat", "The selected chat engine wasn't updated.");
+    Require(!File.Exists(System.IO.Path.Combine(install, "engine/obsolete-cpu.dll")), "An obsolete file remained in the refreshed chat engine.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "picture-engine/sd-server.exe")) == "old picture", "The unselected picture engine changed.");
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "voices/my-voice.bin")) == "keep voice", "User voice files were changed.");
+});
+
+Check("The updater rejects unsafe and incomplete release zips", () =>
+{
+    using var f = new Fixture();
+    string path = System.IO.Path.Combine(f.Root, "bad.zip");
+    using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
+    {
+        using var writer = new StreamWriter(archive.CreateEntry("../outside.txt").Open());
+        writer.Write("outside");
+    }
+    Expect<InvalidDataException>(() => UpdateInstaller.ValidateArchive(path, System.IO.Path.Combine(f.Root, "extract"), ["TalkBuddy.exe"]));
+
+    string incomplete = System.IO.Path.Combine(f.Root, "incomplete.zip");
+    using (var archive = ZipFile.Open(incomplete, ZipArchiveMode.Create))
+    using (var writer = new StreamWriter(archive.CreateEntry("readme.txt").Open()))
+        writer.Write("not an app package");
+    Expect<InvalidDataException>(() => UpdateInstaller.ValidateArchive(incomplete, System.IO.Path.Combine(f.Root, "extract2"), ["TalkBuddy.exe"]));
 });
 
 Check("Plain text and BOM-marked UTF-16 extract locally", () =>

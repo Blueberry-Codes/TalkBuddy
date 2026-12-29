@@ -84,7 +84,11 @@ Pictures, videos and voice each need their own files. When something is missing,
 - **Chat engine** (TalkBuddy-vX.Y.Z-chat-engine.zip) and **picture engine** (TalkBuddy-vX.Y.Z-picture-engine.zip): optional add-ons. Extract either beside TalkBuddy.exe; each adds its engine folder. You can skip both if you use the helper.
 - **Offline bundle** (TalkBuddy-vX.Y.Z-win-x64-offline.zip): for a computer that should not go online. It contains TalkBuddy and both built-in engines, without the online helper. To fit under GitHub's upload limit, classic chat uses Vulkan or CPU when available and classic pictures use CPU; the bundled built-in engines keep their CUDA support. Models, voice files, and other model downloads are separate.
 
-The Updates card in the helper opens the release page and lets you choose the standard app zip or the offline bundle if that release offers one. It does not download or install TalkBuddy by itself. To update, close TalkBuddy and extract the zip you chose over your existing TalkBuddy folder.
+The **Updates** card in the online helper can download and install the standard TalkBuddy update, the chat engine, the picture engine, or any combination. TalkBuddy and the helper update in the folder you already use, then TalkBuddy reopens from that same folder, so your desktop shortcut stays valid. The updater checks each selected zip against GitHub's SHA-256 digest before it changes anything. Save your work and close TalkBuddy when the helper asks; keep the helper open until the update starts.
+
+The automatic updater first arrives in TalkBuddy 1.2.1. To move from 1.2.0 to 1.2.1, close TalkBuddy and its helper, then extract the standard app zip over your existing TalkBuddy folder once. Your existing shortcut still points to the right place. Updates after that can be installed from the helper.
+
+Your `Souls` and any engine you leave unchecked stay in place. The slim offline bundle has no online helper, so update that installation by downloading the matching offline zip and extracting it over the same folder.
 
 The How-To guide (in the **More** menu, top right) explains everything in plain English.
 

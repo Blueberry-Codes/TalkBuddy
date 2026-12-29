@@ -1,12 +1,17 @@
 using Avalonia;
+using TalkBuddy.Services;
 
 namespace TalkBuddy;
 
 class Program
 {
     [STAThread]
-    public static void Main(string[] args) =>
+    public static void Main(string[] args)
+    {
+        if (UpdateFileInstaller.TryFinishCommand(args)) args = [];
+        else if (UpdateFileInstaller.TryRunCommand(args)) return;
         BuildAvaloniaApp().AfterSetup(_ => InstallSafetyNet()).StartWithClassicDesktopLifetime(args);
+    }
 
     public static AppBuilder BuildAvaloniaApp() =>
         AppBuilder.Configure<App>()

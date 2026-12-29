@@ -11,16 +11,24 @@ using System.Threading.Tasks;
 namespace TalkBuddyOnline.Services;
 
 /// <summary>
-/// Asks GitHub for TalkBuddy's newest release: one small request, made only by this helper (TalkBuddy itself
-/// never goes online). It only tells; it never downloads or installs anything.
+/// Reads GitHub release metadata for the online helper's update screen. TalkBuddy itself never goes online.
 /// </summary>
 public static class UpdateChecker
 {
     public const string Repo = "Blueberry-Codes/TalkBuddy";
     public static string ReleasesPage => $"https://github.com/{Repo}/releases";
 
-    /// <summary>DownloadBytes is the standard app zip size, not the largest optional release asset.</summary>
-    public sealed record Release(Version Version, string Tag, string PageUrl, DateTime Published, long DownloadBytes);
+    public sealed record Asset(string Name, string Url, long Size, string? Sha256)
+    {
+        public bool CanInstall => Size > 0 && Sha256 is { Length: 64 } && IsReleaseAssetUrl(Url, Name);
+    }
+
+    public sealed record Release(Version Version, string Tag, string PageUrl, DateTime Published,
+        Asset? AppZip, Asset? ChatEngineZip, Asset? PictureEngineZip)
+    {
+        /// <summary>The standard app zip size, shown as the default update choice.</summary>
+        public long DownloadBytes => AppZip?.Size ?? 0;
+    }
 
     /// <summary>
     /// The version of the TalkBuddy beside this helper (they ship together), or the helper's own when it runs
@@ -69,17 +77,42 @@ public static class UpdateChecker
         var page = root.TryGetProperty("html_url", out var h) ? h.GetString() ?? "" : "";
         if (!IsOurPage(page)) page = ReleasesPage;
         var published = root.TryGetProperty("published_at", out var p) && p.TryGetDateTime(out var when) ? when : DateTime.MinValue;
-        long bytes = 0;
+        Asset? appZip = null;
+        Asset? chatZip = null;
+        Asset? pictureZip = null;
         if (root.TryGetProperty("assets", out var assets))
             foreach (var a in assets.EnumerateArray())
-                if (a.TryGetProperty("name", out var n) && (n.GetString() ?? "").EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase)
-                    && a.TryGetProperty("size", out var s))
-                {
-                    bytes = s.GetInt64();
-                    break;
-                }
-        return new Release(version, tag, page, published, bytes);
+            {
+                var name = a.TryGetProperty("name", out var n) ? n.GetString() ?? "" : "";
+                var expectedApp = $"TalkBuddy-v{version.ToString(3)}-win-x64.zip";
+                var expectedChat = $"TalkBuddy-v{version.ToString(3)}-chat-engine.zip";
+                var expectedPicture = $"TalkBuddy-v{version.ToString(3)}-picture-engine.zip";
+                if (!name.Equals(expectedApp, StringComparison.OrdinalIgnoreCase)
+                    && !name.Equals(expectedChat, StringComparison.OrdinalIgnoreCase)
+                    && !name.Equals(expectedPicture, StringComparison.OrdinalIgnoreCase)) continue;
+                if (!a.TryGetProperty("size", out var size) || !size.TryGetInt64(out var bytes) || bytes <= 0) continue;
+                var url = a.TryGetProperty("browser_download_url", out var download) ? download.GetString() ?? "" : "";
+                var digest = a.TryGetProperty("digest", out var d) ? d.GetString() ?? "" : "";
+                var sha = ParseSha256(digest);
+                var asset = new Asset(name, url, bytes, sha);
+                if (name.Equals(expectedApp, StringComparison.OrdinalIgnoreCase)) appZip = asset;
+                else if (name.Equals(expectedChat, StringComparison.OrdinalIgnoreCase)) chatZip = asset;
+                else pictureZip = asset;
+            }
+        return new Release(version, tag, page, published, appZip, chatZip, pictureZip);
     }
+
+    internal static string? ParseSha256(string digest)
+    {
+        var value = digest.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase) ? digest[7..] : "";
+        return value.Length == 64 && value.All(Uri.IsHexDigit) ? value.ToLowerInvariant() : null;
+    }
+
+    private static bool IsReleaseAssetUrl(string url, string name) =>
+        Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps
+        && u.Host.Equals("github.com", StringComparison.OrdinalIgnoreCase)
+        && u.AbsolutePath.StartsWith($"/{Repo}/releases/download/", StringComparison.OrdinalIgnoreCase)
+        && Uri.UnescapeDataString(u.AbsolutePath).EndsWith("/" + name, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Only TalkBuddy's own GitHub pages are ever opened from the Updates card.</summary>
     public static bool IsOurPage(string url) =>
