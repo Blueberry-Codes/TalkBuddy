@@ -48,6 +48,8 @@ Check("The updater recognizes and verifies the standard app and optional engine 
     Require(release.AppZip?.CanInstall == true && release.ChatEngineZip?.CanInstall == true && release.PictureEngineZip?.CanInstall == true,
         "A verified release zip wasn't offered.");
     Require(UpdateChecker.ParseSha256("sha256:xyz") is null, "An invalid SHA-256 digest was accepted.");
+    Require(!new UpdateChecker.Asset("TalkBuddy-v1.2.1-win-x64.zip", "https://example.invalid/TalkBuddy-v1.2.1-win-x64.zip", 10,
+        new string('a', 64)).CanInstall, "A release download from outside GitHub was accepted.");
 });
 
 Check("The updater applies selected files in place and keeps user Souls and unselected engines", () =>
@@ -93,6 +95,15 @@ Check("The updater applies selected files in place and keeps user Souls and unse
 Check("The updater rejects unsafe and incomplete release zips", () =>
 {
     using var f = new Fixture();
+    string valid = System.IO.Path.Combine(f.Root, "valid.zip");
+    using (var archive = ZipFile.Open(valid, ZipArchiveMode.Create))
+    {
+        using (var writer = new StreamWriter(archive.CreateEntry("TalkBuddy.exe").Open())) writer.Write("app");
+        using (var writer = new StreamWriter(archive.CreateEntry("TalkBuddyOnline.exe").Open())) writer.Write("helper");
+    }
+    Require(UpdateInstaller.ValidateArchive(valid, System.IO.Path.Combine(f.Root, "valid-extract"), ["TalkBuddy.exe", "TalkBuddyOnline.exe"]) == 9,
+        "A valid Windows app zip or its required root files were rejected.");
+
     string path = System.IO.Path.Combine(f.Root, "bad.zip");
     using (var archive = ZipFile.Open(path, ZipArchiveMode.Create))
     {
@@ -106,6 +117,40 @@ Check("The updater rejects unsafe and incomplete release zips", () =>
     using (var writer = new StreamWriter(archive.CreateEntry("readme.txt").Open()))
         writer.Write("not an app package");
     Expect<InvalidDataException>(() => UpdateInstaller.ValidateArchive(incomplete, System.IO.Path.Combine(f.Root, "extract2"), ["TalkBuddy.exe"]));
+
+    string duplicate = System.IO.Path.Combine(f.Root, "duplicate.zip");
+    using (var archive = ZipFile.Open(duplicate, ZipArchiveMode.Create))
+    {
+        using (var writer = new StreamWriter(archive.CreateEntry("TalkBuddy.exe").Open())) writer.Write("first");
+        using (var writer = new StreamWriter(archive.CreateEntry("talkbuddy.exe").Open())) writer.Write("duplicate");
+    }
+    Expect<InvalidDataException>(() => UpdateInstaller.ValidateArchive(duplicate, System.IO.Path.Combine(f.Root, "extract3"), ["TalkBuddy.exe"]));
+});
+
+Check("A failed engine refresh restores replaced files and keeps stale files", () =>
+{
+    using var f = new Fixture();
+    var install = System.IO.Path.Combine(f.Root, "installed");
+    var work = System.IO.Path.Combine(f.Root, "update-work");
+    var chat = System.IO.Path.Combine(work, "chat");
+    Directory.CreateDirectory(System.IO.Path.Combine(install, "engine"));
+    Directory.CreateDirectory(System.IO.Path.Combine(chat, "engine"));
+    File.WriteAllText(f.Write("installed/engine/llama-server.exe", "old server"), "old server");
+    File.WriteAllText(f.Write("installed/engine/build.txt", "old build"), "old build");
+    var stale = f.Write("installed/engine/obsolete.dll", "stale file");
+    File.WriteAllText(stale, "stale file");
+    File.WriteAllText(f.Write("update-work/chat/engine/llama-server.exe", "new server"), "new server");
+    File.WriteAllText(f.Write("update-work/chat/engine/build.txt", "new build"), "new build");
+
+    using (new FileStream(stale, FileMode.Open, FileAccess.Read, FileShare.None))
+    {
+        Expect<IOException>(() => UpdateFileInstaller.ApplyStagedFiles(install, work, null, chat, null));
+    }
+
+    Require(File.ReadAllText(System.IO.Path.Combine(install, "engine/llama-server.exe")) == "old server"
+            && File.ReadAllText(System.IO.Path.Combine(install, "engine/build.txt")) == "old build"
+            && File.ReadAllText(stale) == "stale file",
+        "A partial engine update changed the installed engine after refresh failed.");
 });
 
 Check("Plain text and BOM-marked UTF-16 extract locally", () =>
@@ -4194,7 +4239,9 @@ Check("Make it bigger: an upscaler makes a sharper copy in the album, twice or f
 
         Press(Item(menu, "TwiceAsBigItem"));
         Pump(lightbox.BiggerDone); Drain();
-        var made = Directory.GetFiles(folder, "talkbuddy_*_harbour_2x.png").Single();
+        var madeFiles = Directory.GetFiles(folder, "talkbuddy_*_harbour_2x.png");
+        Require(madeFiles.Length == 1, $"The bigger copy was not saved once: found {madeFiles.Length}; status {Find<TextBlock>(lightbox, "ImgStatus").Text}; fake jobs {jobs.Count}.");
+        var made = madeFiles[0];
         using (var bmp = SkiaSharp.SKBitmap.Decode(made)) Require(bmp.Width == 640 && bmp.Height == 400, $"Twice as big is 640 × 400 (got {bmp.Width} × {bmp.Height}).");
         Require(ImageGenWindow.ReadRecipe(made) is { Width: 640, Height: 400, Prompt: "a quiet harbour at night", Mode: "Bigger 2x" }, "The copy keeps its description, with its new size.");
         Require(File.Exists(picture) && jobs.Count == 1 && !File.Exists(jobs[0].Picture) && !File.Exists(jobs[0].Output), "The original stays; the work files are gone.");
@@ -4370,7 +4417,9 @@ Check("Enhance: RelayVSR paints new detail into a bigger copy, found by its insi
             "Size and detail are remembered.");
         Click(Find<AButton>(lightbox, "GenerateBtn"));
         Pump(lightbox.EnhanceDone); Drain();
-        var made = Directory.GetFiles(folder, "talkbuddy_*_harbour_enhanced_4x.png").Single();
+        var madeFiles = Directory.GetFiles(folder, "talkbuddy_*_harbour_enhanced_4x.png");
+        Require(madeFiles.Length == 1, $"The enhanced picture was not saved once: found {madeFiles.Length}; status {Find<TextBlock>(lightbox, "ImgStatus").Text}; fake jobs {jobs.Count}.");
+        var made = madeFiles[0];
         using (var bmp = SkiaSharp.SKBitmap.Decode(made)) Require(bmp.Width == 1280 && bmp.Height == 800, $"Four times as big is 1280 × 800 (got {bmp.Width} × {bmp.Height}).");
         Require(ImageGenWindow.ReadRecipe(made) is { Width: 1280, Height: 800, Prompt: "a quiet harbour at night", Mode: "Enhanced 4x" }, "The copy keeps its description, with its new size.");
         Require(jobs.Count == 1 && jobs[0].Detail == 0.5 && jobs[0].Pair.Scale == 4 && !File.Exists(jobs[0].Picture) && !File.Exists(jobs[0].Output) && File.Exists(picture),
@@ -4554,7 +4603,9 @@ Check("Enhance a take: RelayVSR makes a clip bigger part by part, the parts join
         int workBefore = Directory.GetFiles(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "TalkBuddy", "Temp"), "enhance-*").Length;
         menu.Single(i => i.Name == "EnhanceTwiceItem").RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
         Pump(studio.EnhanceDone); Drain();
-        var made = Directory.GetFiles(album, "talkbuddy_video_*_a_cat_on_a_ledge_enhanced_2x.avi").Single();
+        var madeFiles = Directory.GetFiles(album, "talkbuddy_video_*_a_cat_on_a_ledge_enhanced_2x.avi");
+        Require(madeFiles.Length == 1, $"The enhanced take was not saved once: found {madeFiles.Length}; status {Find<TextBlock>(studio, "StatusText").Text}; fake parts {parts.Count}.");
+        var made = madeFiles[0];
         var clip = AviClip.Read(File.ReadAllBytes(made));
         Require(parts.Count == 2 && parts[0].Frames.Count == 16 && parts[1].Frames.Count == 5 && parts.All(p => !p.HasSound),
             $"Two parts of whole windows, sharing a frame, sent without sound (sent {string.Join(", ", parts.Select(p => p.Frames.Count))}).");

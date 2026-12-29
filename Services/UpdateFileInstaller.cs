@@ -34,6 +34,7 @@ internal static class UpdateFileInstaller
     private static int Apply(string[] args)
     {
         string? work = null;
+        var safeWork = false;
         var filesApplied = false;
         try
         {
@@ -41,10 +42,9 @@ internal static class UpdateFileInstaller
                 throw new InvalidOperationException("The update request is incomplete. Please try again from the Updates card.");
             var install = Path.GetFullPath(args[1]);
             work = Path.GetFullPath(args[2]);
-            var tempRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (!work.StartsWith(tempRoot, StringComparison.OrdinalIgnoreCase)
-                || !Path.GetFileName(work).StartsWith("TalkBuddyUpdate-", StringComparison.OrdinalIgnoreCase))
+            if (!IsUpdateWorkFolder(work))
                 throw new InvalidOperationException("The update staging folder is not a TalkBuddy update folder.");
+            safeWork = true;
             if (!File.Exists(Path.Combine(install, "TalkBuddy.exe")) || !File.Exists(Path.Combine(install, "TalkBuddyOnline.exe")))
                 throw new InvalidOperationException("TalkBuddy's install folder is missing one of its programs.");
 
@@ -79,7 +79,10 @@ internal static class UpdateFileInstaller
         catch (Exception ex)
         {
             WriteLog("Update didn't finish", ex);
-            var nextStep = filesApplied
+            if (safeWork && ex is not RollbackFailedException) TryDeleteDirectory(work!);
+            var nextStep = ex is RollbackFailedException rollbackFailed
+                ? $"Automatic restore couldn't finish. Keep the backup files in {rollbackFailed.BackupDirectory} and contact TalkBuddy support."
+                : filesApplied
                 ? "The update files are in place, but TalkBuddy couldn't reopen. Start it from your usual shortcut."
                 : "Your existing TalkBuddy folder was kept. You can try again or use the release page to update by hand.";
             ShowMessage("TalkBuddy couldn't finish the update. " + ex.Message + Environment.NewLine + Environment.NewLine + nextStep,
@@ -109,8 +112,9 @@ internal static class UpdateFileInstaller
                     skipExistingSouls: false, skipEngineFolders: false, removeStaleFiles: true);
             TryDeleteDirectory(rollback);
         }
-        catch
+        catch (Exception applyError)
         {
+            var rollbackErrors = new List<Exception>();
             for (int i = changes.Count - 1; i >= 0; i--)
             {
                 var change = changes[i];
@@ -123,8 +127,12 @@ internal static class UpdateFileInstaller
                     }
                     else if (File.Exists(change.Target)) File.Delete(change.Target);
                 }
-                catch { }
+                catch (Exception ex) { rollbackErrors.Add(ex); }
             }
+            if (rollbackErrors.Count > 0)
+                throw new RollbackFailedException(rollback, new AggregateException("The update failed and some original files could not be restored.",
+                    new[] { applyError }.Concat(rollbackErrors)));
+            TryDeleteDirectory(rollback);
             throw;
         }
     }
@@ -347,12 +355,22 @@ internal static class UpdateFileInstaller
         try
         {
             var work = Path.GetFullPath(args[1]);
-            var tempPrefix = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
-            if (work.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase)
-                && Path.GetFileName(work).StartsWith("TalkBuddyUpdate-", StringComparison.OrdinalIgnoreCase))
+            if (IsUpdateWorkFolder(work))
                 TryDeleteDirectory(work);
         }
         catch { }
+    }
+
+    private static bool IsUpdateWorkFolder(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var tempPrefix = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)
+            + Path.DirectorySeparatorChar;
+        const string folderPrefix = "TalkBuddyUpdate-";
+        var name = Path.GetFileName(full);
+        return full.StartsWith(tempPrefix, StringComparison.OrdinalIgnoreCase)
+            && name.StartsWith(folderPrefix, StringComparison.OrdinalIgnoreCase)
+            && Guid.TryParseExact(name[folderPrefix.Length..], "N", out _);
     }
 
     private static void TryDeleteDirectory(string path)
@@ -378,6 +396,12 @@ internal static class UpdateFileInstaller
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     private static extern int MessageBoxW(IntPtr hWnd, string text, string caption, uint type);
+
+    private sealed class RollbackFailedException(string backupDirectory, Exception inner)
+        : IOException("The update failed and automatic restore could not restore every file.", inner)
+    {
+        internal string BackupDirectory { get; } = backupDirectory;
+    }
 
     private sealed record Change(string Target, string? Backup, bool HadOriginal);
 }

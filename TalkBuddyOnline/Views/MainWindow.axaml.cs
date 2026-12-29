@@ -268,7 +268,7 @@ public partial class MainWindow : Window
                 UpdateStatus.Text = $"You have the newest TalkBuddy ({current.ToString(3)}). You can still choose an engine to update.";
 
             UpdateBtn.Content = hasChoices ? "Update selected" : appNewer ? "Open the release page" : "Check again";
-            UpdateBtn.IsEnabled = appInstallable;
+            UpdateBtn.IsEnabled = appInstallable || !hasChoices;
         }
         catch (Exception)
         {
