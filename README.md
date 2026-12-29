@@ -33,7 +33,7 @@ TalkBuddy comes as two programs:
 - **TalkBuddy** has no internet code at all. Your chats, pictures, videos and voice stay on your computer.
 - **The online helper** (TalkBuddyOnline) is a separate program that downloads things for TalkBuddy: models, the engines that run them, and voice files. It only goes online when you open it.
 
-There's also an offline package with TalkBuddy alone, for computers that should never go online.
+The standard release download contains TalkBuddy and its online helper. Optional chat-engine and picture-engine zips let you bring those engines with you instead of asking the helper to download them. Releases may also include a slim offline package with TalkBuddy and both built-in engines, but without the online helper. Model and voice files are separate in every package.
 
 ---
 
@@ -71,12 +71,20 @@ Chat, pictures and voice can all be used in one session. They share your compute
 
 ## Quick Start
 
-1. Download the [latest release](https://github.com/Blueberry-Codes/TalkBuddy/releases/latest) and extract it anywhere.
+1. Open the [latest release](https://github.com/Blueberry-Codes/TalkBuddy/releases/latest), download the standard app zip (TalkBuddy-vX.Y.Z-win-x64.zip), and extract it anywhere.
 2. Run `TalkBuddy.exe`. The first time, Windows may say "Windows protected your PC": click **More info**, then **Run anyway** (more about this below).
 3. TalkBuddy needs a model to talk with. Click **Get a model for me**: the online helper opens and gets two things, the engine that runs models and one model you pick from a short list.
 4. Start chatting.
 
 Pictures, videos and voice each need their own files. When something is missing, TalkBuddy says what it is, and the online helper can download it.
+
+### Which release zip?
+
+- **Standard app** (TalkBuddy-vX.Y.Z-win-x64.zip): recommended for most people. It contains TalkBuddy and the online helper. The helper can install the chat and picture engines when you need them.
+- **Chat engine** (TalkBuddy-vX.Y.Z-chat-engine.zip) and **picture engine** (TalkBuddy-vX.Y.Z-picture-engine.zip): optional add-ons. Extract either beside TalkBuddy.exe; each adds its engine folder. You can skip both if you use the helper.
+- **Offline bundle** (TalkBuddy-vX.Y.Z-win-x64-offline.zip): for a computer that should not go online. It contains TalkBuddy and both built-in engines, without the online helper. To fit under GitHub's upload limit, classic chat uses Vulkan or CPU when available and classic pictures use CPU; the bundled built-in engines keep their CUDA support. Models, voice files, and other model downloads are separate.
+
+The Updates card in the helper opens the release page and lets you choose the standard app zip or the offline bundle if that release offers one. It does not download or install TalkBuddy by itself. To update, close TalkBuddy and extract the zip you chose over your existing TalkBuddy folder.
 
 The How-To guide (in the **More** menu, top right) explains everything in plain English.
 
@@ -144,7 +152,14 @@ dotnet publish TalkBuddy.csproj -c Release -r win-x64 --self-contained -o publis
 dotnet publish TalkBuddyOnline/TalkBuddyOnline.csproj -c Release -r win-x64 --self-contained -o publish/dev
 ```
 
-`package.ps1` builds the release zip (`.\package.ps1 -Version 1.0`). It can also make the offline package and carry the engines and voice files; see the top of the script.
+`package.ps1` builds the release artifacts. For a four-zip release, run:
+
+- **`.\package.ps1 -Version 1.2.1`** for the standard app zip.
+- **`.\package.ps1 -Version 1.2.1 -ChatEngineOnly`** for the chat-engine zip.
+- **`.\package.ps1 -Version 1.2.1 -PictureEngineOnly`** for the picture-engine zip.
+- **`.\package.ps1 -Version 1.2.1 -SlimOffline`** for the offline bundle.
+
+The standard app package needs TalkBuddyOnline. The engine-only packages need the matching engine installed through the helper first. The slim offline bundle needs both engines installed and checks that the final zip fits GitHub's per-file upload limit.
 
 Automated checks (they run TalkBuddy's windows headless, with stand-ins for the models):
 

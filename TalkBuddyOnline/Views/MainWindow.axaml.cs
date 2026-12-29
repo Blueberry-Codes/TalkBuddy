@@ -225,10 +225,10 @@ public partial class MainWindow : Window
                 UpdateStatus.Text = $"You have TalkBuddy {current.ToString(3)}. No releases are published yet.";
             else if (latest.Version > current)
             {
-                var size = latest.DownloadBytes > 0 ? $", a {latest.DownloadBytes / 1_000_000:N0} MB download" : "";
+                var size = latest.DownloadBytes > 0 ? $" The standard app zip is {latest.DownloadBytes / 1_000_000:N0} MB." : "";
                 var when = latest.Published > DateTime.MinValue ? $" ({latest.Published.ToLocalTime():d MMM yyyy})" : "";
-                UpdateStatus.Text = $"TalkBuddy {latest.Version.ToString(3)} is out{when}{size}. You have {current.ToString(3)}. " +
-                                    "The download page says what's new; unzip it over your TalkBuddy folder or next to it.";
+                UpdateStatus.Text = $"TalkBuddy {latest.Version.ToString(3)} is out{when}. You have {current.ToString(3)}.{size} " +
+                                    "Open the release page to read what's new and choose the standard app zip or offline bundle if offered.";
                 _updatePage = latest.PageUrl;
                 UpdateBtn.Content = "Open the download page";
             }

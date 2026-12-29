@@ -16,6 +16,7 @@ using TalkBuddy.Controls;
 using TalkBuddy.Helpers;
 using TalkBuddy.Models;
 using TalkBuddy.Services;
+using TalkBuddyOnline.Services;
 using TalkBuddy.ViewModels;
 using TalkBuddy.Views;
 using UglyToad.PdfPig.Content;
@@ -36,6 +37,14 @@ File.Delete(ImageGenService.CrashFlagPath);
 // Never a real File Explorer window from the checks: "Show in folder" and "Open folder" are written down instead.
 var explorerOpened = new List<string>();
 FileLocation.Launch = psi => explorerOpened.Add(psi.Arguments);
+
+Check("The updater reports the standard app zip size when optional release zips are larger", () =>
+{
+    const string json = """{"tag_name":"v1.2.1","html_url":"https://github.com/Blueberry-Codes/TalkBuddy/releases/tag/v1.2.1","assets":[{"name":"TalkBuddy-v1.2.1-chat-engine.zip","size":655179048},{"name":"TalkBuddy-v1.2.1-picture-engine.zip","size":1097350450},{"name":"TalkBuddy-v1.2.1-win-x64-offline.zip","size":1947979289},{"name":"TalkBuddy-v1.2.1-win-x64.zip","size":1144593866}]}""";
+    var release = UpdateChecker.ParseLatestJson(json) ?? throw new InvalidOperationException("Release JSON was not recognized.");
+    Require(release.Version == new Version(1, 2, 1), "Release version was parsed incorrectly.");
+    Require(release.DownloadBytes == 1144593866, "Updater chose an optional zip's size instead of the standard app zip.");
+});
 
 Check("Plain text and BOM-marked UTF-16 extract locally", () =>
 {

@@ -19,6 +19,11 @@
     -WithVoice        Copy the voice files on this PC (%LocalAppData%\TalkBuddy\Voice: Kokoro's speaking
                       model and Whisper's listening models) into voice\ next to TalkBuddy, so talking
                       works with no helper. The helper's Voice card downloads them first.
+    -ChatEngineOnly   Create only the optional chat-engine zip from the installed built-in engine.
+    -PictureEngineOnly Create only the optional picture-engine zip from the installed built-in engine.
+    -SlimOffline      Create TalkBuddy plus both built-in engines, without the online helper. Removes
+                      non-Windows runtimes and the classic engines' CUDA backends so the zip stays under
+                      GitHub's 2 GiB asset limit. Model and voice files are not included.
     -NoZip            Leave the folder, skip the zip.
 
 .EXAMPLE
@@ -31,14 +36,30 @@ param(
     [switch]$WithEngines,
     [switch]$WithCudaRuntime,
     [switch]$WithVoice,
+    [switch]$ChatEngineOnly,
+    [switch]$PictureEngineOnly,
+    [switch]$SlimOffline,
     [switch]$NoZip
 )
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$name = "TalkBuddy-v$Version-win-x64"
+$prefix = "TalkBuddy-v$Version"
+$name = "$prefix-win-x64"
 if ($Offline) { $name += "-offline" }
 $out = Join-Path $root "publish\$name"
+
+if ($SlimOffline) {
+    if ($WithCudaRuntime) { throw "-SlimOffline already includes the engines' NVIDIA runtime files; don't combine it with -WithCudaRuntime." }
+    $Offline = $true
+    $name = "$prefix-win-x64-offline"
+    $out = Join-Path $root "publish\$name"
+}
+
+if ($ChatEngineOnly -and $PictureEngineOnly) { throw "Choose either -ChatEngineOnly or -PictureEngineOnly, not both." }
+if (($ChatEngineOnly -or $PictureEngineOnly) -and ($Offline -or $WithEngines -or $WithCudaRuntime -or $WithVoice -or $SlimOffline -or $NoZip)) {
+    throw "Engine-only zips cannot be combined with app-package switches. Run one engine-only command at a time."
+}
 
 function Write-Step($text) { Write-Host "== $text" -ForegroundColor Cyan }
 
@@ -66,6 +87,43 @@ function Get-InstalledEngine($folder, $exe, $kind) {
         Select-Object -First 1
 }
 
+function New-EngineZip($source, $zipName, $folderName) {
+    $publish = Join-Path $root 'publish'
+    New-Item -ItemType Directory -Path $publish -Force | Out-Null
+    $stage = Join-Path $publish (".engine-stage-" + [Guid]::NewGuid().ToString('N'))
+    $zip = Join-Path $publish $zipName
+    try {
+        $folder = Join-Path $stage $folderName
+        New-Item -ItemType Directory -Path $folder -Force | Out-Null
+        foreach ($item in Get-ChildItem -LiteralPath $source.FullName -Force) {
+            Copy-Item -LiteralPath $item.FullName -Destination $folder -Recurse -Force
+        }
+        Set-Content -LiteralPath (Join-Path $folder 'build.txt') $source.Name -Encoding ascii
+        if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
+        $bytes = (Get-Item -LiteralPath $zip).Length
+        if ($bytes -ge 2GB) { throw "$zipName is $($bytes / 1GB) GiB; GitHub requires each release asset to be under 2 GiB." }
+        Write-Host ("   {0} ({1:N1} GB)" -f $zip, ($bytes / 1GB))
+    }
+    finally {
+        if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
+    }
+}
+
+if ($ChatEngineOnly) {
+    $engine = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\Engine') 'llama-server.exe' 'chat'
+    if (-not $engine) { throw "No built-in chat engine is installed on this PC. Install it with the online helper first." }
+    New-EngineZip $engine "$prefix-chat-engine.zip" 'engine'
+    return
+}
+if ($PictureEngineOnly) {
+    $picture = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\PictureEngine') 'sd-server.exe' 'picture'
+    if (-not $picture) { throw "No built-in picture engine is installed on this PC. Install it with the online helper first." }
+    New-EngineZip $picture "$prefix-picture-engine.zip" 'picture-engine'
+    return
+}
+
 if (Test-Path $out) { Remove-Item $out -Recurse -Force }
 
 Write-Step "Building TalkBuddy"
@@ -78,7 +136,7 @@ if (-not $Offline) {
     if ($LASTEXITCODE -ne 0) { throw "The online helper didn't build." }
 }
 
-if ($WithEngines) {
+if ($WithEngines -or $SlimOffline) {
     Write-Step "Adding the built-in engines"
     $engine = Get-InstalledEngine (Join-Path $env:APPDATA 'TalkBuddy\Engine') 'llama-server.exe' 'chat'
     if (-not $engine) { throw "No built-in chat engine is installed on this PC. Install it with the online helper first." }
@@ -92,6 +150,7 @@ if ($WithEngines) {
         Set-Content (Join-Path $out 'picture-engine\build.txt') $picture.Name -Encoding ascii
         Write-Host "   picture engine: $($picture.Name)"
     }
+    elseif ($SlimOffline) { throw "No built-in picture engine is installed on this PC. Install it with the online helper first." }
     else { Write-Warning "No picture engine is installed on this PC, so the package paints with the classic engine." }
 }
 
@@ -123,6 +182,21 @@ if ($WithVoice) {
     }
 }
 
+if ($SlimOffline) {
+    Write-Step "Keeping only Windows runtimes and removing classic CUDA fallbacks"
+    $runtimeRoot = Join-Path $out 'runtimes'
+    if (Test-Path -LiteralPath $runtimeRoot) {
+        foreach ($runtime in Get-ChildItem -LiteralPath $runtimeRoot -Directory | Where-Object { $_.Name -ne 'win-x64' }) {
+            Remove-Item -LiteralPath $runtime.FullName -Recurse -Force
+        }
+        $nativeRoot = Join-Path $runtimeRoot 'win-x64\native'
+        foreach ($cuda in 'cuda12', 'cuda13') {
+            $classicCuda = Join-Path $nativeRoot $cuda
+            if (Test-Path -LiteralPath $classicCuda) { Remove-Item -LiteralPath $classicCuda -Recurse -Force }
+        }
+    }
+}
+
 Write-Step "Tidying"
 Get-ChildItem $out -Recurse -Filter *.pdb | Remove-Item
 if (-not (Test-Path (Join-Path $out 'Souls\default.md'))) { throw "The Souls folder is missing from the package." }
@@ -139,6 +213,10 @@ if (-not $NoZip) {
     if (Test-Path $zip) { Remove-Item $zip }
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     [System.IO.Compression.ZipFile]::CreateFromDirectory($out, $zip, [System.IO.Compression.CompressionLevel]::Optimal, $false)
-    Write-Host ("   {0} ({1:N1} GB)" -f $zip, ((Get-Item $zip).Length / 1GB))
+    $zipBytes = (Get-Item -LiteralPath $zip).Length
+    Write-Host ("   {0} ({1:N1} GB)" -f $zip, ($zipBytes / 1GB))
+    if ($SlimOffline -and $zipBytes -ge 2GB) {
+        throw "The slim offline zip is $($zipBytes / 1GB) GiB; GitHub requires each release asset to be under 2 GiB. Leave out optional voice files or reduce the bundled engines."
+    }
 }
 Write-Step "Done"

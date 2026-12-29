@@ -19,6 +19,7 @@ public static class UpdateChecker
     public const string Repo = "Blueberry-Codes/TalkBuddy";
     public static string ReleasesPage => $"https://github.com/{Repo}/releases";
 
+    /// <summary>DownloadBytes is the standard app zip size, not the largest optional release asset.</summary>
     public sealed record Release(Version Version, string Tag, string PageUrl, DateTime Published, long DownloadBytes);
 
     /// <summary>
@@ -56,7 +57,12 @@ public static class UpdateChecker
         using var resp = await http.GetAsync($"https://api.github.com/repos/{Repo}/releases/latest", ct);
         if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return null;
         resp.EnsureSuccessStatusCode();
-        using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
+        return ParseLatestJson(await resp.Content.ReadAsStringAsync(ct));
+    }
+
+    internal static Release? ParseLatestJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json);
         var root = doc.RootElement;
         var tag = root.TryGetProperty("tag_name", out var t) ? t.GetString() ?? "" : "";
         if (ParseVersion(tag) is not { } version) return null;
@@ -66,9 +72,12 @@ public static class UpdateChecker
         long bytes = 0;
         if (root.TryGetProperty("assets", out var assets))
             foreach (var a in assets.EnumerateArray())
-                if (a.TryGetProperty("name", out var n) && (n.GetString() ?? "").EndsWith(".zip", StringComparison.OrdinalIgnoreCase)
+                if (a.TryGetProperty("name", out var n) && (n.GetString() ?? "").EndsWith("-win-x64.zip", StringComparison.OrdinalIgnoreCase)
                     && a.TryGetProperty("size", out var s))
-                    bytes = Math.Max(bytes, s.GetInt64());
+                {
+                    bytes = s.GetInt64();
+                    break;
+                }
         return new Release(version, tag, page, published, bytes);
     }
 
